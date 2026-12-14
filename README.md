@@ -1,5 +1,9 @@
 <p align="center">
-  <img src="assets/sapya-star-face.svg" alt="Sapya star" width="160">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/sapya-star-face-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="assets/sapya-star-face-light.svg">
+    <img src="assets/sapya-star-face-light.svg" alt="Sapya star" width="160">
+  </picture>
 </p>
 
 # Sapya
