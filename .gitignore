@@ -1,0 +1,7 @@
+calc
+calc_*
+calc_test
+*.pre*
+*.err
+*.log
+*.out
