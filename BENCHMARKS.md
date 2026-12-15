@@ -64,22 +64,47 @@ ruler, not an official Abbasi grade.
 |---|---|---|---|---|---|
 | 2026-12-12 | 482 (68.4%) | — | — | — | 602/705 |
 | 2026-12-13 | 496 (70.4%) | 143 | 0 | 66 | 639/705 |
-| 2026-12-14 | **524 (74.3%)** | 172 | 9 | 0 | **705/705** |
+| 2026-12-14 | 524 (74.3%) | 172 | 9 | 0 | **705/705** |
+| 2026-12-14 | 572 (81.1%) | 124 | 9 | 0 | **705/705** |
+| 2026-12-15 | **636 (90.2%)** | 60 | 9 | 0 | **705/705** |
 
-Target: 90% A (635/705). With no F left, the remaining 111 must
-come from slimming B/C forms — simplifier and lean-dispatch work,
-not coverage. 76 of the 172 B forms are within 2–3× the optimal
-size.
+The 90% A target (635/705) was met on 2026-12-15 after freezing
+new coverage rules and slimming B/C forms only (572 → 610 → 618 →
+632 → 636, no net A→B, Timofeev 705/705 throughout). The remaining
+~10% is left for when more mechanisms exist (elliptic/trilog/
+generic Rubi-style rules); part of the remaining excess is
+correctness spelling (`ln|·|`, the F(0)=0 constant, branch floors),
+not bloat, and is deliberately not removed for score.
 
-## 2026-12-14 — Independent integral suites
+## 2026-12-15 — Independent integral suites
 
 Twelve classic suites (Moses, Hearn, Stewart, Apostol, Charlwood,
 Welz, Bronstein, Jeffrey, Wester, …), numeric parameters, same
-structural criterion. Aggregate **1,588/1,827 (86.9%)**, up from
-1,504/1,827 (82.3%) on 2026-12-13, with 0 parser errors and 0
-derivative divergences. Highlights: Moses 84/95, Stewart 346/362,
-Charlwood 15/50, Welz 33/118, Bronstein 9/14, Hearn 236/271,
-Jeffrey 9/9, Wester 8/9. The high-difficulty band closes at 95.1%.
+structural criterion. Aggregate **1,688/1,827 (92.4%)**, up from
+1,504/1,827 (82.3%) on 2026-12-13 and 1,588/1,827 (86.9%) on
+2026-12-14, with 0 parser errors and 0 derivative divergences.
+Fully closed suites: Timofeev, Stewart, Moses, Jeffrey and
+Hebisch. The remaining 139 are concentrated in the adversarial
+suites (Charlwood/Bondarenko/Welz), where the medium step
+(trilog/Clausen, denesting) and the structural step (an elliptic
+integral node) are still open.
+
+## 2026-12-15 — Definite-integral battery
+
+A battery of 36 classic definite integrals (Gaussian, Catalan,
+Fresnel, zeta/Bose, endpoint singularities, parameters, oscillatory
+improper integrals) scores **36/36**. It initially scored 31/36:
+all 5 failures were oscillatory improper integrals — e.g.
+∫₀^∞ sin(x)/x returned 5.0945 instead of π/2, because the
+x = base + s/(1−s) map aliased the tail in the quadrature and the
+partial result was returned silently on budget exhaustion (the
+precise mode failed too, so it was not a precision issue). Fixed
+the same day with period-block summation (frequency read from the
+symbolic tree) plus Richardson extrapolation in 1/X; ∫₀^∞ sin(x)/x
+now returns π/2 to ~1e-14 in both modes, with Timofeev 705/705 and
+the grade-A proxy unchanged. Known remaining debt, recorded rather
+than hidden: a divergent oscillatory integral such as ∫₀^∞ sin(x)
+still returns garbage from the old path instead of refusing.
 
 ## 2026-12-14 — 200-case generalisation suite (not neutral)
 
@@ -131,7 +156,3 @@ Sapya 1.062× ExprTk scalar (8/15 wins), 2.82× in batch-of-16 mode
 published benchmark; this is the numeric-kernel ruler, separate
 from the symbolic results above.
 
-<!-- Future entries: append dated sections per suite (Timofeev,
-     Rubi full, Abbasi ODE, grade A, independent suites, scalar),
-     newest first within each suite or newest section on top —
-     keep the caveats next to the numbers. -->
