@@ -1,0 +1,78 @@
+Expressão,Cai em,Trivial?
+int(1/x),quadratura,trivial
+int(1/(2*x+1)),quadratura,trivial
+int(5/(3*x-7)),quadratura,trivial
+int(tan(x)),quadratura,trivial
+int(tan(2*x+1)),quadratura,trivial
+int(asin(x)),quadratura,trivial
+int(acos(x)),quadratura,trivial
+int(asin(2*x)),quadratura,trivial
+int(acos(2*x)),quadratura,trivial
+int(x/(x^2+1)),quadratura,trivial
+int(2*x/(1+x^2)),quadratura,trivial
+int((x+1)/x),quadratura,trivial
+int(sin(x)^2),quadratura,trivial
+int(cos(x)^2),quadratura,trivial
+int(sin(x)^3),quadratura,trivial
+int(sin(x)*cos(x)),quadratura,trivial
+int(tan(x)^2),quadratura,trivial
+int(exp(x)*sin(x)),quadratura,não trivial
+int(exp(x)*cos(x)),quadratura,não trivial
+int(exp(2*x)*sin(3*x)),quadratura,não trivial
+int(exp(-x^2)*2*x),quadratura,trivial (substituição)
+int(x*exp(x^2)),quadratura,trivial (substituição)
+int(cos(x^2)*2*x),quadratura,trivial (substituição)
+int(sin(3*x^2)*6*x),quadratura,trivial (substituição)
+int(exp(sin(x))*cos(x)),quadratura,trivial (substituição)
+int(1/(1+exp(x))),quadratura,trivial (substituição)
+int(x*ln(x)),quadratura,trivial (partes + isTrig)
+int(x*atan(x)),quadratura,trivial (partes + isTrig)
+int(x*tanh(x)),quadratura,trivial (partes + isTrig)
+int(x*erf(x)),quadratura,trivial (partes + isTrig)
+int(x*tan(x)),quadratura,não trivial
+int(ln(x)^2),quadratura,não trivial
+int(x^1.5),quadratura,trivial (mono racional)
+int(x^(-2)),quadratura,trivial (mono racional)
+int(x^(-0.5)),quadratura,trivial (mono racional)
+int(sqrt(1-x^2)),quadratura,não trivial (trig sub)
+int(1/sqrt(1-x^2)),quadratura,trivial (asin)
+int(1/sqrt(2*x+1)),quadratura,trivial
+int(sqrt(x^2+1)),quadratura,não trivial (asinh)
+int(1/sqrt(x^2+1)),quadratura,trivial (asinh)
+int(1/(x^2-1)),quadratura,não trivial (parciais)
+int(1/(x^2+x+1)),quadratura,não trivial (parciais)
+int(1/(x^3+1)),quadratura,não trivial (parciais)
+int(1/(x*(x+1))),quadratura,não trivial (parciais)
+int(x/(x+1)),quadratura,trivial (divisão polinomial)
+int(abs(x)),quadratura,trivial (piecewise)
+"int(abs(x), -1, 1)",quadratura,trivial (piecewise)
+"int(max(x,0))",quadratura,trivial (piecewise)
+"int(min(x,1))",quadratura,trivial (piecewise)
+asinh(x),não existe no parser,trivial (adicionar)
+acosh(x),não existe no parser,trivial (adicionar)
+atanh(x),não existe no parser,trivial (adicionar)
+log1p(x),não existe no parser,trivial (adicionar)
+expm1(x),não existe no parser,trivial (adicionar)
+"hypot(x,1)",não existe no parser,trivial (adicionar)
+"atan2(x,1)",não existe no parser,trivial (adicionar)
+int(sin(x)/x),quadratura,impossível (Si)
+int(cos(x^2)),quadratura,impossível (Fresnel)
+int(sin(x^2)),quadratura,impossível (Fresnel)
+int(exp(x^2)),quadratura,impossível (erfi)
+int(exp(x)/x),quadratura,impossível (Ei)
+int(1/ln(x)),quadratura,impossível (li)
+int(x^x),quadratura,impossível
+"int(exp(-x), 0, inf)",limite infinito não suportado,trivial (substituição)
+"int(1/(1+x^2), -inf, inf)",limite infinito não suportado,trivial (substituição)
+"int(exp(-x^2), -inf, inf)",limite infinito não suportado,trivial (substituição)
+"int(1/sqrt(x), 0, 1)",quadratura (singularidade endpoint),não trivial (tanh-sinh)
+"int(ln(x), 0, 1)",quadratura (singularidade endpoint),não trivial (tanh-sinh)
+int(1/(x^2*(5-6*x)^2)),quadratura,Timofeev #162 (raizes repetidas)
+int(1/((x-1)^2*(x+2))),quadratura,Hermite (raiz dupla cubica)
+int(1/(x^3-x^4-x^5+x^6)),quadratura,Timofeev #106 (raizes repetidas, Hermite)
+int(1/((x^2+1)*(x^2+4))),quadratura,fracoes parciais gerais (2 quadraticas)
+int(1/((x-1)*(x-2)*(x-3)*(x-4))),quadratura,fracoes parciais gerais (4 lineares)
+int(1/(x^6+1)),quadratura,fracoes parciais gerais (Timofeev)
+int(1/(x^16+1)),quadratura,fracoes parciais gerais grau 16
+int(1/((x^2+1)*(x^2+2)*(x^2+3)*(x^2+4)*(x^2+5)*(x^2+6)*(x^2+7)*(x^2+8))),quadratura,fracoes parciais gerais grau 16 (8 quadraticas)
+int(1/((x^2+1)^2*(x^2+2)^2*(x^2+3)^2*(x^2+4)^2)),quadratura,Hermite grau 16 (fatores repetidos mult 2)

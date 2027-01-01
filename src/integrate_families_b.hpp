@@ -484,7 +484,7 @@ template <typename TT> inline Id Engine::expSqrtQuadAntiderT(Id i) {
 }
 
 
-// Round 372 (integration, madrugada 12/12, part 35):
+// Round 372 (integration, overnight 12/12, part 35):
 // cf * exp(m*x+c0) * (A + B*exp(k*x+d))^(p/q), p/q reduced,
 // q >= 2, A,B,k != 0, and r = m/k an integer (|r| <= 6; m = 0
 // allowed). With t = (A + B*exp(k*x+d))^(1/q) one has
@@ -700,7 +700,7 @@ template <typename TT> inline Id Engine::expFracPowAntiderT(Id i) {
     return mul(cst(static_cast<long double>(gain)), res);
 }
 
-// Round 374 (integration, madrugada 12/12, part 37): Chebyshev
+// Round 374 (integration, overnight 12/12, part 37): Chebyshev
 // binomial differential, case 1: cf * x^m * (A + B*x^n)^(p/q),
 // m integer, n >= 1, (m+1) divisible by n, A,B != 0, q >= 2.
 // Round 379 (part 42) generalises m and n to rationals (n may
@@ -1020,7 +1020,7 @@ template <typename TT> inline Id Engine::binomDiffAntiderT(Id i) {
     return mul(cst(static_cast<long double>(gain)), res);
 }
 
-// Round 386 (integration, madrugada 12/12, part 49): half-angle
+// Round 386 (integration, overnight 12/12, part 49): half-angle
 // powers cf * (A + B*trig(L))^(k/2), trig in {sin,cos},
 // L = a*x+b (a != 0), A > 0, |B| = A, k odd, |k| <= 5.
 // A(1+cos L) = 2A cos(L/2)^2, A(1-cos L) = 2A sin(L/2)^2,
@@ -1194,7 +1194,7 @@ template <typename TT> inline Id Engine::halfTrigPowAntiderT(Id i) {
     return mul(cst(gain), F);
 }
 
-// Round 385 (integration, madrugada 12/12, part 48):
+// Round 385 (integration, overnight 12/12, part 48):
 // cf * tan(L) * (A + B*tan(L)^2)^(p/q), L = a*x+b (a != 0),
 // A,B != 0, q >= 2. With u = cos(L): tan(L) dx = -du/(a*u) and
 // A + B*tan(L)^2 = (B + (A-B)*u^2)/u^2, so the integral is
@@ -1349,7 +1349,7 @@ template <typename TT> inline Id Engine::tanQuadFracPowAntiderT(Id i) {
 }
 
 
-// Round 387 (integration, madrugada 12/12, part 50):
+// Round 387 (integration, overnight 12/12, part 50):
 // cf * sin(L)*cos(L) * (A + B*T(L)^2)^(p/q) and the sin(2L)
 // variant, T = sin or cos, L = a*x+b (a != 0), B != 0, q >= 2.
 // With S = T(L)^2, dS = +/-2a*sin(L)*cos(L) dx = +/-a*sin(2L) dx
@@ -1500,7 +1500,7 @@ template <typename TT> inline Id Engine::sinCosQuadFracPowAntiderT(Id i) {
         denom = static_cast<long double>(aL);
     } else if ((aS == 4 * aL && bS == 4 * bL) ||
                (aS == 6 * aL && bS == 6 * bL)) {
-        // Round 388 (integration, madrugada 12/12, part 51):
+        // Round 388 (integration, overnight 12/12, part 51):
         // sin(4L) / sin(6L) variant. With S = T(L)^2,
         // sin(2kL) = 2*sin(L)*cos(L)*F(S), k = 2,3, where
         // F = 2*(1-2S) (T=sin) or 2*(2S-1) (T=cos) for k=2 and
@@ -1557,7 +1557,7 @@ template <typename TT> inline Id Engine::sinCosQuadFracPowAntiderT(Id i) {
     return mul(cst(gain), mk(Op::Pow, baseNode, cst(r + 1.0L)));
 }
 
-// Round 371 (integration, madrugada 12/12, part 34): odd polynomial
+// Round 371 (integration, overnight 12/12, part 34): odd polynomial
 // times a half-integer power of a biquadratic,
 // int cf * P(x) * (A + B x^4)^(h/2) dx, P odd (P(x) = x R(x^2),
 // deg R <= 6), h odd, |h| <= 7, A,B != 0. Substitution u = x^2
@@ -1662,7 +1662,7 @@ template <typename TT> inline Id Engine::oddPolyQuarticSqrtAntiderT(Id i) {
     return mul(cst(static_cast<long double>(cf / TT(2))), res);
 }
 
-// Round 373 (integration, madrugada 12/12, part 36):
+// Round 373 (integration, overnight 12/12, part 36):
 // cf * P(sin L, cos L) * Q^(h/2), L = a*x+b (a != 0),
 // Q = alpha + beta*sin^2(L) + gamma*cos^2(L) (cos(2L) included
 // as cos^2-sin^2), h odd, |h| <= 7, P a polynomial in sin/cos
@@ -1959,7 +1959,7 @@ template <typename TT> inline Id Engine::trigQuadPowAntiderT(Id i) {
     return NIL;
 }
 
-// Round 381 (integration, madrugada 12/12, part 44): hyperbolic
+// Round 381 (integration, overnight 12/12, part 44): hyperbolic
 // mirror of round 373: cf * P(sinh L, cosh L) *
 // Q^(h/2), L = a*x+b (a != 0), Q = alpha + beta*sinh^2(L) +
 // gamma*cosh^2(L) (cosh(2L) included as sinh^2+cosh^2), h odd,
@@ -2325,7 +2325,7 @@ inline Id Engine::atanBranchCorr(Id res, Id g, Id floorArg) {
     return add(res, mul(cst(C), mk(Op::Floor, floorArg)));
 }
 
-// Round 380 (integration, madrugada 12/12, part 43): rational
+// Round 380 (integration, overnight 12/12, part 43): rational
 // functions of tan(L), L = a*x+b, plus sin/cos of even multiples
 // of L and even powers of sin/cos(L) (sec^2 = 1+u^2, sin^2 =
 // u^2/(1+u^2), sin(2L) = 2u/(1+u^2), cos(2L) = (1-u^2)/(1+u^2),

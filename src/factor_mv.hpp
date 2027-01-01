@@ -3,28 +3,28 @@
 // Multivariate factorisation in 2D/3D.
 // Included by symbolic.hpp after the class definition; not a standalone header.
 
-// ======== item 11 (nucleo algebrico), parte 15: factor/simplify em 3 variaveis (separaveis) ========
-// Polinomios/racionais em x, y, z que sao separaveis — f = s * X(x) * Y(y) * Z(z),
-// produto de um polinomio univariado por variavel (vezes um escalar) — fatoram e
-// simplificam por variavel, com o maquinario univariado das partes 1-6
-// (polyGCDT / factorPolyT). Polinomios genuinamente multivariados em
-// x, y fatoram na parte 17 (casos homogeneo e substituicao monomial);
-// os demais (ex.: x^2-y^2+x-y) exigem fatoracao multivariada geral,
-// que fica para a proxima parte; aqui eles devolvem f inalterado
-// (sem k) / erro claro (com k), nunca um valor errado.
-// Nao e a regra de partes polinomial proibida (rodadas 7/8) — e algebra de
-// polinomios, sem expansao que cancele. Guardas: grau <= 20 por variavel
-// (polyCoef3T) e <= 20 por fator univariado (factorPolyT).
-// Testa se a grade 3D c e um produto externo: devolve o escalar s e as
-// tres partes univariadas monicas (ou {1} quando a variavel nao aparece),
-// com s * ax * ay * az == c. false quando nao e separavel.
+// ======== item 11 (algebraic core), part 15: factor/simplify in 3 variables (separable) ========
+// Polynomials/rationals in x, y, z that are separable — f = s * X(x) * Y(y) * Z(z),
+// product of a univariate polynomial per variable (times a scalar) — factor and
+// simplify per variable, with the univariate machinery of parts 1-6
+// (polyGCDT / factorPolyT). Genuinely multivariate polynomials in
+// x, y factor in part 17 (homogeneous and monomial-substitution cases);
+// the rest (e.g.: x^2-y^2+x-y) require general multivariate factorisation,
+// which is left for the next part; here they return f unchanged
+// (without k) / a clear error (with k), never a wrong value.
+// It is not the forbidden polynomial integration-by-parts rule (rounds 7/8) — it is polynomial
+// algebra, without expansion that cancels. Guards: degree <= 20 per variable
+// (polyCoef3T) and <= 20 per univariate factor (factorPolyT).
+// Tests whether the 3D grid c is an outer product: returns the scalar s and the
+// three monic univariate parts (or {1} when the variable does not appear),
+// with s * ax * ay * az == c. false when it is not separable.
 template <typename T> inline bool Engine::separable3T(const std::vector<std::vector<std::vector<T>>>& cin,
                                               T& s, std::vector<T>& ax, std::vector<T>& ay, std::vector<T>& az) {
     std::vector<std::vector<std::vector<T>>> c = cin;
     ptrim3T<T>(c);
     const T sc = pnorm3T<T>(c);
     if (c.empty() || !(sc > T(0)) || !std::isfinite(sc)) return false;
-    // Pivo: a entrada de maior modulo (minimiza o erro relativo).
+    // Pivot: the entry of largest modulus (minimises the relative error).
     std::size_t i0 = 0, j0 = 0, k0 = 0;
     T piv = T(0);
     for (std::size_t i = 0; i < c.size(); ++i)
@@ -41,40 +41,40 @@ template <typename T> inline bool Engine::separable3T(const std::vector<std::vec
     for (std::size_t i = 0; i < nx; ++i) ax[i] = c[i][j0][k0];
     for (std::size_t j = 0; j < ny; ++j) ay[j] = c[i0][j][k0] / piv;
     for (std::size_t k = 0; k < nz; ++k) az[k] = c[i0][j0][k] / piv;
-    // (parte 57) Tolerancia POR ENTRADA, nao pela escala global sc:
-    // o modelo ax*ay*az e construido da linha/coluna do pivo, entao
-    // ele casa a cruz do pivo por construcao; a unica coisa que o
-    // teste verifica sao os termos cruzados (ex.: x^9*y^9). Com
-    // tol = 1e-9*sc, um polinomio SOMA x^9+y^9+C passava como
-    // separavel quando C >= ~31623: o termo cruzado que o modelo
-    // inventa vale 1/C, e 1/C <= 1e-9*C; a validacao de 8 pontos do
-    // factorSep3T tambem passava para C >= ~1,97e7 (no ponto (3,3,3)
-    // o erro x^9*y^9/C = 3,87e8/C fica abaixo de 1e-6*C), e o
-    // factor devolvia 10 fatores espurios (x^9+C)(y^9+C)/C em vez de
-    // 1 — e 20 no produto decico x nonico com C = 7e7. A tolerancia
-    // por entrada (relativa ao proprio coeficiente, com piso 1e-9
-    // absoluto) rejeita o termo inventado (1/C >> 1e-9) e continua
-    // aceitando separaveis genuinos: neles o modelo e exato a menos
-    // de arredondamento ~1e-16 relativo, e entradas nulas do modelo
-    // sao exatamente nulas (um dos fatores e 0).
-    // (parte 60) Tolerancia relativa a max(|c|, |model|), SEM piso
-    // absoluto: com o piso 1e-9 da parte 57, o termo cruzado
-    // inventado 1/C passava quando C > 1e9 — x^10+y^10+1e12 virava
-    // "separavel" com 10 fatores espurios (as 5 quadraticas de
-    // x^10+C mais as 5 de y^10+C), e o mesmo para nonic (10) e
-    // undecic (12); a validacao de 8 pontos do factorSep3T tambem
-    // nao pegava (erro x^10*y^10/C ~ 3,5e-3 em (3,3,3) contra
-    // 1e-6*C = 1e6). Sem piso, 1/C e rejeitado para qualquer C:
-    // o modelo genuino e exato a menos de ~1e-16 relativo, e uma
-    // entrada nula do modelo so e nao-nula quando os tres fatores
-    // sao nao-nulos — i.e. termo inventado de verdade, nao ruido.
+    // (part 57) Tolerance PER ENTRY, not by the global scale sc:
+    // the model ax*ay*az is built from the pivot row/column, so
+    // it matches the pivot cross by construction; the only thing the
+    // test checks is the cross terms (e.g.: x^9*y^9). With
+    // tol = 1e-9*sc, a SUM polynomial x^9+y^9+C passed as
+    // separable when C >= ~31623: the cross term that the model
+    // invents is worth 1/C, and 1/C <= 1e-9*C; the 8-point validation of
+    // factorSep3T also passed for C >= ~1,97e7 (at the point (3,3,3)
+    // the error x^9*y^9/C = 3,87e8/C stays below 1e-6*C), and the
+    // factor returned 10 spurious factors (x^9+C)(y^9+C)/C instead of
+    // 1 — and 20 in the decic x nonic product with C = 7e7. The per-entry
+    // tolerance (relative to its own coefficient, with a 1e-9 absolute
+    // floor) rejects the invented term (1/C >> 1e-9) and still
+    // accepts genuine separable ones: in them the model is exact up to
+    // rounding ~1e-16 relative, and zero entries of the model
+    // are exactly zero (one of the factors is 0).
+    // (part 60) Tolerance relative to max(|c|, |model|), WITHOUT an absolute
+    // floor: with the 1e-9 floor of part 57, the invented cross
+    // term 1/C passed when C > 1e9 — x^10+y^10+1e12 became
+    // "separable" with 10 spurious factors (the 5 quadratics of
+    // x^10+C plus the 5 of y^10+C), and the same for nonic (10) and
+    // undecic (12); the 8-point validation of factorSep3T also did
+    // not catch it (error x^10*y^10/C ~ 3,5e-3 at (3,3,3) against
+    // 1e-6*C = 1e6). Without a floor, 1/C is rejected for any C:
+    // the genuine model is exact up to ~1e-16 relative, and a
+    // zero entry of the model is only nonzero when the three factors
+    // are nonzero — i.e. a truly invented term, not noise.
     for (std::size_t i = 0; i < nx; ++i)
         for (std::size_t j = 0; j < ny; ++j)
             for (std::size_t k = 0; k < nz; ++k) {
                 const T model = ax[i] * ay[j] * az[k];
                 if (std::abs(c[i][j][k] - model) > T(1e-9) * std::max(std::abs(c[i][j][k]), std::abs(model))) return false;
             }
-    // Normaliza as partes para monicas, acumulando o escalar em s.
+    // Normalises the parts to monic, accumulating the scalar in s.
     s = T(1);
     std::vector<T>* parts[3] = {&ax, &ay, &az};
     for (auto* pp : parts) {
@@ -87,7 +87,7 @@ template <typename T> inline bool Engine::separable3T(const std::vector<std::vec
     }
     return true;
 }
-// Grade 3D do produto externo s * ax(x) * ay(y) * az(z).
+// 3D grid of the outer product s * ax(x) * ay(y) * az(z).
 template <typename T> inline std::vector<std::vector<std::vector<T>>> Engine::outer3T(T s, const std::vector<T>& ax,
                                                                                const std::vector<T>& ay, const std::vector<T>& az) {
     std::vector<std::vector<std::vector<T>>> c(ax.size(), std::vector<std::vector<T>>(ay.size(), std::vector<T>(az.size(), T(0))));
@@ -97,17 +97,17 @@ template <typename T> inline std::vector<std::vector<std::vector<T>>> Engine::ou
     ptrim3T<T>(c);
     return c;
 }
-// Produto de duas grades 3D (convolucao). false quando alguma
-// dimensao passa de 21 (mesmo teto do Mul do polyCoef3T: grau <= 20);
-// grade vazia na entrada (polinomio nulo) da produto nulo.
+// Product of two 3D grids (convolution). false when some
+// dimension exceeds 21 (same cap as the Mul of polyCoef3T: degree <= 20);
+// an empty grid on input (zero polynomial) gives a zero product.
 template <typename T> inline bool Engine::pmulGrid3T(
         const std::vector<std::vector<std::vector<T>>>& a, const std::vector<std::vector<std::vector<T>>>& b,
-        std::vector<std::vector<std::vector<T>>>& c) {
+        std::vector<std::vector<std::vector<T>>>& c, int maxDeg) {
     if (a.empty() || b.empty()) { c.clear(); return true; }
     std::size_t ay = 0, az = 0, by = 0, bz = 0;
     for (const auto& pl : a) { ay = std::max(ay, pl.size()); for (const auto& row : pl) az = std::max(az, row.size()); }
     for (const auto& pl : b) { by = std::max(by, pl.size()); for (const auto& row : pl) bz = std::max(bz, row.size()); }
-    if (a.size() + b.size() > 22 || ay + by > 22 || az + bz > 22) return false;
+    if (a.size() + b.size() > static_cast<std::size_t>(maxDeg) + 2 || ay + by > static_cast<std::size_t>(maxDeg) + 2 || az + bz > static_cast<std::size_t>(maxDeg) + 2) return false;
     c.assign(a.size() + b.size() - 1,
         std::vector<std::vector<T>>(ay + by - 1, std::vector<T>(az + bz - 1, T(0))));
     for (std::size_t i = 0; i < a.size(); ++i)
@@ -122,56 +122,57 @@ template <typename T> inline bool Engine::pmulGrid3T(
     ptrim3T<T>(c);
     return true;
 }
-// i como razao de polinomios N/D em x, y, z (grades 3D). Espelho do
-// ratCoefT com polyCoef3T / padd3T / psub3T / pmulGrid3T; Div por
-// constante ja vem do polyCoef3T. Guardas: profundidade <= 30,
-// dimensao de grade <= 19, expoente |n| <= 16.
+// i as a ratio of polynomials N/D in x, y, z (3D grids). Mirror of
+// ratCoefT with polyCoef3T / padd3T / psub3T / pmulGrid3T; Div by a
+// constant already comes from polyCoef3T. Guards: depth <= 30,
+// grid dimension <= 19, exponent |n| <= 16.
 template <typename T> inline bool Engine::ratCoef3T(Id i, std::vector<std::vector<std::vector<T>>>& N,
-                                     std::vector<std::vector<std::vector<T>>>& D, int depth) const {
+                                     std::vector<std::vector<std::vector<T>>>& D, int depth,
+                                     int maxDeg) const {
     if (depth > 30) return false;
     std::vector<std::vector<std::vector<T>>> c;
-    if (polyCoef3T<T>(i, c)) { N = c; D = {{{T(1)}}}; return true; }
+    if (polyCoef3T<T>(i, c, 0, maxDeg)) { N = c; D = {{{T(1)}}}; return true; }
     const Node nd = t[i];
     std::vector<std::vector<std::vector<T>>> n1, d1, n2, d2;
     switch (nd.op) {
         case Op::Neg:
-            if (!ratCoef3T<T>(nd.a, N, D, depth + 1)) return false;
+            if (!ratCoef3T<T>(nd.a, N, D, depth + 1, maxDeg)) return false;
             for (auto& pl : N) for (auto& row : pl) for (T& v : row) v = -v;
             return true;
         case Op::Add: {
-            if (!ratCoef3T<T>(nd.a, n1, d1, depth + 1) || !ratCoef3T<T>(nd.b, n2, d2, depth + 1)) return false;
+            if (!ratCoef3T<T>(nd.a, n1, d1, depth + 1, maxDeg) || !ratCoef3T<T>(nd.b, n2, d2, depth + 1, maxDeg)) return false;
             std::vector<std::vector<std::vector<T>>> p1, p2;
-            if (!pmulGrid3T<T>(n1, d2, p1) || !pmulGrid3T<T>(n2, d1, p2) || !pmulGrid3T<T>(d1, d2, D)) return false;
+            if (!pmulGrid3T<T>(n1, d2, p1, maxDeg) || !pmulGrid3T<T>(n2, d1, p2, maxDeg) || !pmulGrid3T<T>(d1, d2, D, maxDeg)) return false;
             N = padd3T<T>(p1, p2);
             break;
         }
         case Op::Sub: {
-            if (!ratCoef3T<T>(nd.a, n1, d1, depth + 1) || !ratCoef3T<T>(nd.b, n2, d2, depth + 1)) return false;
+            if (!ratCoef3T<T>(nd.a, n1, d1, depth + 1, maxDeg) || !ratCoef3T<T>(nd.b, n2, d2, depth + 1, maxDeg)) return false;
             std::vector<std::vector<std::vector<T>>> p1, p2;
-            if (!pmulGrid3T<T>(n1, d2, p1) || !pmulGrid3T<T>(n2, d1, p2) || !pmulGrid3T<T>(d1, d2, D)) return false;
+            if (!pmulGrid3T<T>(n1, d2, p1, maxDeg) || !pmulGrid3T<T>(n2, d1, p2, maxDeg) || !pmulGrid3T<T>(d1, d2, D, maxDeg)) return false;
             N = psub3T<T>(p1, p2);
             break;
         }
         case Op::Mul:
-            if (!ratCoef3T<T>(nd.a, n1, d1, depth + 1) || !ratCoef3T<T>(nd.b, n2, d2, depth + 1)) return false;
-            if (!pmulGrid3T<T>(n1, n2, N) || !pmulGrid3T<T>(d1, d2, D)) return false;
+            if (!ratCoef3T<T>(nd.a, n1, d1, depth + 1, maxDeg) || !ratCoef3T<T>(nd.b, n2, d2, depth + 1, maxDeg)) return false;
+            if (!pmulGrid3T<T>(n1, n2, N, maxDeg) || !pmulGrid3T<T>(d1, d2, D, maxDeg)) return false;
             break;
         case Op::Div: {
-            if (!ratCoef3T<T>(nd.a, n1, d1, depth + 1) || !ratCoef3T<T>(nd.b, n2, d2, depth + 1)) return false;
+            if (!ratCoef3T<T>(nd.a, n1, d1, depth + 1, maxDeg) || !ratCoef3T<T>(nd.b, n2, d2, depth + 1, maxDeg)) return false;
             if (pnorm3T<T>(n2) == T(0)) return false;
-            if (!pmulGrid3T<T>(n1, d2, N) || !pmulGrid3T<T>(d1, n2, D)) return false;
+            if (!pmulGrid3T<T>(n1, d2, N, maxDeg) || !pmulGrid3T<T>(d1, n2, D, maxDeg)) return false;
             break;
         }
         case Op::PowI: {
-            if (nd.n == 0 || std::abs(nd.n) > 16) return false;
-            if (!ratCoef3T<T>(nd.a, n1, d1, depth + 1)) return false;
+            if (nd.n == 0 || std::abs(nd.n) > std::max(16, maxDeg)) return false;  // r697
+            if (!ratCoef3T<T>(nd.a, n1, d1, depth + 1, maxDeg)) return false;
             if (nd.n < 0) std::swap(n1, d1);
             if (pnorm3T<T>(n1) == T(0) && nd.n < 0) return false;
             N = {{{T(1)}}};
             D = {{{T(1)}}};
             for (int k = 0; k < std::abs(nd.n); ++k) {
                 std::vector<std::vector<std::vector<T>>> tN, tD;
-                if (!pmulGrid3T<T>(N, n1, tN) || !pmulGrid3T<T>(D, d1, tD)) return false;
+                if (!pmulGrid3T<T>(N, n1, tN, maxDeg) || !pmulGrid3T<T>(D, d1, tD, maxDeg)) return false;
                 N = std::move(tN);
                 D = std::move(tD);
             }
@@ -179,10 +180,17 @@ template <typename T> inline bool Engine::ratCoef3T(Id i, std::vector<std::vecto
         }
         default: return false;
     }
-    if (N.empty() || D.empty()) return false;
+    // Round 760 (multivariable part 28): an exactly zero numerator
+    // is a valid reading (empty grid), not a refusal. Before this,
+    // simplify(1/(x+y)-1/(x+y)) and lap(ln(x^2+y^2)) came back
+    // uncancelled while the univariate/parameter forms gave 0,
+    // because the exact cancellation left N empty and this check
+    // rejected the whole reading. Only a zero/empty denominator
+    // refuses; callers turn a zero numerator into cst(0).
+    if (D.empty() || pnorm3T<T>(D) == T(0)) return false;
     return true;
 }
-// No de um fator univariado na variavel var (0 = x, 1 = y, 2 = z).
+// Node of a univariate factor in variable var (0 = x, 1 = y, 2 = z).
 template <typename T> inline Id Engine::fromCoefVar3T(int var, const std::vector<T>& coef) {
     std::vector<std::vector<std::vector<T>>> c;
     if (var == 0) { c.assign(coef.size(), std::vector<std::vector<T>>(1, std::vector<T>(1, T(0)))); for (std::size_t i = 0; i < coef.size(); ++i) c[i][0][0] = coef[i]; }
@@ -190,12 +198,12 @@ template <typename T> inline Id Engine::fromCoefVar3T(int var, const std::vector
     else { c.assign(1, std::vector<std::vector<T>>(1, std::vector<T>(coef.size(), T(0)))); for (std::size_t k = 0; k < coef.size(); ++k) c[0][0][k] = coef[k]; }
     return fromCoef3T<T>(c);
 }
-// Fatora um polinomio separavel em x, y, z (grade 3D): devolve o
-// escalar total lc e a lista de fatores (variavel, coeficientes
-// univariados), na ordem x, depois y, depois z (em cada variavel, a
-// ordem deterministica do factorPolyT). Validacao: lc * produto dos
-// fatores == grade original em 8 pontos (eval3T, tolerancia 1e-6 da
-// escala). false quando nao e separavel, constante ou nao fatoravel.
+// Factors a separable polynomial in x, y, z (3D grid): returns the
+// total scalar lc and the list of factors (variable, univariate
+// coefficients), in the order x, then y, then z (in each variable, the
+// deterministic order of factorPolyT). Validation: lc * product of the
+// factors == original grid at 8 points (eval3T, tolerance 1e-6 of the
+// scale). false when it is not separable, constant or not factorable.
 template <typename T> inline bool Engine::factorSep3T(const std::vector<std::vector<std::vector<T>>>& c,
                                               T& lc, std::vector<std::pair<int, std::vector<T>>>& fac) {
     T s;
@@ -206,15 +214,15 @@ template <typename T> inline bool Engine::factorSep3T(const std::vector<std::vec
     const std::vector<T>* parts[3] = {&ax, &ay, &az};
     for (int v = 0; v < 3; ++v) {
         const std::vector<T>& p = *parts[static_cast<std::size_t>(v)];
-        if (p.size() <= 1) continue;  // variavel ausente: so escalar
+        if (p.size() <= 1) continue;  // absent variable: scalar only
         T lcp;
         std::vector<std::vector<T>> fp;
-        if (!factorPolyT<T>(p, lcp, fp)) return false;
-        if (lcp != T(1)) return false;  // parte monica: nao deve acontecer
+        if (!factorPolyT<T>(p, lcp, fp, 64)) return false;  // part 37: separable parts up to degree 64
+        if (lcp != T(1)) return false;  // monic part: should not happen
         for (const auto& fv : fp) fac.emplace_back(v, fv);
     }
-    if (fac.empty()) return false;  // constante: nao fatoravel
-    // Validacao numerica em 8 pontos (x, y, z).
+    if (fac.empty()) return false;  // constant: not factorable
+    // Numerical validation at 8 points (x, y, z).
     static const T pts[8][3] = {{T(0.3), T(1.7), T(-0.9)}, {T(1), T(2), T(3)}, {T(2), T(-1), T(0.5)},
                                 {T(-1.5), T(0.25), T(2)}, {T(0), T(1), T(1)}, {T(3), T(3), T(3)},
                                 {T(0.5), T(0.5), T(0.5)}, {T(2), T(2), T(-2)}};
@@ -233,23 +241,23 @@ template <typename T> inline bool Engine::factorSep3T(const std::vector<std::vec
     }
     return true;
 }
-// Numero de fatores irredutiveis de um polinomio separavel em x, y, z
-// (contando multiplicidade); -1 quando nao e separavel/fatoravel.
+// Number of irreducible factors of a separable polynomial in x, y, z
+// (counting multiplicity); -1 when it is not separable/factorable.
 template <typename T> inline int Engine::factorCountSep3T(Id f) const {
     std::vector<std::vector<std::vector<T>>> c;
-    if (!polyCoef3T<T>(f, c)) return -1;
+    if (!polyCoef3T<T>(f, c, 0, 64)) return -1;
     T lc;
     std::vector<std::pair<int, std::vector<T>>> fac;
     if (!factorSep3T<T>(c, lc, fac)) return -1;
     return static_cast<int>(fac.size());
 }
-// factor(f[,k]) para polinomio separavel em x, y, z (mesma semantica
-// do factorRatT: sem k, o produto lc * fatores; k=0, a contagem;
-// k>=1, o k-esimo fator). k < 0 devolve f inalterado quando nao e
-// separavel/fatoravel; k >= 0 devolve NIL (erro claro no parser).
+// factor(f[,k]) for a separable polynomial in x, y, z (same semantics
+// as factorRatT: without k, the product lc * factors; k=0, the count;
+// k>=1, the k-th factor). k < 0 returns f unchanged when it is not
+// separable/factorable; k >= 0 returns NIL (clear error in the parser).
 template <typename T> inline Id Engine::factorRatSep3T(Id f, int k) {
     std::vector<std::vector<std::vector<T>>> c;
-    if (!polyCoef3T<T>(f, c)) return k < 0 ? f : NIL;
+    if (!polyCoef3T<T>(f, c, 0, 64)) return k < 0 ? f : NIL;
     T lc;
     std::vector<std::pair<int, std::vector<T>>> fac;
     if (!factorSep3T<T>(c, lc, fac)) return k < 0 ? f : NIL;
@@ -262,29 +270,29 @@ template <typename T> inline Id Engine::factorRatSep3T(Id f, int k) {
     for (const auto& fv : fac) r = mul(r, fromCoefVar3T<T>(fv.first, fv.second));
     return r;
 }
-// ======== item 11 (nucleo algebrico), parte 17: fatoracao multivariada em 2 variaveis ========
-// factor(f[,k]) para polinomios genuinamente multivariados em x e y,
-// em dois casos que se reduzem a fatoracao univariada (factorPolyT):
-// (a) homogeneo de grau total n: P(x,y) = y^n * Q(x/y), Q(t) = P(t,1);
-// cada fator de Q vira fator de P — linear (t-r) -> (x-r*y),
-// quadratico (t^2+p*t+q) -> (x^2+p*x*y+q*y^2) — e o que sobra de
-// y^n quando deg Q < n vira (n - deg Q) copias do fator y;
-// (b) substituicao monomial: P = x^i0 * y^j0 * Q(x^a*y^b), com (a,b)
-// primitivo e todos os termos sobre o raio (i0,j0) + k*(a,b); cada
-// fator de Q vira fator em m = x^a*y^b, mais i0 copias de x e j0 de
-// y. O caso (a) cobre x^2-y^2, x^3-y^3, x^4-y^4, x^2+xy+y^2
-// (irredutivel: 1 fator) e monomios; o caso (b) cobre x^2*y^2-1 =
-// (xy-1)(xy+1), x^2*y^2-x^4*y^4, etc. Polinomios fora dos dois casos
-// (ex.: x^2-y^2+x-y = (x-y)(x+y+1)) seguem sem fatorar — exigem
-// fatoracao multivariada geral (proxima parte). Validacao: lc *
-// produto dos fatores == grade original, coeficiente a coeficiente
-// (tolerancia 1e-6 da escala). Nao e a regra de partes polinomial
-// proibida (rodadas 7/8) — e algebra de polinomios, sem expansao que
-// cancele. Guardas: grau <= 20 por variavel (polyCoef3T), grau
-// total <= 20 (factorPolyT), sem z.
-// Fatora um polinomio homogeneo em x, y (grade 2D c[i][j]): devolve
-// o escalar lc e os fatores como grades 2D. false quando nao e
-// homogeneo, constante ou Q nao fatora.
+// ======== item 11 (algebraic core), part 17: multivariate factorisation in 2 variables ========
+// factor(f[,k]) for genuinely multivariate polynomials in x and y,
+// in two cases that reduce to univariate factorisation (factorPolyT):
+// (a) homogeneous of total degree n: P(x,y) = y^n * Q(x/y), Q(t) = P(t,1);
+// each factor of Q becomes a factor of P — linear (t-r) -> (x-r*y),
+// quadratic (t^2+p*t+q) -> (x^2+p*x*y+q*y^2) — and what remains of
+// y^n when deg Q < n becomes (n - deg Q) copies of the factor y;
+// (b) monomial substitution: P = x^i0 * y^j0 * Q(x^a*y^b), with (a,b)
+// primitive and all terms on the ray (i0,j0) + k*(a,b); each
+// factor of Q becomes a factor in m = x^a*y^b, plus i0 copies of x and j0 of
+// y. Case (a) covers x^2-y^2, x^3-y^3, x^4-y^4, x^2+xy+y^2
+// (irreducible: 1 factor) and monomials; case (b) covers x^2*y^2-1 =
+// (xy-1)(xy+1), x^2*y^2-x^4*y^4, etc. Polynomials outside the two cases
+// (e.g.: x^2-y^2+x-y = (x-y)(x+y+1)) remain unfactored — they require
+// general multivariate factorisation (next part). Validation: lc *
+// product of the factors == original grid, coefficient by coefficient
+// (tolerance 1e-6 of the scale). It is not the forbidden polynomial
+// integration-by-parts rule (rounds 7/8) — it is polynomial algebra, without expansion that
+// cancels. Guards: degree <= 20 per variable (polyCoef3T), total degree
+// <= 20 (factorPolyT), without z.
+// Factors a homogeneous polynomial in x, y (2D grid c[i][j]): returns
+// the scalar lc and the factors as 2D grids. false when it is not
+// homogeneous, constant or Q does not factor.
 template <typename T> inline bool Engine::factorHom2T(const std::vector<std::vector<T>>& c,
                                               T& lc, std::vector<std::vector<std::vector<T>>>& fac) {
     int n = -1;
@@ -311,7 +319,7 @@ template <typename T> inline bool Engine::factorHom2T(const std::vector<std::vec
     }
     T lcQ;
     std::vector<std::vector<T>> qfac;
-    if (!factorPolyT<T>(Q, lcQ, qfac)) return false;
+    if (!factorPolyT<T>(Q, lcQ, qfac, 64)) return false;  // part 37: homogeneous/monomial quotient up to degree 64
     lc = lcQ;
     int m = 0;
     for (const auto& qf : qfac) {
@@ -330,22 +338,22 @@ template <typename T> inline bool Engine::factorHom2T(const std::vector<std::vec
             m += 2;
         } else return false;
     }
-    for (int t = 0; t < n - m; ++t) fac.push_back(std::vector<std::vector<T>>{std::vector<T>{T(0), T(1)}});  // fator y
+    for (int t = 0; t < n - m; ++t) fac.push_back(std::vector<std::vector<T>>{std::vector<T>{T(0), T(1)}});  // y factor
     return true;
 }
-// Fatora P = x^i0 * y^j0 * Q(x^a*y^b) (grade 2D): devolve o escalar
-// lc e os fatores como grades 2D. false quando os termos nao estao
-// sobre um unico raio, (a,b) e axial (caso univariado, que o
-// separavel ja cobre) ou Q nao fatora. Quando o raio desce em y
-// (b < 0), P = x^i0 * y^jmin * S(x^a, y^|b|), com S homogeneo de
-// grau K em (u,v) = (x^a, y^|b|) e S(t,1) = Q(t): cada fator de Q
-// vira fator em (u,v) — linear (t-r) -> (x^a - r*y^|b|), quadratico
-// (t^2+p*t+q) -> (x^2a + p*x^a*y^|b| + q*y^2|b|) — e o prefator
-// monomial e x^i0 * y^jmin (jmin = j0 + b*K). Antes desta parte, o
-// ramo b < 0 montava grades com b+1 colunas e lancava
-// std::length_error (ex.: factor(x^4-y^2,0) e factor(y^2+x^2*y+x^4,0)
-// abortavam o factor); agora fatora: x^4-y^2 = (x^2-y)(x^2+y) e
-// y^2+x^2*y+x^4 e irredutivel (1 fator).
+// Factors P = x^i0 * y^j0 * Q(x^a*y^b) (2D grid): returns the scalar
+// lc and the factors as 2D grids. false when the terms are not
+// on a single ray, (a,b) is axial (univariate case, which the
+// separable one already covers) or Q does not factor. When the ray descends in y
+// (b < 0), P = x^i0 * y^jmin * S(x^a, y^|b|), with S homogeneous of
+// degree K in (u,v) = (x^a, y^|b|) and S(t,1) = Q(t): each factor of Q
+// becomes a factor in (u,v) — linear (t-r) -> (x^a - r*y^|b|), quadratic
+// (t^2+p*t+q) -> (x^2a + p*x^a*y^|b| + q*y^2|b|) — and the monomial
+// prefactor is x^i0 * y^jmin (jmin = j0 + b*K). Before this part, the
+// b < 0 branch built grids with b+1 columns and threw
+// std::length_error (e.g.: factor(x^4-y^2,0) and factor(y^2+x^2*y+x^4,0)
+// aborted the factor); now it factors: x^4-y^2 = (x^2-y)(x^2+y) and
+// y^2+x^2*y+x^4 is irreducible (1 factor).
 template <typename T> inline bool Engine::factorMono2T(const std::vector<std::vector<T>>& c,
                                                T& lc, std::vector<std::vector<std::vector<T>>>& fac) {
     int i0 = -1, j0 = -1, tot0 = -1;
@@ -358,7 +366,7 @@ template <typename T> inline bool Engine::factorMono2T(const std::vector<std::ve
                 tot0 = static_cast<int>(i + j);
             }
     if (i0 < 0) return false;
-    // Direcao: termo de menor grau total acima de (i0,j0).
+    // Direction: term of smallest total degree above (i0,j0).
     int i1 = -1, j1 = -1, tot1 = -1;
     for (std::size_t i = 0; i < c.size(); ++i)
         for (std::size_t j = 0; j < c[i].size(); ++j)
@@ -369,15 +377,15 @@ template <typename T> inline bool Engine::factorMono2T(const std::vector<std::ve
                 j1 = static_cast<int>(j);
                 tot1 = static_cast<int>(i + j);
             }
-    if (i1 < 0) return false;  // monomio: homogeneo ja cobre
+    if (i1 < 0) return false;  // monomial: homogeneous already covers it
     int a = i1 - i0, b = j1 - j0;
     int g = a < 0 ? -a : a, h = b < 0 ? -b : b;
     while (h != 0) { const int r = g % h; g = h; h = r; }
     if (g == 0) return false;
     a /= g;
     b /= g;
-    if (a < 0 || (a == 0 && b < 0)) { a = -a; b = -b; }  // a > 0, ou a == 0 e b > 0
-    if (a == 0 || b == 0) return false;  // axial: univariado
+    if (a < 0 || (a == 0 && b < 0)) { a = -a; b = -b; }  // a > 0, or a == 0 and b > 0
+    if (a == 0 || b == 0) return false;  // axial: univariate
     int K = -1;
     for (std::size_t i = 0; i < c.size(); ++i)
         for (std::size_t j = 0; j < c[i].size(); ++j) {
@@ -393,11 +401,11 @@ template <typename T> inline bool Engine::factorMono2T(const std::vector<std::ve
     ptrim(Q);
     if (Q.empty()) return false;
     fac.clear();
-    // b >= 0: fatores em m = x^a*y^b, como antes — linear (m + c0),
-    // quadratico (m^2 + p*m + q0). b < 0: fatores em (u,v) =
-    // (x^a, y^|b|) — linear (u + c0*v), quadratico
-    // (u^2 + p*u*v + q0*v^2). jmon e a menor potencia de y em P
-    // (j0 quando b >= 0, j0 + b*K quando b < 0).
+    // b >= 0: factors in m = x^a*y^b, as before — linear (m + c0),
+    // quadratic (m^2 + p*m + q0). b < 0: factors in (u,v) =
+    // (x^a, y^|b|) — linear (u + c0*v), quadratic
+    // (u^2 + p*u*v + q0*v^2). jmon is the smallest power of y in P
+    // (j0 when b >= 0, j0 + b*K when b < 0).
     const int bb = b < 0 ? -b : b;
     const int jmon = b < 0 ? j0 + b * K : j0;
     if (Q.size() <= 1) {  // Q constante: P = lc * x^i0 * y^jmon
@@ -405,7 +413,7 @@ template <typename T> inline bool Engine::factorMono2T(const std::vector<std::ve
     } else {
         T lcQ;
         std::vector<std::vector<T>> qfac;
-        if (!factorPolyT<T>(Q, lcQ, qfac)) return false;
+        if (!factorPolyT<T>(Q, lcQ, qfac, 64)) return false;  // part 37: homogeneous/monomial quotient up to degree 64
         lc = lcQ;
         for (const auto& qf : qfac) {
             if (qf.size() == 2) {
@@ -437,30 +445,30 @@ template <typename T> inline bool Engine::factorMono2T(const std::vector<std::ve
             } else return false;
         }
     }
-    for (int t = 0; t < i0; ++t) fac.push_back(std::vector<std::vector<T>>{std::vector<T>{T(0)}, std::vector<T>{T(1)}});  // fator x
-    for (int t = 0; t < jmon; ++t) fac.push_back(std::vector<std::vector<T>>{std::vector<T>{T(0), T(1)}});  // fator y
+    for (int t = 0; t < i0; ++t) fac.push_back(std::vector<std::vector<T>>{std::vector<T>{T(0)}, std::vector<T>{T(1)}});  // x factor
+    for (int t = 0; t < jmon; ++t) fac.push_back(std::vector<std::vector<T>>{std::vector<T>{T(0), T(1)}});  // y factor
     return true;
 }
-// ======== item 11 (nucleo algebrico), parte 18: fatoracao multivariada geral em 2 variaveis — fatores lineares ========
-// factor(f[,k]) para polinomios genuinamente multivariados em x e y
-// com fatores lineares: (x + a*y + b) divide P sse P(-a*y-b, y) == 0
-// em y, isto e, todos os coeficientes r_m(a,b) de y^m se anulam; os
-// (a,b) sao as solucoes reais do sistema {r_m} (Groebner 2D +
-// polyRealRootsT, espelhando o gsolveSolT, com verificacao do residuo
-// em todos os r_m) — e os fatores (x + b) e (y + b) saem tambem pelo
-// MDC dos coeficientes (polyGCDT). Cada candidato e confirmado por
-// divisao exata (divLinX2T/divLinY2T, repetida pela multiplicidade);
-// a busca repete no resto ate nao achar mais nada (o Groebner de P
-// pode perder um fator que o do resto, menor, acha). O resto R e
-// fatorado de novo (univariado / homogeneo / monomial) e, se tiver
-// grau total <= 3 e nao fatorar por esses caminhos, conta como um
-// unico fator irredutivel — qualquer fatoracao dele incluiria um
-// fator linear, que a busca ja teria achado. Se R tiver grau >= 4 e
-// nao fatorar, devolve false (nao afirmar fatoracao incompleta: R
-// poderia ser produto de duas quadraticas — proxima parte). Guardas:
-// grau total <= 12. Nao e a regra de partes polinomial proibida
-// (rodadas 7/8) — e algebra de polinomios, sem expansao que cancele.
-// (a*y + b) * p(y) (polinomio 1D em y).
+// ======== item 11 (algebraic core), part 18: general multivariate factorisation in 2 variables — linear factors ========
+// factor(f[,k]) for genuinely multivariate polynomials in x and y
+// with linear factors: (x + a*y + b) divides P iff P(-a*y-b, y) == 0
+// in y, i.e., all coefficients r_m(a,b) of y^m vanish; the
+// (a,b) are the real solutions of the system {r_m} (2D Groebner +
+// polyRealRootsT, mirroring gsolveSolT, with residual verification
+// on all r_m) — and the factors (x + b) and (y + b) also come out via the
+// GCD of the coefficients (polyGCDT). Each candidate is confirmed by
+// exact division (divLinX2T/divLinY2T, repeated for multiplicity);
+// the search repeats on the remainder until it finds nothing more (the Groebner of P
+// may miss a factor that that of the remainder, smaller, finds). The remainder R is
+// factored again (univariate / homogeneous / monomial) and, if it has
+// total degree <= 3 and does not factor by those paths, counts as a
+// single irreducible factor — any factorisation of it would include a
+// linear factor, which the search would already have found. If R has degree >= 4 and
+// does not factor, returns false (do not assert an incomplete factorisation: R
+// could be a product of two quadratics — next part). Guards:
+// total degree <= 12. It is not the forbidden polynomial
+// integration-by-parts rule (rounds 7/8) — it is polynomial algebra, without expansion that cancels.
+// (a*y + b) * p(y) (1D polynomial in y).
 template <typename T> inline std::vector<T> Engine::pmulLinYT(const std::vector<T>& p, T a, T b) {
     std::vector<T> r(p.size() + 1, T(0));
     for (std::size_t j = 0; j < p.size(); ++j) {
@@ -470,7 +478,7 @@ template <typename T> inline std::vector<T> Engine::pmulLinYT(const std::vector<
     ptrim(r);
     return r;
 }
-// p - q (polinomios 1D em y).
+// p - q (1D polynomials in y).
 template <typename T> inline std::vector<T> Engine::psubYT(const std::vector<T>& a, const std::vector<T>& b) {
     std::vector<T> r(std::max(a.size(), b.size()), T(0));
     for (std::size_t j = 0; j < a.size(); ++j) r[j] += a[j];
@@ -478,9 +486,9 @@ template <typename T> inline std::vector<T> Engine::psubYT(const std::vector<T>&
     ptrim(r);
     return r;
 }
-// Divide a grade 2D c por (x + a*y + b) (divisao sintetica em x, com
-// coeficientes polinomiais em y); false quando o resto nao e ~0
-// (tol, absoluta) ou o grau em x e < 1.
+// Divides the 2D grid c by (x + a*y + b) (synthetic division in x, with
+// polynomial coefficients in y); false when the remainder is not ~0
+// (tol, absolute) or the degree in x is < 1.
 template <typename T> inline bool Engine::divLinX2T(const std::vector<std::vector<T>>& c, T a, T b,
                                             std::vector<std::vector<T>>& q, T tol) {
     std::vector<std::vector<T>> cc = c;
@@ -499,8 +507,8 @@ template <typename T> inline bool Engine::divLinX2T(const std::vector<std::vecto
     ptrim2T<T>(q);
     return true;
 }
-// Divide a grade 2D c por (y + b) (divisao sintetica em y); false
-// quando o resto nao e ~0 (tol, absoluta) ou o grau em y e < 1.
+// Divides the 2D grid c by (y + b) (synthetic division in y); false
+// when the remainder is not ~0 (tol, absolute) or the degree in y is < 1.
 template <typename T> inline bool Engine::divLinY2T(const std::vector<std::vector<T>>& c, T b,
                                             std::vector<std::vector<T>>& q, T tol) {
     std::vector<std::vector<T>> cc = c;
@@ -521,9 +529,9 @@ template <typename T> inline bool Engine::divLinY2T(const std::vector<std::vecto
     ptrim2T<T>(q);
     return true;
 }
-// Fatores lineares candidatos de P (grade 2D): (x + a*y + b) em linX
-// e (y + b) em linY, ordenados e sem duplicatas. (x + b) sai tanto
-// pelo sistema (a,b) (a = 0) quanto pelo MDC — a duplicata e tirada.
+// Candidate linear factors of P (2D grid): (x + a*y + b) in linX
+// and (y + b) in linY, sorted and without duplicates. (x + b) comes out both
+// via the (a,b) system (a = 0) and via the GCD — the duplicate is removed.
 template <typename T> inline void Engine::linFactors2T(const std::vector<std::vector<T>>& c,
                                                std::vector<std::pair<T, T>>& linX, std::vector<T>& linY) {
     linX.clear();
@@ -533,7 +541,7 @@ template <typename T> inline void Engine::linFactors2T(const std::vector<std::ve
         for (std::size_t j = 0; j < c[i].size(); ++j)
             if (c[i][j] != T(0)) n = std::max(n, static_cast<int>(i + j));
     if (n < 1 || n > 12) return;
-    // (a) sistema r_m(a,b): coef. de y^m em P(-a*y-b, y).
+    // (a) system r_m(a,b): coeff. of y^m in P(-a*y-b, y).
     auto Cnk = [](int nn, int kk) {
         long long r = 1;
         for (int t = 0; t < kk; ++t) r = r * (nn - t) / (t + 1);
@@ -608,8 +616,8 @@ template <typename T> inline void Engine::linFactors2T(const std::vector<std::ve
             }
         }
     }
-    // (b) fatores (x + b): (x + b) | P sse P(-b, y) == 0 em y, isto
-    // e, d_j(-b) = 0 para todo j — b = -t0, com t0 raiz comum dos
+    // (b) factors (x + b): (x + b) | P iff P(-b, y) == 0 in y, i.e.
+    // d_j(-b) = 0 for every j — b = -t0, with t0 a common root of the
     // d_j(t) = sum_i c[i][j] t^i.
     {
         std::vector<T> G;
@@ -620,7 +628,7 @@ template <typename T> inline void Engine::linFactors2T(const std::vector<std::ve
             std::vector<T> d;
             for (std::size_t i = 0; i < c.size(); ++i) d.push_back(j < c[i].size() ? c[i][j] : T(0));
             ptrim(d);
-            if (pzero(d)) continue;  // ptrim deixa [0], nao vazio
+            if (pzero(d)) continue;  // ptrim leaves [0], not empty
             if (!have) { G = d; have = true; continue; }
             G = polyGCDT<T>(G, d);
             if (G.empty() || G.size() <= 1) break;
@@ -631,8 +639,8 @@ template <typename T> inline void Engine::linFactors2T(const std::vector<std::ve
                 for (const T& t0 : roots) linX.emplace_back(T(0), -t0);
         }
     }
-    // (c) fatores (y + b): (y + b) | P sse P(x, -b) == 0 em x, isto
-    // e, c_i(-b) = 0 para todo i — b = -t0, com t0 raiz comum dos
+    // (c) factors (y + b): (y + b) | P iff P(x, -b) == 0 in x, i.e.
+    // c_i(-b) = 0 for every i — b = -t0, with t0 a common root of the
     // c_i(t) = sum_j c[i][j] t^j.
     {
         std::vector<T> G;
@@ -640,7 +648,7 @@ template <typename T> inline void Engine::linFactors2T(const std::vector<std::ve
         for (std::size_t i = 0; i < c.size(); ++i) {
             std::vector<T> d = c[i];
             ptrim(d);
-            if (pzero(d)) continue;  // ptrim deixa [0], nao vazio
+            if (pzero(d)) continue;  // ptrim leaves [0], not empty
             if (!have) { G = d; have = true; continue; }
             G = polyGCDT<T>(G, d);
             if (G.empty() || G.size() <= 1) break;
@@ -651,7 +659,7 @@ template <typename T> inline void Engine::linFactors2T(const std::vector<std::ve
                 for (const T& t0 : roots) linY.push_back(-t0);
         }
     }
-    // ordena e tira duplicatas (1e-9 da escala).
+    // sorts and removes duplicates (1e-9 of the scale).
     std::sort(linX.begin(), linX.end(), [](const std::pair<T, T>& u, const std::pair<T, T>& v) {
         if (u.first != v.first) return u.first < v.first;
         return u.second < v.second;
@@ -674,12 +682,12 @@ template <typename T> inline void Engine::linFactors2T(const std::vector<std::ve
     }
     linY = std::move(uy);
 }
-// Fatora um polinomio em x, y (grade 2D) extraindo os fatores
-// lineares (linFactors2T) e fatorando o resto (univariado /
-// homogeneo / monomial); resto de grau total <= 3 sem fatoracao
-// conhecida conta como um unico fator irredutivel; resto de grau
-// >= 4 sem fatoracao devolve false. Devolve o escalar lc e os
-// fatores como grades 2D.
+// Factors a polynomial in x, y (2D grid) by extracting the linear
+// factors (linFactors2T) and factoring the remainder (univariate /
+// homogeneous / monomial); a remainder of total degree <= 3 with no known
+// factorisation counts as a single irreducible factor; a remainder of degree
+// >= 4 with no factorisation returns false. Returns the scalar lc and the
+// factors as 2D grids.
 template <typename T> inline bool Engine::factorLin2T(const std::vector<std::vector<T>>& c,
                                               T& lc, std::vector<std::vector<std::vector<T>>>& fac) {
     std::vector<std::vector<T>> R = c;
@@ -728,23 +736,23 @@ template <typename T> inline bool Engine::factorLin2T(const std::vector<std::vec
     if (fac.empty()) return false;
     ptrim2T<T>(R);
     if (R.empty()) return false;
-    // Limpa o ruido da divisao (~1e-16) do resto: os (a,b) do
-    // linFactors2T vem do Groebner e carregam ~1 ulp, e a divisao
-    // sintetica deixa ~1e-16 no resto — uma coluna/linha de ruido
-    // infla a grade, e a validacao do factorMul2T (que compara
-    // tamanhos exatos) rejeitava a fatoracao: (x^2+y+1)(x+y+1)
-    // falhava porque o resto x^2+y+1 vinha 3x3 com [0][2] ~ 4e-16
-    // e o produto 4x4 nao cabia no 4x3 original (mesmo caso em
-    // (x^2+1)(x+y+1); (x^2+y^2+1)(x+y+1) passava porque a coluna
-    // de ruido coincidia com uma coluna verdadeira, e (x^2+y+1)x
-    // (x+1) porque o (a,b) = (0,1) exato do MDC nao tem ruido).
-    // A limpeza cobre tambem os ramos onlyX/onlyY/homogeneo/
-    // monomial e o resto irredutivel abaixo. Mesmo padrao 1e-12
-    // da limpeza do caminho nonico (parte 29). (parte 33)
+    // Cleans the division noise (~1e-16) from the remainder: the (a,b) from
+    // linFactors2T come from Groebner and carry ~1 ulp, and synthetic
+    // division leaves ~1e-16 in the remainder — a noise column/row
+    // inflates the grid, and the validation of factorMul2T (which compares
+    // exact sizes) rejected the factorisation: (x^2+y+1)(x+y+1)
+    // failed because the remainder x^2+y+1 came out 3x3 with [0][2] ~ 4e-16
+    // and the 4x4 product did not fit in the original 4x3 (same case in
+    // (x^2+1)(x+y+1); (x^2+y^2+1)(x+y+1) passed because the noise
+    // column coincided with a true column, and (x^2+y+1)x
+    // (x+1) because the exact (a,b) = (0,1) from the GCD has no noise).
+    // The cleanup also covers the onlyX/onlyY/homogeneous/
+    // monomial branches and the irreducible remainder below. Same 1e-12 pattern
+    // as the cleanup of the nonic path (part 29). (part 33)
     ptrimTol2T<T>(R, T(1e-12) * std::max(T(1), pnorm2T<T>(R)));
     if (R.empty()) return false;
     if (R.size() == 1 && R[0].size() == 1) { lc = R[0][0]; return true; }
-    // resto univariado em x ou em y?
+    // univariate remainder in x or in y?
     bool onlyX = true, onlyY = true;
     for (std::size_t i = 0; i < R.size(); ++i)
         for (std::size_t j = 0; j < R[i].size(); ++j) {
@@ -788,9 +796,9 @@ template <typename T> inline bool Engine::factorLin2T(const std::vector<std::vec
         for (auto& g : fac2) fac.push_back(std::move(g));
         return true;
     }
-    // resto de grau total <= 3: irredutivel (qualquer fatoracao
-    // incluiria um linear, ja extraido); normaliza pelo monomio
-    // lider lex. Grau >= 4 pode ser produto de quadraticas: false.
+    // remainder of total degree <= 3: irreducible (any factorisation
+    // would include a linear one, already extracted); normalises by the lex
+    // leading monomial. Degree >= 4 may be a product of quadratics: false.
     int tot = 0;
     for (std::size_t i = 0; i < R.size(); ++i)
         for (std::size_t j = 0; j < R[i].size(); ++j)
@@ -803,19 +811,19 @@ template <typename T> inline bool Engine::factorLin2T(const std::vector<std::vec
     fac.push_back(std::move(R));
     return true;
 }
-// ---- fatoracao multivariada em 2 variaveis: fatores bilineares ----
-// (parte 25) Um fator bilinear Q = (a*y+b)*x + (c*y+d), com a != 0
-// (o caso a = 0 e um fator linear x + (c/b)*y + (d/b), ja coberto
-// pelo linFactors2T), tem grau total 2, grau 1 em x e grau 1 em y.
-// Em y = y0, Q(x, y0) e um fator linear de P(x, y0), de raiz
-// r(y0) = -(c*y0+d)/(a*y0+b) — uma funcao de Moebius em y0. Com
-// 3 sondas resolve-se r(y) = (al*y+be)/(y+de) (gamma = 1) por um
-// sistema 3x3, confere-se numa 4a sonda e o candidato e confirmado
-// por divisao exata (polyDivMod2XT, resto 1e-9 da escala); a busca
-// repete no quociente (multiplicidade) e tenta tambem a orientacao
-// monica em y (grade transposta). Nao e a regra de partes
-// polinomial proibida (rodadas 7/8) — e algebra de polinomios, sem
-// expansao que cancele. Fora desta parte: fatores com z.
+// ---- multivariate factorisation in 2 variables: bilinear factors ----
+// (part 25) A bilinear factor Q = (a*y+b)*x + (c*y+d), with a != 0
+// (the a = 0 case is a linear factor x + (c/b)*y + (d/b), already covered
+// by linFactors2T), has total degree 2, degree 1 in x and degree 1 in y.
+// At y = y0, Q(x, y0) is a linear factor of P(x, y0), with root
+// r(y0) = -(c*y0+d)/(a*y0+b) — a Moebius function in y0. With
+// 3 probes one solves r(y) = (al*y+be)/(y+de) (gamma = 1) via a
+// 3x3 system, checks it on a 4th probe and the candidate is confirmed
+// by exact division (polyDivMod2XT, remainder 1e-9 of the scale); the search
+// repeats on the quotient (multiplicity) and also tries the monic
+// orientation in y (transposed grid). It is not the forbidden polynomial
+// integration-by-parts rule (rounds 7/8) — it is polynomial algebra, without
+// expansion that cancels. Outside this part: factors with z.
 template <typename T> inline bool Engine::bilinCandsAt2T(const std::vector<std::vector<T>>& R, T y0, int degX,
                                                  std::vector<T>& out) {
     out.clear();
@@ -826,7 +834,7 @@ template <typename T> inline bool Engine::bilinCandsAt2T(const std::vector<std::
     if (!factorPolyT<T>(px, lc, fac)) return false;
     for (const auto& f : fac) {
         if (f.size() != 2 || f[1] == T(0)) continue;
-        out.push_back(-f[0] / f[1]);  // raiz de (x + c0)
+        out.push_back(-f[0] / f[1]);  // root of (x + c0)
     }
     std::sort(out.begin(), out.end());
     std::vector<T> u;
@@ -838,10 +846,10 @@ template <typename T> inline bool Engine::bilinCandsAt2T(const std::vector<std::
     out = std::move(u);
     return !out.empty();
 }
-// Um fator bilinear de R, monico em x no sentido (y+de)*x - (al*y+be),
-// ou false. Usa as 4 primeiras sondas boas: a raiz r(y) de Moebius
-// por 3 pontos (confere no 4o); o candidato e confirmado por
-// divisao exata de R.
+// A bilinear factor of R, monic in x in the sense (y+de)*x - (al*y+be),
+// or false. Uses the first 4 good probes: the Moebius root r(y)
+// from 3 points (checks on the 4th); the candidate is confirmed by
+// exact division of R.
 template <typename T> inline bool Engine::bilinFactorOnceX2T(const std::vector<std::vector<T>>& R,
                                                      std::vector<std::vector<T>>& Q) {
     int tot = 0;
@@ -906,23 +914,23 @@ template <typename T> inline bool Engine::bilinFactorOnceX2T(const std::vector<s
                 q[1][0] = de;
                 q[0][1] = -al;
                 q[0][0] = -be;
-                {   // zera o ruido da interpolacao (~1e-16).
+                {   // zero out the interpolation noise (~1e-16).
                     T mxq = T(0);
                     for (const auto& row : q) for (const T& v : row) mxq = std::max(mxq, std::abs(v));
-                    const T tol = std::min(T(1e-12) * std::max(T(1), mxq), T(0.5));  // (parte 66) teto 0,5: ver decic
+                    const T tol = std::min(T(1e-12) * std::max(T(1), mxq), T(0.5));  // (part 66) cap 0,5: see decic
                     for (auto& row : q) for (T& v : row) if (std::abs(v) <= tol) v = T(0);
                 }
                 ptrim2T<T>(q);
                 std::vector<std::vector<T>> Qq, Rr;
                 if (!polyDivMod2XT<T>(R, q, Qq, Rr)) continue;
-                if (!Rr.empty() && pnorm2T<T>(Rr) > std::min(T(1e-9) * scR, std::max(T(0.5), T(1e-13) * scR))) continue;  // (parte 67) teto em escala: ver septic (parte 65)
+                if (!Rr.empty() && pnorm2T<T>(Rr) > std::min(T(1e-9) * scR, std::max(T(0.5), T(1e-13) * scR))) continue;  // (part 67) scaled cap: see septic (part 65)
                 if (Qq.empty()) continue;
                 Q = std::move(q);
                 return true;
             }
     return false;
 }
-// Um fator bilinear de R, monico em x ou em y (via transposicao).
+// A bilinear factor of R, monic in x or in y (via transposition).
 template <typename T> inline bool Engine::bilinFactorOnce2T(const std::vector<std::vector<T>>& R,
                                                     std::vector<std::vector<T>>& Q) {
     if (bilinFactorOnceX2T<T>(R, Q)) return true;
@@ -931,13 +939,13 @@ template <typename T> inline bool Engine::bilinFactorOnce2T(const std::vector<st
     Q = transpose2T<T>(Qt);
     return true;
 }
-// Fatora um polinomio em x, y com fatores bilineares (parte 25):
-// extrai os bilineares um a um (com multiplicidade), desdobrando
-// um bilinear redutivel em seus dois lineares (para nao contar
-// L1*L2 como um so fator); o resto segue o mesmo tratamento do
-// factorLin2T (univariado / linear / homogeneo / monomial /
-// grau <= 3 como um unico fator irredutivel; grau >= 4 sem
-// fatoracao devolve false). Devolve o escalar lc e os fatores.
+// Factors a polynomial in x, y with bilinear factors (part 25):
+// extracts the bilinears one by one (with multiplicity), splitting
+// a reducible bilinear into its two linears (so as not to count
+// L1*L2 as a single factor); the remainder gets the same treatment as
+// factorLin2T (univariate / linear / homogeneous / monomial /
+// degree <= 3 as a single irreducible factor; degree >= 4 without
+// factorization returns false). Returns the scalar lc and the factors.
 template <typename T> inline bool Engine::factorBilinear2T(const std::vector<std::vector<T>>& c,
                                                    T& lc, std::vector<std::vector<std::vector<T>>>& fac) {
     std::vector<std::vector<T>> R = c;
@@ -948,24 +956,24 @@ template <typename T> inline bool Engine::factorBilinear2T(const std::vector<std
                         std::vector<std::vector<T>>& Qout, T tolRel = T(1e-9)) {
         std::vector<std::vector<T>> Rr;
         if (!polyDivMod2XT<T>(A, B, Qout, Rr)) return false;
-        // (parte 62) Cap absoluto no portao do split: com C grande o
-        // portao relativo tolRel*pnorm(A) aceita resto estrutural O(1)
-        // (o termo y^n, que a fatia y=0 nao ve) — resto espurio 1,0
-        // contra genuino <= 0,052 (parte 61). Nas funcoes de grau menor
-        // o cap vale tambem no sem-split: a cauda do decic/undecic
-        // chama factorQuad2T(R) e o divExact sem-split aceita o mesmo
-        // resto estrutural (decic C=1e10 seguia 5). No nonic/decic/
-        // undecic o sem-split segue 1e-9*pnorm (parte 44: resto 1,007).
+        // (part 62) Absolute cap at the split gate: with large C the
+        // relative gate tolRel*pnorm(A) accepts a structural remainder O(1)
+        // (the y^n term, which the y=0 slice does not see) — spurious remainder 1,0
+        // versus genuine <= 0,052 (part 61). In the lower-degree functions
+        // the cap also applies in the no-split case: the decic/undecic tail
+        // calls factorQuad2T(R) and the no-split divExact accepts the same
+        // structural remainder (decic C=1e10 stayed 5). In the nonic/decic/
+        // undecic the no-split case keeps 1e-9*pnorm (part 44: remainder 1,007).
         T tolDiv = tolRel * std::max(T(1), pnorm2T<T>(A));
-        // (parte 64) Cap em escala, nao absoluto: o resto genuino do divExact
-        // sem-split e ruido DK/interpolacao ~2e-16*pnorm(A) (medido: 2 em C=1e8,
-        // 128 em C=1e9, 16384 em C=1e10 no produto 7x6, pnorm(A)=C^2) — o cap 0,5
-        // absoluto rejeitava o fator certo quando 1e-16*C^2 > 0,5. O piso 0,5
-        // segue valendo enquanto 1e-13*pnorm(A) < 0,5, i.e. pnorm(A) < 5e12:
-        // o resto espurio estrutural (termo y^n, pnorm 1,0, parte 61/62) segue
-        // rejeitado nas somas ate C=5e12 — muito alem de onde as cadeias chegam
-        // (C=1e12 ja erra) — e num produto o resto espurio e O(C), aceito so se
-        // C > 1e13. Coeficiente 1e-13: ~500x acima do ruido genuino medido.
+        // (part 64) Scaled cap, not absolute: the genuine divExact
+        // no-split remainder is DK/interpolation noise ~2e-16*pnorm(A) (measured: 2 at C=1e8,
+        // 128 at C=1e9, 16384 at C=1e10 in the 7x6 product, pnorm(A)=C^2) — the 0,5
+        // absolute cap rejected the right factor when 1e-16*C^2 > 0,5. The 0,5 floor
+        // still applies while 1e-13*pnorm(A) < 0,5, i.e. pnorm(A) < 5e12:
+        // the structural spurious remainder (y^n term, pnorm 1,0, part 61/62) is still
+        // rejected in sums up to C=5e12 — far beyond where the chains reach
+        // (C=1e12 already errs) — and in a product the spurious remainder is O(C), accepted only if
+        // C > 1e13. Coefficient 1e-13: ~500x above the measured genuine noise.
         tolDiv = std::min(tolDiv, std::max(T(0.5), T(1e-13) * std::max(T(1), pnorm2T<T>(A))));
         if (!Rr.empty() && pnorm2T<T>(Rr) > tolDiv) return false;
         if (Qout.empty()) return false;
@@ -974,8 +982,8 @@ template <typename T> inline bool Engine::factorBilinear2T(const std::vector<std
     while (true) {
         std::vector<std::vector<T>> Q;
         if (!bilinFactorOnce2T<T>(R, Q)) break;
-        // Q redutivel em dois lineares? Desdobra (senao a contagem
-        // sai errada: L1*L2 contaria como um so fator).
+        // Q reducible into two linears? Split it (otherwise the count
+        // comes out wrong: L1*L2 would count as a single factor).
         std::vector<std::vector<std::vector<T>>> qfac;
         T qlc;
         bool split = false;
@@ -1057,20 +1065,20 @@ template <typename T> inline bool Engine::factorBilinear2T(const std::vector<std
     fac.push_back(std::move(R));
     return true;
 }
-// ---- fatoracao multivariada em 2 variaveis: fatores quadraticos ----
-// (parte 19) Um fator quadratico Q de grau total 2, monico em x, tem
-// a forma Q = x^2 + b(y)*x + c(y), com b linear e c quadratico em y
-// (o coeficiente de x^2 e constante porque o grau total e 2). Em
-// y = y0, Q(x, y0) = x^2 + b(y0)*x + c(y0) e um fator quadratico
-// monico de P(x, y0) — ou irredutivel, ou produto de dois lineares
-// — e o factorPolyT o devolve. Interpolando (b, c) por 3 sondas e
-// conferindo numa 4a, o candidato e reconstruido e confirmado por
-// divisao exata (polyDivMod2XT, resto 1e-9 da escala); a busca
-// repete no quociente (multiplicidade) e tenta tambem a orientacao
-// monica em y (grade transposta). Nao e a regra de partes polinomial
-// proibida (rodadas 7/8) — e algebra de polinomios, sem expansao que
-// cancele. Fora desta parte: fatores quadraticos com grau 1 em x e
-// em y (ex.: x*y+1) e fatores de grau total >= 3.
+// ---- multivariate factorization in 2 variables: quadratic factors ----
+// (part 19) A quadratic factor Q of total degree 2, monic in x, has
+// the form Q = x^2 + b(y)*x + c(y), with b linear and c quadratic in y
+// (the coefficient of x^2 is constant because the total degree is 2). At
+// y = y0, Q(x, y0) = x^2 + b(y0)*x + c(y0) is a quadratic
+// monic factor of P(x, y0) — either irreducible, or a product of two linears
+// — and factorPolyT returns it. Interpolating (b, c) from 3 probes and
+// checking at a 4th, the candidate is reconstructed and confirmed by
+// exact division (polyDivMod2XT, remainder 1e-9 of the scale); the search
+// repeats on the quotient (multiplicity) and also tries the orientation
+// monic in y (transposed grid). It is not the prohibited polynomial
+// by-parts rule (rounds 7/8) — it is polynomial algebra, with no expansion that
+// cancels. Outside this part: quadratic factors with degree 1 in x and
+// in y (e.g.: x*y+1) and factors of total degree >= 3.
 template <typename T> inline std::vector<std::vector<T>> Engine::transpose2T(const std::vector<std::vector<T>>& c) {
     std::size_t ny = 0;
     for (const auto& row : c) ny = std::max(ny, row.size());
@@ -1080,11 +1088,11 @@ template <typename T> inline std::vector<std::vector<T>> Engine::transpose2T(con
     ptrim2T<T>(t);
     return t;
 }
-// Candidatos quadraticos monicos em x de P(x, y0): (p, r) com
-// x^2 + p*x + r — quadraticos irredutiveis do factorPolyT e produtos
-// de pares de fatores lineares (i <= j, cobre a raiz dupla).
-// Devolve false quando a sonda e ruim (grau em x cai, P(x, y0)
-// constante, ou o factorPolyT falha).
+// Monic-in-x quadratic candidates of P(x, y0): (p, r) with
+// x^2 + p*x + r — irreducible quadratics from factorPolyT and products
+// of pairs of linear factors (i <= j, covers the double root).
+// Returns false when the probe is bad (degree in x drops, P(x, y0)
+// constant, or factorPolyT fails).
 template <typename T> inline bool Engine::quadCandsAt2T(const std::vector<std::vector<T>>& R, T y0, int degX,
                                                 std::vector<std::pair<T, T>>& out) {
     out.clear();
@@ -1093,17 +1101,17 @@ template <typename T> inline bool Engine::quadCandsAt2T(const std::vector<std::v
     T lc;
     std::vector<std::vector<T>> fac;
     if (!factorPolyT<T>(px, lc, fac)) return false;
-    std::vector<T> lin;  // c0 de cada linear (x + c0)
+    std::vector<T> lin;  // c0 of each linear (x + c0)
     for (const auto& f : fac) {
         if (f.size() == 3) out.emplace_back(f[1], f[0]);  // x^2 + p x + r
         else if (f.size() == 2) lin.push_back(f[0]);
     }
     for (std::size_t i = 0; i < lin.size(); ++i)
         for (std::size_t j = i + 1; j < lin.size(); ++j)  // i < j:
-            // entradas distintas — o factorPolyT ja repete um linear
-            // segundo a multiplicidade, entao a raiz dupla sai de
-            // duas entradas iguais; emparelhar i consigo mesmo
-            // inventaria (x - r)^2 onde so ha um fator linear.
+            // distinct entries — factorPolyT already repeats a linear
+            // according to multiplicity, so the double root comes from
+            // two equal entries; pairing i with itself
+            // would invent (x - r)^2 where there is only one linear factor.
             out.emplace_back(lin[i] + lin[j], lin[i] * lin[j]);
     std::sort(out.begin(), out.end());
     std::vector<std::pair<T, T>> u;
@@ -1119,10 +1127,10 @@ template <typename T> inline bool Engine::quadCandsAt2T(const std::vector<std::v
     out = std::move(u);
     return !out.empty();
 }
-// Um fator quadratico monico em x de R, ou false. Usa as 4
-// primeiras sondas boas: b(y) linear por 2 pontos (confere no 3o),
-// c(y) quadratico por 3 pontos (confere no 4o); o candidato e
-// confirmado por divisao exata de R.
+// A monic-in-x quadratic factor of R, or false. Uses the first 4
+// good probes: b(y) linear from 2 points (checks at the 3rd),
+// c(y) quadratic from 3 points (checks at the 4th); the candidate is
+// confirmed by exact division of R.
 template <typename T> inline bool Engine::quadFactorOnceX2T(const std::vector<std::vector<T>>& R,
                                                     std::vector<std::vector<T>>& Q) {
     int tot = 0;
@@ -1170,25 +1178,25 @@ template <typename T> inline bool Engine::quadFactorOnceX2T(const std::vector<st
                 if (!cc.empty()) q[0][0] = cc[0];
                 if (cc.size() > 1) q[0][1] = cc[1];
                 if (cc.size() > 2) q[0][2] = cc[2];
-                {   // zera o ruido da interpolacao (~1e-16): um
-                    // coeficiente espurio de 1e-16 em x^2 mudaria o
-                    // grau de Q e quebraria a divisao exata.
+                {   // zero out the interpolation noise (~1e-16): a
+                    // spurious coefficient of 1e-16 in x^2 would change the
+                    // degree of Q and break the exact division.
                     T mx = T(0);
                     for (const auto& row : q) for (const T& v : row) mx = std::max(mx, std::abs(v));
-                    const T tol = std::min(T(1e-12) * std::max(T(1), mx), T(0.5));  // (parte 66) teto 0,5: sem ele, mx >= 1e12 => tol >= 1 e o 1 monico (e qualquer coef. genuino <= tol) era zerado
+                    const T tol = std::min(T(1e-12) * std::max(T(1), mx), T(0.5));  // (part 66) cap 0,5: without it, mx >= 1e12 => tol >= 1 and the monic 1 (and any genuine coef. <= tol) was zeroed
                     for (auto& row : q) for (T& v : row) if (std::abs(v) <= tol) v = T(0);
                 }
                 ptrim2T<T>(q);
                 std::vector<std::vector<T>> Qq, Rr;
                 if (!polyDivMod2XT<T>(R, q, Qq, Rr)) continue;
-                if (!Rr.empty() && pnorm2T<T>(Rr) > std::min(T(1e-9) * scR, std::max(T(0.5), T(1e-13) * scR))) continue;  // (parte 67) teto em escala: ver septic (parte 65)
+                if (!Rr.empty() && pnorm2T<T>(Rr) > std::min(T(1e-9) * scR, std::max(T(0.5), T(1e-13) * scR))) continue;  // (part 67) scaled cap: see septic (part 65)
                 if (Qq.empty()) continue;
                 Q = std::move(q);
                 return true;
             }
     return false;
 }
-// Um fator quadratico de R, monico em x ou em y (via transposicao).
+// A quadratic factor of R, monic in x or in y (via transposition).
 template <typename T> inline bool Engine::quadFactorOnce2T(const std::vector<std::vector<T>>& R,
                                                    std::vector<std::vector<T>>& Q) {
     if (quadFactorOnceX2T<T>(R, Q)) return true;
@@ -1197,13 +1205,13 @@ template <typename T> inline bool Engine::quadFactorOnce2T(const std::vector<std
     Q = transpose2T<T>(Qt);
     return true;
 }
-// Fatora um polinomio em x, y com fatores quadraticos (parte 19):
-// extrai os quadraticos um a um (com multiplicidade), desdobrando
-// um quadratico redutivel em seus dois lineares (para nao contar
-// L1*L2 como um so fator); o resto segue o mesmo tratamento do
-// factorLin2T (univariado / linear / homogeneo / monomial /
-// grau <= 3 como um unico fator irredutivel; grau >= 4 sem
-// fatoracao devolve false). Devolve o escalar lc e os fatores.
+// Factors a polynomial in x, y with quadratic factors (part 19):
+// extracts the quadratics one by one (with multiplicity), splitting
+// a reducible quadratic into its two linears (so as not to count
+// L1*L2 as a single factor); the remainder gets the same treatment as
+// factorLin2T (univariate / linear / homogeneous / monomial /
+// degree <= 3 as a single irreducible factor; degree >= 4 without
+// factorization returns false). Returns the scalar lc and the factors.
 template <typename T> inline bool Engine::factorQuad2T(const std::vector<std::vector<T>>& c,
                                                T& lc, std::vector<std::vector<std::vector<T>>>& fac) {
     std::vector<std::vector<T>> R = c;
@@ -1214,24 +1222,24 @@ template <typename T> inline bool Engine::factorQuad2T(const std::vector<std::ve
                         std::vector<std::vector<T>>& Qout, T tolRel = T(1e-9)) {
         std::vector<std::vector<T>> Rr;
         if (!polyDivMod2XT<T>(A, B, Qout, Rr)) return false;
-        // (parte 62) Cap absoluto no portao do split: com C grande o
-        // portao relativo tolRel*pnorm(A) aceita resto estrutural O(1)
-        // (o termo y^n, que a fatia y=0 nao ve) — resto espurio 1,0
-        // contra genuino <= 0,052 (parte 61). Nas funcoes de grau menor
-        // o cap vale tambem no sem-split: a cauda do decic/undecic
-        // chama factorQuad2T(R) e o divExact sem-split aceita o mesmo
-        // resto estrutural (decic C=1e10 seguia 5). No nonic/decic/
-        // undecic o sem-split segue 1e-9*pnorm (parte 44: resto 1,007).
+        // (part 62) Absolute cap at the split gate: with large C the
+        // relative gate tolRel*pnorm(A) accepts a structural remainder O(1)
+        // (the y^n term, which the y=0 slice does not see) — spurious remainder 1,0
+        // versus genuine <= 0,052 (part 61). In the lower-degree functions
+        // the cap also applies in the no-split case: the decic/undecic tail
+        // calls factorQuad2T(R) and the no-split divExact accepts the same
+        // structural remainder (decic C=1e10 stayed 5). In the nonic/decic/
+        // undecic the no-split case keeps 1e-9*pnorm (part 44: remainder 1,007).
         T tolDiv = tolRel * std::max(T(1), pnorm2T<T>(A));
-        // (parte 64) Cap em escala, nao absoluto: o resto genuino do divExact
-        // sem-split e ruido DK/interpolacao ~2e-16*pnorm(A) (medido: 2 em C=1e8,
-        // 128 em C=1e9, 16384 em C=1e10 no produto 7x6, pnorm(A)=C^2) — o cap 0,5
-        // absoluto rejeitava o fator certo quando 1e-16*C^2 > 0,5. O piso 0,5
-        // segue valendo enquanto 1e-13*pnorm(A) < 0,5, i.e. pnorm(A) < 5e12:
-        // o resto espurio estrutural (termo y^n, pnorm 1,0, parte 61/62) segue
-        // rejeitado nas somas ate C=5e12 — muito alem de onde as cadeias chegam
-        // (C=1e12 ja erra) — e num produto o resto espurio e O(C), aceito so se
-        // C > 1e13. Coeficiente 1e-13: ~500x acima do ruido genuino medido.
+        // (part 64) Scaled cap, not absolute: the genuine divExact
+        // no-split remainder is DK/interpolation noise ~2e-16*pnorm(A) (measured: 2 at C=1e8,
+        // 128 at C=1e9, 16384 at C=1e10 in the 7x6 product, pnorm(A)=C^2) — the 0,5
+        // absolute cap rejected the right factor when 1e-16*C^2 > 0,5. The 0,5 floor
+        // still applies while 1e-13*pnorm(A) < 0,5, i.e. pnorm(A) < 5e12:
+        // the structural spurious remainder (y^n term, pnorm 1,0, part 61/62) is still
+        // rejected in sums up to C=5e12 — far beyond where the chains reach
+        // (C=1e12 already errs) — and in a product the spurious remainder is O(C), accepted only if
+        // C > 1e13. Coefficient 1e-13: ~500x above the measured genuine noise.
         tolDiv = std::min(tolDiv, std::max(T(0.5), T(1e-13) * std::max(T(1), pnorm2T<T>(A))));
         if (!Rr.empty() && pnorm2T<T>(Rr) > tolDiv) return false;
         if (Qout.empty()) return false;
@@ -1240,8 +1248,8 @@ template <typename T> inline bool Engine::factorQuad2T(const std::vector<std::ve
     while (true) {
         std::vector<std::vector<T>> Q;
         if (!quadFactorOnce2T<T>(R, Q)) break;
-        // Q redutivel em dois lineares? Desdobra (senao a contagem
-        // sai errada: L1*L2 contaria como um so fator).
+        // Q reducible into two linears? Split it (otherwise the count
+        // comes out wrong: L1*L2 would count as a single factor).
         std::vector<std::vector<std::vector<T>>> qfac;
         T qlc;
         bool split = false;
@@ -1323,29 +1331,29 @@ template <typename T> inline bool Engine::factorQuad2T(const std::vector<std::ve
     fac.push_back(std::move(R));
     return true;
 }
-// ---- fatoracao multivariada em 2 variaveis: fatores cubicos ----
-// (parte 20) Um fator cubico Q de grau total 3, monico em x, tem a
-// forma Q = x^3 + b(y)*x^2 + c(y)*x + d(y), com b linear, c
-// quadratico e d cubico em y (o coeficiente de x^3 e constante
-// porque o grau total e 3). Em y = y0, Q(x, y0) e um fator cubico
-// monico de P(x, y0) — irredutivel, linear x quadratico, ou tres
-// lineares — e o factorPolyT o devolve. Interpolando (b, c, d) por
-// 5 sondas (b por 2 pontos, c por 3, d por 4, conferindo na 5a), o
-// candidato e reconstruido e confirmado por divisao exata
-// (polyDivMod2XT, resto 1e-9 da escala); a busca repete no
-// quociente (multiplicidade) e tenta tambem a orientacao monica em
-// y (grade transposta). Nao e a regra de partes polinomial proibida
-// (rodadas 7/8) — e algebra de polinomios, sem expansao que
-// cancele. Fora desta parte: fatores cubicos com grau < 3 em x e
-// em y (ex.: x^2*y + y^3 + 1, monico em y com b quadratico em x) e
-// fatores de grau total >= 4.
-// Candidatos cubicos monicos em x de P(x, y0): (b, c, d) com
-// x^3 + b*x^2 + c*x + d — cubicos irredutiveis do factorPolyT,
-// produtos linear x quadratico, e produtos de tres lineares
-// (indices distintos; o factorPolyT ja repete um linear segundo a
-// multiplicidade, entao a raiz dupla/tripla sai de entradas iguais).
-// Devolve false quando a sonda e ruim (grau em x cai, P(x, y0)
-// constante, ou o factorPolyT falha).
+// ---- multivariate factorization in 2 variables: cubic factors ----
+// (part 20) A cubic factor Q of total degree 3, monic in x, has the
+// form Q = x^3 + b(y)*x^2 + c(y)*x + d(y), with b linear, c
+// quadratic and d cubic in y (the coefficient of x^3 is constant
+// because the total degree is 3). At y = y0, Q(x, y0) is a cubic
+// monic factor of P(x, y0) — irreducible, linear x quadratic, or three
+// linears — and factorPolyT returns it. Interpolating (b, c, d) from
+// 5 probes (b from 2 points, c from 3, d from 4, checking at the 5th), the
+// candidate is reconstructed and confirmed by exact division
+// (polyDivMod2XT, remainder 1e-9 of the scale); the search repeats on the
+// quotient (multiplicity) and also tries the orientation monic in
+// y (transposed grid). It is not the prohibited polynomial by-parts rule
+// (rounds 7/8) — it is polynomial algebra, with no expansion that
+// cancels. Outside this part: cubic factors with degree < 3 in x and
+// in y (e.g.: x^2*y + y^3 + 1, monic in y with b quadratic in x) and
+// factors of total degree >= 4.
+// Monic-in-x cubic candidates of P(x, y0): (b, c, d) with
+// x^3 + b*x^2 + c*x + d — irreducible cubics from factorPolyT,
+// linear x quadratic products, and products of three linears
+// (distinct indices; factorPolyT already repeats a linear according to
+// multiplicity, so the double/triple root comes from equal entries).
+// Returns false when the probe is bad (degree in x drops, P(x, y0)
+// constant, or factorPolyT fails).
 template <typename T> inline bool Engine::cubicCandsAt2T(const std::vector<std::vector<T>>& R, T y0, int degX,
                                                  std::vector<std::array<T, 3>>& out) {
     out.clear();
@@ -1354,8 +1362,8 @@ template <typename T> inline bool Engine::cubicCandsAt2T(const std::vector<std::
     T lc;
     std::vector<std::vector<T>> fac;
     if (!factorPolyT<T>(px, lc, fac)) return false;
-    std::vector<T> lin;               // c0 de cada linear (x + c0)
-    std::vector<std::pair<T, T>> qu;  // (p, q) de cada quadratico x^2 + p*x + q
+    std::vector<T> lin;               // c0 of each linear (x + c0)
+    std::vector<std::pair<T, T>> qu;  // (p, q) of each quadratic x^2 + p*x + q
     for (const auto& f : fac) {
         if (f.size() == 4) { const T s = f[3]; out.push_back({f[2] / s, f[1] / s, f[0] / s}); }
         else if (f.size() == 3) { const T s = f[2]; qu.emplace_back(f[1] / s, f[0] / s); }
@@ -1386,11 +1394,11 @@ template <typename T> inline bool Engine::cubicCandsAt2T(const std::vector<std::
     out = std::move(u);
     return !out.empty();
 }
-// Um fator cubico monico em x de R, ou false. Usa as 5 primeiras
-// sondas boas: b(y) linear por 2 pontos (confere no 3o, 4o e 5o),
-// c(y) quadratico por 3 pontos (confere no 4o e 5o), d(y) cubico
-// por 4 pontos (confere no 5o); o candidato e confirmado por
-// divisao exata de R.
+// A monic-in-x cubic factor of R, or false. Uses the first 5
+// good probes: b(y) linear from 2 points (checks at the 3rd, 4th and 5th),
+// c(y) quadratic from 3 points (checks at the 4th and 5th), d(y) cubic
+// from 4 points (checks at the 5th); the candidate is confirmed by
+// exact division of R.
 template <typename T> inline bool Engine::cubicFactorOnceX2T(const std::vector<std::vector<T>>& R,
                                                      std::vector<std::vector<T>>& Q) {
     int tot = 0;
@@ -1413,23 +1421,23 @@ template <typename T> inline bool Engine::cubicFactorOnceX2T(const std::vector<s
     if (ys.size() < 5) return false;
     const T y0 = ys[0], y1 = ys[1], y2 = ys[2], y3 = ys[3], y4 = ys[4];
     const T scR = std::max(T(1), pnorm2T<T>(R));
-    // (parte 40) Tolerancia relativa a escala de R: os coeficientes
-    // pequenos do candidato (b..g ~ 0 de x^n+y^n+c) carregam ruido
-    // ~1e-11 * escala vindo das raizes DK na sonda de raizes quase
-    // coincidentes (y0=-1, gap ~2e-7), amplificado ~15-200x pela
-    // interpolacao — acima do 1e-6 absoluto antigo, que podava a
-    // cadeia verdadeira. 1e-9 * scR cobre o ruido com margem e fica
-    // muito abaixo do gap (>= 1) entre candidatos distintos; a
-    // divisao exata (1e-9 * scR no resto) continua sendo o portao.
-    // (parte 63) Teto 5 no termo 1e-9*scR: num produto scR ~ C^2
-    // (1e16 p/ C=1e8) e o termo virava 1e7, acima da escala dos
-    // candidatos (~3e6) — os portoes da cadeia passavam tudo e a
-    // busca aninhada explodia (quintic 15^7 no produto 7x6, hang
-    // >40 s). O teto 5e-2 da parte 59 nao serve aqui: o ruido DK
-    // nas sondas de raizes quase coincidentes desvia a cadeia
-    // verdadeira em ~0,5 (C=1e8) e o 5e-2 a podava (sextic/septic
-    // false); com 5 o caso fecha e a poda segue forte (gaps entre
-    // candidatos distintos >> 5).
+    // (part 40) Tolerance relative to the scale of R: the
+    // small coefficients of the candidate (b..g ~ 0 of x^n+y^n+c) carry noise
+    // ~1e-11 * scale coming from the DK roots at the probe of nearly
+    // coincident roots (y0=-1, gap ~2e-7), amplified ~15-200x by the
+    // interpolation — above the old absolute 1e-6, which pruned the
+    // true chain. 1e-9 * scR covers the noise with margin and stays
+    // far below the gap (>= 1) between distinct candidates; the
+    // exact division (1e-9 * scR in the remainder) remains the gate.
+    // (part 63) Cap 5 on the 1e-9*scR term: in a product scR ~ C^2
+    // (1e16 for C=1e8) and the term became 1e7, above the scale of the
+    // candidates (~3e6) — the chain gates passed everything and the
+    // nested search exploded (quintic 15^7 in the 7x6 product, hang
+    // >40 s). The 5e-2 cap of part 59 does not work here: the DK noise
+    // at the nearly coincident root probes shifts the
+    // true chain by ~0,5 (C=1e8) and the 5e-2 pruned it (sextic/septic
+    // false); with 5 the case closes and the pruning stays strong (gaps between
+    // distinct candidates >> 5).
     auto tolOf = [&](T a, T b) { return std::max(T(1e-6) * std::max(T(1), std::max(std::abs(a), std::abs(b))), std::min(T(1e-9) * scR, T(5))); };
     for (const auto& c0 : cands[0])
         for (const auto& c1 : cands[1])
@@ -1472,18 +1480,18 @@ template <typename T> inline bool Engine::cubicFactorOnceX2T(const std::vector<s
                     if (dc.size() > 1) q[0][1] = dc[1];
                     if (dc.size() > 2) q[0][2] = dc[2];
                     if (dc.size() > 3) q[0][3] = dc[3];
-                    {   // zera o ruido da interpolacao (~1e-16): um
-                        // coeficiente espurio de 1e-16 em x^3 mudaria o
-                        // grau de Q e quebraria a divisao exata.
+                    {   // zero out the interpolation noise (~1e-16): a
+                        // spurious coefficient of 1e-16 in x^3 would change the
+                        // degree of Q and break the exact division.
                         T mx = T(0);
                         for (const auto& row : q) for (const T& v : row) mx = std::max(mx, std::abs(v));
-                        const T tol = std::min(T(1e-12) * std::max(T(1), mx), T(0.5));  // (parte 66) teto 0,5: sem ele, mx >= 1e12 => tol >= 1 e o 1 monico (e qualquer coef. genuino <= tol) era zerado
+                        const T tol = std::min(T(1e-12) * std::max(T(1), mx), T(0.5));  // (part 66) cap 0,5: without it, mx >= 1e12 => tol >= 1 and the monic 1 (and any genuine coef. <= tol) was zeroed
                         for (auto& row : q) for (T& v : row) if (std::abs(v) <= tol) v = T(0);
                     }
                     ptrim2T<T>(q);
                     std::vector<std::vector<T>> Qq, Rr;
                     if (!polyDivMod2XT<T>(R, q, Qq, Rr)) continue;
-                    if (!Rr.empty() && pnorm2T<T>(Rr) > std::min(T(1e-9) * scR, std::max(T(0.5), T(1e-13) * scR))) continue;  // (parte 67) teto em escala: ver septic (parte 65)
+                    if (!Rr.empty() && pnorm2T<T>(Rr) > std::min(T(1e-9) * scR, std::max(T(0.5), T(1e-13) * scR))) continue;  // (part 67) scaled cap: see septic (part 65)
                     if (Qq.empty()) continue;
                     Q = std::move(q);
                     return true;
@@ -1491,7 +1499,7 @@ template <typename T> inline bool Engine::cubicFactorOnceX2T(const std::vector<s
             }
     return false;
 }
-// Um fator cubico de R, monico em x ou em y (via transposicao).
+// A cubic factor of R, monic in x or in y (via transposition).
 template <typename T> inline bool Engine::cubicFactorOnce2T(const std::vector<std::vector<T>>& R,
                                                     std::vector<std::vector<T>>& Q) {
     if (cubicFactorOnceX2T<T>(R, Q)) return true;
@@ -1500,14 +1508,14 @@ template <typename T> inline bool Engine::cubicFactorOnce2T(const std::vector<st
     Q = transpose2T<T>(Qt);
     return true;
 }
-// Fatora um polinomio em x, y com fatores cubicos (parte 20):
-// extrai os cubicos um a um (com multiplicidade), desdobrando um
-// cubico redutivel em seus fatores (linear x quadratico, ou tres
-// lineares) para nao contar L*Q como um so fator; o resto segue o
-// mesmo tratamento do factorLin2T (univariado / linear / homogeneo
-// / monomial / quadratico / grau <= 3 como um unico fator
-// irredutivel; grau >= 4 sem fatoracao devolve false). Devolve o
-// escalar lc e os fatores.
+// Factors a polynomial in x, y with cubic factors (part 20):
+// extracts the cubics one by one (with multiplicity), splitting a
+// reducible cubic into its factors (linear x quadratic, or three
+// linears) so as not to count L*Q as a single factor; the remainder gets the
+// same treatment as factorLin2T (univariate / linear / homogeneous
+// / monomial / quadratic / degree <= 3 as a single irreducible
+// factor; degree >= 4 without factorization returns false). Returns the
+// scalar lc and the factors.
 template <typename T> inline bool Engine::factorCubic2T(const std::vector<std::vector<T>>& c,
                                                 T& lc, std::vector<std::vector<std::vector<T>>>& fac) {
     std::vector<std::vector<T>> R = c;
@@ -1518,24 +1526,24 @@ template <typename T> inline bool Engine::factorCubic2T(const std::vector<std::v
                         std::vector<std::vector<T>>& Qout, T tolRel = T(1e-9)) {
         std::vector<std::vector<T>> Rr;
         if (!polyDivMod2XT<T>(A, B, Qout, Rr)) return false;
-        // (parte 62) Cap absoluto no portao do split: com C grande o
-        // portao relativo tolRel*pnorm(A) aceita resto estrutural O(1)
-        // (o termo y^n, que a fatia y=0 nao ve) — resto espurio 1,0
-        // contra genuino <= 0,052 (parte 61). Nas funcoes de grau menor
-        // o cap vale tambem no sem-split: a cauda do decic/undecic
-        // chama factorQuad2T(R) e o divExact sem-split aceita o mesmo
-        // resto estrutural (decic C=1e10 seguia 5). No nonic/decic/
-        // undecic o sem-split segue 1e-9*pnorm (parte 44: resto 1,007).
+        // (part 62) Absolute cap at the split gate: with large C the
+        // relative gate tolRel*pnorm(A) accepts a structural remainder O(1)
+        // (the y^n term, which the y=0 slice does not see) — spurious remainder 1,0
+        // versus genuine <= 0,052 (part 61). In the lower-degree functions
+        // the cap also applies in the no-split case: the decic/undecic tail
+        // calls factorQuad2T(R) and the no-split divExact accepts the same
+        // structural remainder (decic C=1e10 stayed 5). In the nonic/decic/
+        // undecic the no-split case keeps 1e-9*pnorm (part 44: remainder 1,007).
         T tolDiv = tolRel * std::max(T(1), pnorm2T<T>(A));
-        // (parte 64) Cap em escala, nao absoluto: o resto genuino do divExact
-        // sem-split e ruido DK/interpolacao ~2e-16*pnorm(A) (medido: 2 em C=1e8,
-        // 128 em C=1e9, 16384 em C=1e10 no produto 7x6, pnorm(A)=C^2) — o cap 0,5
-        // absoluto rejeitava o fator certo quando 1e-16*C^2 > 0,5. O piso 0,5
-        // segue valendo enquanto 1e-13*pnorm(A) < 0,5, i.e. pnorm(A) < 5e12:
-        // o resto espurio estrutural (termo y^n, pnorm 1,0, parte 61/62) segue
-        // rejeitado nas somas ate C=5e12 — muito alem de onde as cadeias chegam
-        // (C=1e12 ja erra) — e num produto o resto espurio e O(C), aceito so se
-        // C > 1e13. Coeficiente 1e-13: ~500x acima do ruido genuino medido.
+        // (part 64) Scaled cap, not absolute: the genuine divExact
+        // no-split remainder is DK/interpolation noise ~2e-16*pnorm(A) (measured: 2 at C=1e8,
+        // 128 at C=1e9, 16384 at C=1e10 in the 7x6 product, pnorm(A)=C^2) — the 0,5
+        // absolute cap rejected the right factor when 1e-16*C^2 > 0,5. The 0,5 floor
+        // still applies while 1e-13*pnorm(A) < 0,5, i.e. pnorm(A) < 5e12:
+        // the structural spurious remainder (y^n term, pnorm 1,0, part 61/62) is still
+        // rejected in sums up to C=5e12 — far beyond where the chains reach
+        // (C=1e12 already errs) — and in a product the spurious remainder is O(C), accepted only if
+        // C > 1e13. Coefficient 1e-13: ~500x above the measured genuine noise.
         tolDiv = std::min(tolDiv, std::max(T(0.5), T(1e-13) * std::max(T(1), pnorm2T<T>(A))));
         if (!Rr.empty() && pnorm2T<T>(Rr) > tolDiv) return false;
         if (Qout.empty()) return false;
@@ -1544,8 +1552,8 @@ template <typename T> inline bool Engine::factorCubic2T(const std::vector<std::v
     while (true) {
         std::vector<std::vector<T>> Q;
         if (!cubicFactorOnce2T<T>(R, Q)) break;
-        // Q redutivel? Desdobra em seus fatores (senao a contagem
-        // sai errada: L*Q contaria como um so fator).
+        // Q reducible? Split it into its factors (otherwise the count
+        // comes out wrong: L*Q would count as a single factor).
         std::vector<std::vector<std::vector<T>>> qfac;
         T qlc;
         bool split = false;
@@ -1632,12 +1640,12 @@ template <typename T> inline bool Engine::factorCubic2T(const std::vector<std::v
     fac.push_back(std::move(R));
     return true;
 }
-// Candidatos quarticos monicos em x de P(x, y0): (b, c, d, e) com
-// x^4 + b*x^3 + c*x^2 + d*x + e — quarticos irredutiveis do
-// factorPolyT e produtos de fatores de grau menor (cubico x linear,
-// quadratico x quadratico, quadratico x linear x linear, quatro
-// lineares de indices distintos). Devolve false quando a sonda e
-// ruim (grau em x cai, P(x, y0) constante, ou o factorPolyT falha).
+// Monic-in-x quartic candidates of P(x, y0): (b, c, d, e) with
+// x^4 + b*x^3 + c*x^2 + d*x + e — irreducible quartics from
+// factorPolyT and products of lower-degree factors (cubic x linear,
+// quadratic x quadratic, quadratic x linear x linear, four
+// linears with distinct indices). Returns false when the probe is
+// bad (degree in x drops, P(x, y0) constant, or factorPolyT fails).
 template <typename T> inline bool Engine::quarticCandsAt2T(const std::vector<std::vector<T>>& R, T y0, int degX,
                                                    std::vector<std::array<T, 4>>& out) {
     out.clear();
@@ -1646,9 +1654,9 @@ template <typename T> inline bool Engine::quarticCandsAt2T(const std::vector<std
     T lc;
     std::vector<std::vector<T>> fac;
     if (!factorPolyT<T>(px, lc, fac)) return false;
-    std::vector<T> lin;               // c0 de cada linear (x + c0)
-    std::vector<std::pair<T, T>> qu;  // (p, q) de cada quadratico x^2 + p*x + q
-    std::vector<std::array<T, 3>> cu; // (c2, c1, c0) de cada cubico x^3 + c2*x^2 + c1*x + c0
+    std::vector<T> lin;               // c0 of each linear (x + c0)
+    std::vector<std::pair<T, T>> qu;  // (p, q) of each quadratic x^2 + p*x + q
+    std::vector<std::array<T, 3>> cu; // (c2, c1, c0) of each cubic x^3 + c2*x^2 + c1*x + c0
     for (const auto& f : fac) {
         if (f.size() == 5) { const T s = f[4]; out.push_back({f[3] / s, f[2] / s, f[1] / s, f[0] / s}); }
         else if (f.size() == 4) { const T s = f[3]; cu.push_back({f[2] / s, f[1] / s, f[0] / s}); }
@@ -1698,12 +1706,12 @@ template <typename T> inline bool Engine::quarticCandsAt2T(const std::vector<std
     out = std::move(u);
     return !out.empty();
 }
-// Um fator quartico monico em x de R, ou false. Usa as 6 primeiras
-// sondas boas: b(y) linear por 2 pontos (confere no 3o, 4o, 5o e
-// 6o), c(y) quadratico por 3 pontos (confere no 4o, 5o e 6o),
-// d(y) cubico por 4 pontos (confere no 5o e 6o), e(y) quartico
-// por 5 pontos (confere no 6o); o candidato e confirmado por
-// divisao exata de R.
+// A monic-in-x quartic factor of R, or false. Uses the first 6
+// good probes: b(y) linear from 2 points (checks at the 3rd, 4th, 5th and
+// 6th), c(y) quadratic from 3 points (checks at the 4th, 5th and 6th),
+// d(y) cubic from 4 points (checks at the 5th and 6th), e(y) quartic
+// from 5 points (checks at the 6th); the candidate is confirmed by
+// exact division of R.
 template <typename T> inline bool Engine::quarticFactorOnceX2T(const std::vector<std::vector<T>>& R,
                                                        std::vector<std::vector<T>>& Q) {
     int tot = 0;
@@ -1726,23 +1734,23 @@ template <typename T> inline bool Engine::quarticFactorOnceX2T(const std::vector
     if (ys.size() < 6) return false;
     const T y0 = ys[0], y1 = ys[1], y2 = ys[2], y3 = ys[3], y4 = ys[4], y5 = ys[5];
     const T scR = std::max(T(1), pnorm2T<T>(R));
-    // (parte 40) Tolerancia relativa a escala de R: os coeficientes
-    // pequenos do candidato (b..g ~ 0 de x^n+y^n+c) carregam ruido
-    // ~1e-11 * escala vindo das raizes DK na sonda de raizes quase
-    // coincidentes (y0=-1, gap ~2e-7), amplificado ~15-200x pela
-    // interpolacao — acima do 1e-6 absoluto antigo, que podava a
-    // cadeia verdadeira. 1e-9 * scR cobre o ruido com margem e fica
-    // muito abaixo do gap (>= 1) entre candidatos distintos; a
-    // divisao exata (1e-9 * scR no resto) continua sendo o portao.
-    // (parte 63) Teto 5 no termo 1e-9*scR: num produto scR ~ C^2
-    // (1e16 p/ C=1e8) e o termo virava 1e7, acima da escala dos
-    // candidatos (~3e6) — os portoes da cadeia passavam tudo e a
-    // busca aninhada explodia (quintic 15^7 no produto 7x6, hang
-    // >40 s). O teto 5e-2 da parte 59 nao serve aqui: o ruido DK
-    // nas sondas de raizes quase coincidentes desvia a cadeia
-    // verdadeira em ~0,5 (C=1e8) e o 5e-2 a podava (sextic/septic
-    // false); com 5 o caso fecha e a poda segue forte (gaps entre
-    // candidatos distintos >> 5).
+    // (part 40) Tolerance relative to the scale of R: the
+    // small coefficients of the candidate (b..g ~ 0 of x^n+y^n+c) carry noise
+    // ~1e-11 * scale coming from the DK roots at the probe of nearly
+    // coincident roots (y0=-1, gap ~2e-7), amplified ~15-200x by the
+    // interpolation — above the old absolute 1e-6, which pruned the
+    // true chain. 1e-9 * scR covers the noise with margin and stays
+    // far below the gap (>= 1) between distinct candidates; the
+    // exact division (1e-9 * scR in the remainder) remains the gate.
+    // (part 63) Cap 5 on the 1e-9*scR term: in a product scR ~ C^2
+    // (1e16 for C=1e8) and the term became 1e7, above the scale of the
+    // candidates (~3e6) — the chain gates passed everything and the
+    // nested search exploded (quintic 15^7 in the 7x6 product, hang
+    // >40 s). The 5e-2 cap of part 59 does not work here: the DK noise
+    // at the nearly coincident root probes shifts the
+    // true chain by ~0,5 (C=1e8) and the 5e-2 pruned it (sextic/septic
+    // false); with 5 the case closes and the pruning stays strong (gaps between
+    // distinct candidates >> 5).
     auto tolOf = [&](T a, T b) { return std::max(T(1e-6) * std::max(T(1), std::max(std::abs(a), std::abs(b))), std::min(T(1e-9) * scR, T(5))); };
     auto evalPoly = [](const std::vector<T>& cf, T y) {
         T v = T(0);
@@ -1803,18 +1811,18 @@ template <typename T> inline bool Engine::quarticFactorOnceX2T(const std::vector
                         if (ec.size() > 2) q[0][2] = ec[2];
                         if (ec.size() > 3) q[0][3] = ec[3];
                         if (ec.size() > 4) q[0][4] = ec[4];
-                        {   // zera o ruido da interpolacao (~1e-16): um
-                            // coeficiente espurio de 1e-16 em x^4 mudaria o
-                            // grau de Q e quebraria a divisao exata.
+                        {   // zero out interpolation noise (~1e-16): a
+                            // spurious coefficient of 1e-16 in x^4 would change the
+                            // degree of Q and break exact division.
                             T mx = T(0);
                             for (const auto& row : q) for (const T& v : row) mx = std::max(mx, std::abs(v));
-                            const T tol = std::min(T(1e-12) * std::max(T(1), mx), T(0.5));  // (parte 66) teto 0,5: sem ele, mx >= 1e12 => tol >= 1 e o 1 monico (e qualquer coef. genuino <= tol) era zerado
+                            const T tol = std::min(T(1e-12) * std::max(T(1), mx), T(0.5));  // (part 66) cap 0,5: without it, mx >= 1e12 => tol >= 1 and the monic 1 (and any genuine coef. <= tol) was zeroed
                             for (auto& row : q) for (T& v : row) if (std::abs(v) <= tol) v = T(0);
                         }
                         ptrim2T<T>(q);
                         std::vector<std::vector<T>> Qq, Rr;
                         if (!polyDivMod2XT<T>(R, q, Qq, Rr)) continue;
-                        if (!Rr.empty() && pnorm2T<T>(Rr) > std::min(T(1e-9) * scR, std::max(T(0.5), T(1e-13) * scR))) continue;  // (parte 67) teto em escala: ver septic (parte 65)
+                        if (!Rr.empty() && pnorm2T<T>(Rr) > std::min(T(1e-9) * scR, std::max(T(0.5), T(1e-13) * scR))) continue;  // (part 67) scaled cap: see septic (part 65)
                         if (Qq.empty()) continue;
                         Q = std::move(q);
                         return true;
@@ -1823,7 +1831,7 @@ template <typename T> inline bool Engine::quarticFactorOnceX2T(const std::vector
             }
     return false;
 }
-// Um fator quartico de R, monico em x ou em y (via transposicao).
+// A quartic factor of R, monic in x or in y (via transposition).
 template <typename T> inline bool Engine::quarticFactorOnce2T(const std::vector<std::vector<T>>& R,
                                                       std::vector<std::vector<T>>& Q) {
     if (quarticFactorOnceX2T<T>(R, Q)) return true;
@@ -1832,14 +1840,14 @@ template <typename T> inline bool Engine::quarticFactorOnce2T(const std::vector<
     Q = transpose2T<T>(Qt);
     return true;
 }
-// Fatora um polinomio em x, y com fatores quarticos (parte 21):
-// extrai os quarticos um a um (com multiplicidade), desdobrando um
-// quartico redutivel em seus fatores (linear x cubico, dois
-// quadraticos, ou lineares) para nao contar L*Q ou Q1*Q2 como um
-// so fator; o resto segue o mesmo tratamento do factorCubic2T
-// (univariado / linear / quadratico / cubico / grau <= 3 como um
-// unico fator irredutivel; grau >= 4 sem fatoracao devolve false).
-// Devolve o escalar lc e os fatores.
+// Factors a polynomial in x, y with quartic factors (part 21):
+// extracts the quartics one by one (with multiplicity), splitting a
+// reducible quartic into its factors (linear x cubic, two
+// quadratics, or linears) so as not to count L*Q or Q1*Q2 as a
+// single factor; the remainder follows the same treatment as factorCubic2T
+// (univariate / linear / quadratic / cubic / degree <= 3 as a
+// single irreducible factor; degree >= 4 without factorization returns false).
+// Returns the scalar lc and the factors.
 template <typename T> inline bool Engine::factorQuartic2T(const std::vector<std::vector<T>>& c,
                                                   T& lc, std::vector<std::vector<std::vector<T>>>& fac) {
     std::vector<std::vector<T>> R = c;
@@ -1850,24 +1858,24 @@ template <typename T> inline bool Engine::factorQuartic2T(const std::vector<std:
                         std::vector<std::vector<T>>& Qout, T tolRel = T(1e-9)) {
         std::vector<std::vector<T>> Rr;
         if (!polyDivMod2XT<T>(A, B, Qout, Rr)) return false;
-        // (parte 62) Cap absoluto no portao do split: com C grande o
-        // portao relativo tolRel*pnorm(A) aceita resto estrutural O(1)
-        // (o termo y^n, que a fatia y=0 nao ve) — resto espurio 1,0
-        // contra genuino <= 0,052 (parte 61). Nas funcoes de grau menor
-        // o cap vale tambem no sem-split: a cauda do decic/undecic
-        // chama factorQuad2T(R) e o divExact sem-split aceita o mesmo
-        // resto estrutural (decic C=1e10 seguia 5). No nonic/decic/
-        // undecic o sem-split segue 1e-9*pnorm (parte 44: resto 1,007).
+        // (part 62) Absolute cap at the split gate: with large C the
+        // relative gate tolRel*pnorm(A) accepts structural remainder O(1)
+        // (the y^n term, which the y=0 slice does not see) — spurious remainder 1,0
+        // versus genuine <= 0,052 (part 61). In lower-degree functions
+        // the cap also applies in the no-split case: the tail of decic/undecic
+        // calls factorQuad2T(R) and the no-split divExact accepts the same
+        // structural remainder (decic C=1e10 still gave 5). In nonic/decic/
+        // undecic the no-split case still uses 1e-9*pnorm (part 44: remainder 1,007).
         T tolDiv = tolRel * std::max(T(1), pnorm2T<T>(A));
-        // (parte 64) Cap em escala, nao absoluto: o resto genuino do divExact
-        // sem-split e ruido DK/interpolacao ~2e-16*pnorm(A) (medido: 2 em C=1e8,
-        // 128 em C=1e9, 16384 em C=1e10 no produto 7x6, pnorm(A)=C^2) — o cap 0,5
-        // absoluto rejeitava o fator certo quando 1e-16*C^2 > 0,5. O piso 0,5
-        // segue valendo enquanto 1e-13*pnorm(A) < 0,5, i.e. pnorm(A) < 5e12:
-        // o resto espurio estrutural (termo y^n, pnorm 1,0, parte 61/62) segue
-        // rejeitado nas somas ate C=5e12 — muito alem de onde as cadeias chegam
-        // (C=1e12 ja erra) — e num produto o resto espurio e O(C), aceito so se
-        // C > 1e13. Coeficiente 1e-13: ~500x acima do ruido genuino medido.
+        // (part 64) Scaled cap, not absolute: the genuine remainder of the no-split divExact
+        // is DK/interpolation noise ~2e-16*pnorm(A) (measured: 2 at C=1e8,
+        // 128 at C=1e9, 16384 at C=1e10 in the 7x6 product, pnorm(A)=C^2) — the absolute cap 0,5
+        // rejected the right factor when 1e-16*C^2 > 0,5. The floor 0,5
+        // still applies while 1e-13*pnorm(A) < 0,5, i.e. pnorm(A) < 5e12:
+        // the structural spurious remainder (y^n term, pnorm 1,0, part 61/62) is still
+        // rejected in sums up to C=5e12 — far beyond where the chains reach
+        // (C=1e12 already errs) — and in a product the spurious remainder is O(C), accepted only if
+        // C > 1e13. Coefficient 1e-13: ~500x above the measured genuine noise.
         tolDiv = std::min(tolDiv, std::max(T(0.5), T(1e-13) * std::max(T(1), pnorm2T<T>(A))));
         if (!Rr.empty() && pnorm2T<T>(Rr) > tolDiv) return false;
         if (Qout.empty()) return false;
@@ -1876,8 +1884,8 @@ template <typename T> inline bool Engine::factorQuartic2T(const std::vector<std:
     while (true) {
         std::vector<std::vector<T>> Q;
         if (!quarticFactorOnce2T<T>(R, Q)) break;
-        // Q redutivel? Desdobra em seus fatores (senao a contagem
-        // sai errada: L*C ou Q1*Q2 contaria como um so fator).
+        // Reducible Q? Split it into its factors (otherwise the count
+        // comes out wrong: L*C or Q1*Q2 would count as a single factor).
         using SplitFn = bool (*)(const std::vector<std::vector<T>>&, T&,
                                 std::vector<std::vector<std::vector<T>>>&);
         const SplitFn splits[3] = {&factorLin2T<T>, &factorQuad2T<T>, &factorCubic2T<T>};
@@ -1974,28 +1982,28 @@ template <typename T> inline bool Engine::factorQuartic2T(const std::vector<std:
     fac.push_back(std::move(R));
     return true;
 }
-// ---- fatoracao multivariada em 2 variaveis: fatores quinticos ----
-// (parte 22) Um fator quintico Q de grau total 5, monico em x, tem a
-// forma Q = x^5 + b(y)*x^4 + c(y)*x^3 + d(y)*x^2 + e(y)*x + f(y),
-// com b linear, c quadratico, d cubico, e quartico e f quintico em
-// y. Em y = y0, Q(x, y0) e um fator quintico monico de P(x, y0) —
-// o factorPolyT so devolve fatores lineares e quadraticos, entao
-// as particoes sao 5 lineares, 3 lineares x 1 quadratico e 1 linear
-// x 2 quadraticos (o codigo aceita tambem os casos mortos quintico
-// irredutivel, quartico x linear e cubico x quadratico, como no
-// caminho quartico). Interpolando (b, c, d, e, f) por 7 sondas (b
-// por 2 pontos, c por 3, d por 4, e por 5, f por 6, conferindo na
-// 7a), o candidato e reconstruido e confirmado por divisao exata
-// (polyDivMod2XT, resto 1e-9 da escala); a busca repete no
-// quociente (multiplicidade) e tenta tambem a orientacao monica em
-// y (grade transposta). Nao e a regra de partes polinomial proibida
-// (rodadas 7/8) — e algebra de polinomios, sem expansao que cancele.
-// Candidatos quinticos monicos em x de P(x, y0): (b, c, d, e, f)
-// com x^5 + b*x^4 + c*x^3 + d*x^2 + e*x + f — produtos de fatores
-// de grau menor (o factorPolyT so devolve lineares e quadraticos;
-// as particoes de 5 em 1s e 2s sao 1+1+1+1+1, 1+1+1+2 e 1+2+2).
-// Devolve false quando a sonda e ruim (grau em x cai, P(x, y0)
-// constante, ou o factorPolyT falha).
+// ---- multivariate factorization in 2 variables: quintic factors ----
+// (part 22) A quintic factor Q of total degree 5, monic in x, has the
+// form Q = x^5 + b(y)*x^4 + c(y)*x^3 + d(y)*x^2 + e(y)*x + f(y),
+// with b linear, c quadratic, d cubic, e quartic and f quintic in
+// y. At y = y0, Q(x, y0) is a monic quintic factor of P(x, y0) —
+// factorPolyT only returns linear and quadratic factors, so
+// the partitions are 5 linears, 3 linears x 1 quadratic and 1 linear
+// x 2 quadratics (the code also accepts the dead cases irreducible quintic,
+// quartic x linear and cubic x quadratic, as in the
+// quartic path). Interpolating (b, c, d, e, f) from 7 probes (b
+// from 2 points, c from 3, d from 4, e from 5, f from 6, checking at the
+// 7th), the candidate is reconstructed and confirmed by exact division
+// (polyDivMod2XT, remainder 1e-9 of the scale); the search repeats on the
+// quotient (multiplicity) and also tries the monic-in-y orientation
+// (transposed grid). It is not the forbidden polynomial parts rule
+// (rounds 7/8) — it is polynomial algebra, with no cancelling expansion.
+// Monic-in-x quintic candidates of P(x, y0): (b, c, d, e, f)
+// with x^5 + b*x^4 + c*x^3 + d*x^2 + e*x + f — products of
+// lower-degree factors (factorPolyT only returns linears and quadratics;
+// the partitions of 5 into 1s and 2s are 1+1+1+1+1, 1+1+1+2 and 1+2+2).
+// Returns false when the probe is bad (degree in x drops, P(x, y0)
+// constant, or factorPolyT fails).
 template <typename T> inline bool Engine::quinticCandsAt2T(const std::vector<std::vector<T>>& R, T y0, int degX,
                                                    std::vector<std::array<T, 5>>& out) {
     out.clear();
@@ -2004,10 +2012,10 @@ template <typename T> inline bool Engine::quinticCandsAt2T(const std::vector<std
     T lc;
     std::vector<std::vector<T>> fac;
     if (!factorPolyT<T>(px, lc, fac)) return false;
-    std::vector<T> lin;                // c0 de cada linear (x + c0)
-    std::vector<std::pair<T, T>> qu;   // (p, q) de cada quadratico x^2 + p*x + q
-    std::vector<std::array<T, 3>> cu;  // (c2, c1, c0) de cada cubico x^3 + c2*x^2 + c1*x + c0
-    std::vector<std::array<T, 4>> qa;  // (c3, c2, c1, c0) de cada quartico
+    std::vector<T> lin;                // c0 of each linear (x + c0)
+    std::vector<std::pair<T, T>> qu;   // (p, q) of each quadratic x^2 + p*x + q
+    std::vector<std::array<T, 3>> cu;  // (c2, c1, c0) of each cubic x^3 + c2*x^2 + c1*x + c0
+    std::vector<std::array<T, 4>> qa;  // (c3, c2, c1, c0) of each quartic
     for (const auto& f : fac) {
         if (f.size() == 6) { const T s = f[5]; out.push_back({f[4] / s, f[3] / s, f[2] / s, f[1] / s, f[0] / s}); }
         else if (f.size() == 5) { const T s = f[4]; qa.push_back({f[3] / s, f[2] / s, f[1] / s, f[0] / s}); }
@@ -2067,12 +2075,12 @@ template <typename T> inline bool Engine::quinticCandsAt2T(const std::vector<std
     out = std::move(u);
     return !out.empty();
 }
-// Um fator quintico monico em x de R, ou false. Usa as 7 primeiras
-// sondas boas: b(y) linear por 2 pontos (confere no 3o, 4o, 5o, 6o
-// e 7o), c(y) quadratico por 3 pontos (confere no 4o, 5o, 6o e 7o),
-// d(y) cubico por 4 pontos (confere no 5o, 6o e 7o), e(y) quartico
-// por 5 pontos (confere no 6o e 7o), f(y) quintico por 6 pontos
-// (confere no 7o); o candidato e confirmado por divisao exata de R.
+// A monic-in-x quintic factor of R, or false. Uses the first 7
+// good probes: b(y) linear from 2 points (checks at the 3rd, 4th, 5th, 6th
+// and 7th), c(y) quadratic from 3 points (checks at the 4th, 5th, 6th and 7th),
+// d(y) cubic from 4 points (checks at the 5th, 6th and 7th), e(y) quartic
+// from 5 points (checks at the 6th and 7th), f(y) quintic from 6 points
+// (checks at the 7th); the candidate is confirmed by exact division of R.
 template <typename T> inline bool Engine::quinticFactorOnceX2T(const std::vector<std::vector<T>>& R,
                                                        std::vector<std::vector<T>>& Q) {
     int tot = 0;
@@ -2095,23 +2103,23 @@ template <typename T> inline bool Engine::quinticFactorOnceX2T(const std::vector
     if (ys.size() < 7) return false;
     const T y0 = ys[0], y1 = ys[1], y2 = ys[2], y3 = ys[3], y4 = ys[4], y5 = ys[5], y6 = ys[6];
     const T scR = std::max(T(1), pnorm2T<T>(R));
-    // (parte 40) Tolerancia relativa a escala de R: os coeficientes
-    // pequenos do candidato (b..g ~ 0 de x^n+y^n+c) carregam ruido
-    // ~1e-11 * escala vindo das raizes DK na sonda de raizes quase
-    // coincidentes (y0=-1, gap ~2e-7), amplificado ~15-200x pela
-    // interpolacao — acima do 1e-6 absoluto antigo, que podava a
-    // cadeia verdadeira. 1e-9 * scR cobre o ruido com margem e fica
-    // muito abaixo do gap (>= 1) entre candidatos distintos; a
-    // divisao exata (1e-9 * scR no resto) continua sendo o portao.
-    // (parte 63) Teto 5 no termo 1e-9*scR: num produto scR ~ C^2
-    // (1e16 p/ C=1e8) e o termo virava 1e7, acima da escala dos
-    // candidatos (~3e6) — os portoes da cadeia passavam tudo e a
-    // busca aninhada explodia (quintic 15^7 no produto 7x6, hang
-    // >40 s). O teto 5e-2 da parte 59 nao serve aqui: o ruido DK
-    // nas sondas de raizes quase coincidentes desvia a cadeia
-    // verdadeira em ~0,5 (C=1e8) e o 5e-2 a podava (sextic/septic
-    // false); com 5 o caso fecha e a poda segue forte (gaps entre
-    // candidatos distintos >> 5).
+    // (part 40) Tolerance relative to the scale of R: the small
+    // coefficients of the candidate (b..g ~ 0 of x^n+y^n+c) carry noise
+    // ~1e-11 * scale from the DK roots in the near-coincident-root probe
+    // (y0=-1, gap ~2e-7), amplified ~15-200x by
+    // interpolation — above the old absolute 1e-6, which pruned the
+    // true chain. 1e-9 * scR covers the noise with margin and stays
+    // far below the gap (>= 1) between distinct candidates; exact
+    // division (1e-9 * scR on the remainder) remains the gate.
+    // (part 63) Cap 5 on the 1e-9*scR term: in a product scR ~ C^2
+    // (1e16 for C=1e8) and the term became 1e7, above the scale of the
+    // candidates (~3e6) — the chain gates passed everything and the
+    // nested search exploded (quintic 15^7 in the 7x6 product, hang
+    // >40 s). The 5e-2 cap of part 59 does not work here: DK noise
+    // in the near-coincident-root probes deviates the true
+    // chain by ~0,5 (C=1e8) and 5e-2 pruned it (sextic/septic
+    // false); with 5 the case closes and pruning stays strong (gaps between
+    // distinct candidates >> 5).
     auto tolOf = [&](T a, T b) { return std::max(T(1e-6) * std::max(T(1), std::max(std::abs(a), std::abs(b))), std::min(T(1e-9) * scR, T(5))); };
     auto evalPoly = [](const std::vector<T>& cf, T y) {
         T v = T(0);
@@ -2192,18 +2200,18 @@ template <typename T> inline bool Engine::quinticFactorOnceX2T(const std::vector
                             if (fc.size() > 3) q[0][3] = fc[3];
                             if (fc.size() > 4) q[0][4] = fc[4];
                             if (fc.size() > 5) q[0][5] = fc[5];
-                            {   // zera o ruido da interpolacao (~1e-16): um
-                                // coeficiente espurio de 1e-16 em x^5 mudaria o
-                                // grau de Q e quebraria a divisao exata.
+                            {   // zero out interpolation noise (~1e-16): a
+                                // spurious coefficient of 1e-16 in x^5 would change the
+                                // degree of Q and break exact division.
                                 T mx = T(0);
                                 for (const auto& row : q) for (const T& v : row) mx = std::max(mx, std::abs(v));
-                                const T tol = std::min(T(1e-12) * std::max(T(1), mx), T(0.5));  // (parte 66) teto 0,5: sem ele, mx >= 1e12 => tol >= 1 e o 1 monico (e qualquer coef. genuino <= tol) era zerado
+                                const T tol = std::min(T(1e-12) * std::max(T(1), mx), T(0.5));  // (part 66) cap 0,5: without it, mx >= 1e12 => tol >= 1 and the monic 1 (and any genuine coef. <= tol) was zeroed
                                 for (auto& row : q) for (T& v : row) if (std::abs(v) <= tol) v = T(0);
                             }
                             ptrim2T<T>(q);
                             std::vector<std::vector<T>> Qq, Rr;
                             if (!polyDivMod2XT<T>(R, q, Qq, Rr)) continue;
-                            if (!Rr.empty() && pnorm2T<T>(Rr) > std::min(T(1e-9) * scR, std::max(T(0.5), T(1e-13) * scR))) continue;  // (parte 67) teto em escala: ver septic (parte 65)
+                            if (!Rr.empty() && pnorm2T<T>(Rr) > std::min(T(1e-9) * scR, std::max(T(0.5), T(1e-13) * scR))) continue;  // (part 67) scaled cap: see septic (part 65)
                             if (Qq.empty()) continue;
                             Q = std::move(q);
                             return true;
@@ -2213,7 +2221,7 @@ template <typename T> inline bool Engine::quinticFactorOnceX2T(const std::vector
             }
     return false;
 }
-// Um fator quintico de R, monico em x ou em y (via transposicao).
+// A quintic factor of R, monic in x or in y (via transposition).
 template <typename T> inline bool Engine::quinticFactorOnce2T(const std::vector<std::vector<T>>& R,
                                                       std::vector<std::vector<T>>& Q) {
     if (quinticFactorOnceX2T<T>(R, Q)) return true;
@@ -2222,14 +2230,14 @@ template <typename T> inline bool Engine::quinticFactorOnce2T(const std::vector<
     Q = transpose2T<T>(Qt);
     return true;
 }
-// Fatora um polinomio em x, y com fatores quinticos (parte 22):
-// extrai os quinticos um a um (com multiplicidade), desdobrando um
-// quintico redutivel em seus fatores (linear x quartico, cubico x
-// quadratico, ou lineares/quadraticos) para nao contar L*C ou
-// Q1*Q2 como um so fator; o resto segue o mesmo tratamento do
-// factorQuartic2T (univariado / linear / quadratico / cubico /
-// quartico / grau <= 3 como um unico fator irredutivel; grau >= 4
-// sem fatoracao devolve false). Devolve o escalar lc e os fatores.
+// Factors a polynomial in x, y with quintic factors (part 22):
+// extracts the quintics one by one (with multiplicity), splitting a
+// reducible quintic into its factors (linear x quartic, cubic x
+// quadratic, or linears/quadratics) so as not to count L*C or
+// Q1*Q2 as a single factor; the remainder follows the same treatment as
+// factorQuartic2T (univariate / linear / quadratic / cubic /
+// quartic / degree <= 3 as a single irreducible factor; degree >= 4
+// without factorization returns false). Returns the scalar lc and the factors.
 template <typename T> inline bool Engine::factorQuintic2T(const std::vector<std::vector<T>>& c,
                                                   T& lc, std::vector<std::vector<std::vector<T>>>& fac) {
     std::vector<std::vector<T>> R = c;
@@ -2240,24 +2248,24 @@ template <typename T> inline bool Engine::factorQuintic2T(const std::vector<std:
                         std::vector<std::vector<T>>& Qout, T tolRel = T(1e-9)) {
         std::vector<std::vector<T>> Rr;
         if (!polyDivMod2XT<T>(A, B, Qout, Rr)) return false;
-        // (parte 62) Cap absoluto no portao do split: com C grande o
-        // portao relativo tolRel*pnorm(A) aceita resto estrutural O(1)
-        // (o termo y^n, que a fatia y=0 nao ve) — resto espurio 1,0
-        // contra genuino <= 0,052 (parte 61). Nas funcoes de grau menor
-        // o cap vale tambem no sem-split: a cauda do decic/undecic
-        // chama factorQuad2T(R) e o divExact sem-split aceita o mesmo
-        // resto estrutural (decic C=1e10 seguia 5). No nonic/decic/
-        // undecic o sem-split segue 1e-9*pnorm (parte 44: resto 1,007).
+        // (part 62) Absolute cap at the split gate: with large C the
+        // relative gate tolRel*pnorm(A) accepts structural remainder O(1)
+        // (the y^n term, which the y=0 slice does not see) — spurious remainder 1,0
+        // versus genuine <= 0,052 (part 61). In lower-degree functions
+        // the cap also applies in the no-split case: the tail of decic/undecic
+        // calls factorQuad2T(R) and the no-split divExact accepts the same
+        // structural remainder (decic C=1e10 still gave 5). In nonic/decic/
+        // undecic the no-split case still uses 1e-9*pnorm (part 44: remainder 1,007).
         T tolDiv = tolRel * std::max(T(1), pnorm2T<T>(A));
-        // (parte 64) Cap em escala, nao absoluto: o resto genuino do divExact
-        // sem-split e ruido DK/interpolacao ~2e-16*pnorm(A) (medido: 2 em C=1e8,
-        // 128 em C=1e9, 16384 em C=1e10 no produto 7x6, pnorm(A)=C^2) — o cap 0,5
-        // absoluto rejeitava o fator certo quando 1e-16*C^2 > 0,5. O piso 0,5
-        // segue valendo enquanto 1e-13*pnorm(A) < 0,5, i.e. pnorm(A) < 5e12:
-        // o resto espurio estrutural (termo y^n, pnorm 1,0, parte 61/62) segue
-        // rejeitado nas somas ate C=5e12 — muito alem de onde as cadeias chegam
-        // (C=1e12 ja erra) — e num produto o resto espurio e O(C), aceito so se
-        // C > 1e13. Coeficiente 1e-13: ~500x acima do ruido genuino medido.
+        // (part 64) Scaled cap, not absolute: the genuine remainder of the no-split divExact
+        // is DK/interpolation noise ~2e-16*pnorm(A) (measured: 2 at C=1e8,
+        // 128 at C=1e9, 16384 at C=1e10 in the 7x6 product, pnorm(A)=C^2) — the absolute cap 0,5
+        // rejected the right factor when 1e-16*C^2 > 0,5. The floor 0,5
+        // still applies while 1e-13*pnorm(A) < 0,5, i.e. pnorm(A) < 5e12:
+        // the structural spurious remainder (y^n term, pnorm 1,0, part 61/62) is still
+        // rejected in sums up to C=5e12 — far beyond where the chains reach
+        // (C=1e12 already errs) — and in a product the spurious remainder is O(C), accepted only if
+        // C > 1e13. Coefficient 1e-13: ~500x above the measured genuine noise.
         tolDiv = std::min(tolDiv, std::max(T(0.5), T(1e-13) * std::max(T(1), pnorm2T<T>(A))));
         if (!Rr.empty() && pnorm2T<T>(Rr) > tolDiv) return false;
         if (Qout.empty()) return false;
@@ -2266,8 +2274,8 @@ template <typename T> inline bool Engine::factorQuintic2T(const std::vector<std:
     while (true) {
         std::vector<std::vector<T>> Q;
         if (!quinticFactorOnce2T<T>(R, Q)) break;
-        // Q redutivel? Desdobra em seus fatores (senao a contagem
-        // sai errada: L*C ou Q1*Q2 contaria como um so fator).
+        // Reducible Q? Split it into its factors (otherwise the count
+        // comes out wrong: L*C or Q1*Q2 would count as a single factor).
         using SplitFn = bool (*)(const std::vector<std::vector<T>>&, T&,
                                 std::vector<std::vector<std::vector<T>>>&);
         const SplitFn splits[4] = {&factorLin2T<T>, &factorQuad2T<T>, &factorCubic2T<T>, &factorQuartic2T<T>};
@@ -2369,31 +2377,31 @@ template <typename T> inline bool Engine::factorQuintic2T(const std::vector<std:
     fac.push_back(std::move(R));
     return true;
 }
-// ---- fatoracao multivariada em 2 variaveis: fatores sexticos ----
-// (parte 23) Um fator sextico Q de grau total 6, monico em x, tem a
-// forma Q = x^6 + b(y)*x^5 + c(y)*x^4 + d(y)*x^3 + e(y)*x^2 + f(y)*x + g(y),
-// com b linear, c quadratico, d cubico, e quartico, f quintico e g
-// sextico em y. Em y = y0, Q(x, y0) e um fator sextico monico de
-// P(x, y0) — o factorPolyT so devolve fatores lineares e quadraticos,
-// entao as particoes sao 6 lineares, 4 lineares x 1 quadratico,
-// 2 lineares x 2 quadraticos e 3 quadraticos (o codigo aceita tambem
-// os casos mortos sextico irredutivel, quintico x linear, quartico x
-// quadratico, quartico x 2 lineares, cubico x cubico, cubico x
-// quadratico x linear e cubico x 3 lineares, como no caminho
-// quintico). Interpolando (b, c, d, e, f, g) por 8 sondas (b por 2
-// pontos, c por 3, d por 4, e por 5, f por 6, g por 7, conferindo na
-// 8a), o candidato e reconstruido e confirmado por divisao exata
-// (polyDivMod2XT, resto 1e-9 da escala); a busca repete no
-// quociente (multiplicidade) e tenta tambem a orientacao monica em
-// y (grade transposta). Nao e a regra de partes polinomial proibida
-// (rodadas 7/8) — e algebra de polinomios, sem expansao que cancele.
-// Candidatos sexticos monicos em x de P(x, y0): (b, c, d, e, f, g)
-// com x^6 + b*x^5 + c*x^4 + d*x^3 + e*x^2 + f*x + g — produtos de
-// fatores de grau menor (o factorPolyT so devolve lineares e
-// quadraticos; as particoes de 6 em 1s e 2s sao 1+1+1+1+1+1,
-// 1+1+1+1+2, 1+1+2+2 e 2+2+2).
-// Devolve false quando a sonda e ruim (grau em x cai, P(x, y0)
-// constante, ou o factorPolyT falha).
+// ---- multivariate factorization in 2 variables: sextic factors ----
+// (part 23) A sextic factor Q of total degree 6, monic in x, has the
+// form Q = x^6 + b(y)*x^5 + c(y)*x^4 + d(y)*x^3 + e(y)*x^2 + f(y)*x + g(y),
+// with b linear, c quadratic, d cubic, e quartic, f quintic and g
+// sextic in y. At y = y0, Q(x, y0) is a monic sextic factor of
+// P(x, y0) — factorPolyT only returns linear and quadratic factors,
+// so the partitions are 6 linears, 4 linears x 1 quadratic,
+// 2 linears x 2 quadratics and 3 quadratics (the code also accepts
+// the dead cases irreducible sextic, quintic x linear, quartic x
+// quadratic, quartic x 2 linears, cubic x cubic, cubic x
+// quadratic x linear and cubic x 3 linears, as in the
+// quintic path). Interpolating (b, c, d, e, f, g) from 8 probes (b from 2
+// points, c from 3, d from 4, e from 5, f from 6, g from 7, checking at the
+// 8th), the candidate is reconstructed and confirmed by exact division
+// (polyDivMod2XT, remainder 1e-9 of the scale); the search repeats on the
+// quotient (multiplicity) and also tries the monic-in-y orientation
+// (transposed grid). It is not the forbidden polynomial parts rule
+// (rounds 7/8) — it is polynomial algebra, with no cancelling expansion.
+// Monic-in-x sextic candidates of P(x, y0): (b, c, d, e, f, g)
+// with x^6 + b*x^5 + c*x^4 + d*x^3 + e*x^2 + f*x + g — products of
+// lower-degree factors (factorPolyT only returns linears and
+// quadratics; the partitions of 6 into 1s and 2s are 1+1+1+1+1+1,
+// 1+1+1+1+2, 1+1+2+2 and 2+2+2).
+// Returns false when the probe is bad (degree in x drops, P(x, y0)
+// constant, or factorPolyT fails).
 template <typename T> inline bool Engine::sexticCandsAt2T(const std::vector<std::vector<T>>& R, T y0, int degX,
                                                   std::vector<std::array<T, 6>>& out) {
     out.clear();
@@ -2402,11 +2410,11 @@ template <typename T> inline bool Engine::sexticCandsAt2T(const std::vector<std:
     T lc;
     std::vector<std::vector<T>> fac;
     if (!factorPolyT<T>(px, lc, fac)) return false;
-    std::vector<T> lin;                // c0 de cada linear (x + c0)
-    std::vector<std::pair<T, T>> qu;   // (p, q) de cada quadratico x^2 + p*x + q
-    std::vector<std::array<T, 3>> cu;  // (c2, c1, c0) de cada cubico x^3 + c2*x^2 + c1*x + c0
-    std::vector<std::array<T, 4>> qa;  // (c3, c2, c1, c0) de cada quartico
-    std::vector<std::array<T, 5>> qi;  // (c4, c3, c2, c1, c0) de cada quintico
+    std::vector<T> lin;                // c0 of each linear (x + c0)
+    std::vector<std::pair<T, T>> qu;   // (p, q) of each quadratic x^2 + p*x + q
+    std::vector<std::array<T, 3>> cu;  // (c2, c1, c0) of each cubic x^3 + c2*x^2 + c1*x + c0
+    std::vector<std::array<T, 4>> qa;  // (c3, c2, c1, c0) of each quartic
+    std::vector<std::array<T, 5>> qi;  // (c4, c3, c2, c1, c0) of each quintic
     for (const auto& f : fac) {
         if (f.size() == 7) { const T s = f[6]; out.push_back({f[5] / s, f[4] / s, f[3] / s, f[2] / s, f[1] / s, f[0] / s}); }
         else if (f.size() == 6) { const T s = f[5]; qi.push_back({f[4] / s, f[3] / s, f[2] / s, f[1] / s, f[0] / s}); }
@@ -2489,13 +2497,13 @@ template <typename T> inline bool Engine::sexticCandsAt2T(const std::vector<std:
     out = std::move(u);
     return !out.empty();
 }
-// Um fator sextico monico em x de R, ou false. Usa as 8 primeiras
-// sondas boas: b(y) linear por 2 pontos (confere no 3o..8o), c(y)
-// quadratico por 3 pontos (confere no 4o..8o), d(y) cubico por 4
-// pontos (confere no 5o..8o), e(y) quartico por 5 pontos (confere
-// no 6o..8o), f(y) quintico por 6 pontos (confere no 7o e 8o),
-// g(y) sextico por 7 pontos (confere no 8o); o candidato e
-// confirmado por divisao exata de R.
+// A monic-in-x sextic factor of R, or false. Uses the first 8
+// good probes: b(y) linear from 2 points (checks at the 3rd..8th), c(y)
+// quadratic from 3 points (checks at the 4th..8th), d(y) cubic from 4
+// points (checks at the 5th..8th), e(y) quartic from 5 points (checks
+// at the 6th..8th), f(y) quintic from 6 points (checks at the 7th and 8th),
+// g(y) sextic from 7 points (checks at the 8th); the candidate is
+// confirmed by exact division of R.
 template <typename T> inline bool Engine::sexticFactorOnceX2T(const std::vector<std::vector<T>>& R,
                                                       std::vector<std::vector<T>>& Q) {
     int tot = 0;
@@ -2518,23 +2526,23 @@ template <typename T> inline bool Engine::sexticFactorOnceX2T(const std::vector<
     if (ys.size() < 8) return false;
     const T y0 = ys[0], y1 = ys[1], y2 = ys[2], y3 = ys[3], y4 = ys[4], y5 = ys[5], y6 = ys[6], y7 = ys[7];
     const T scR = std::max(T(1), pnorm2T<T>(R));
-    // (parte 40) Tolerancia relativa a escala de R: os coeficientes
-    // pequenos do candidato (b..g ~ 0 de x^n+y^n+c) carregam ruido
-    // ~1e-11 * escala vindo das raizes DK na sonda de raizes quase
-    // coincidentes (y0=-1, gap ~2e-7), amplificado ~15-200x pela
-    // interpolacao — acima do 1e-6 absoluto antigo, que podava a
-    // cadeia verdadeira. 1e-9 * scR cobre o ruido com margem e fica
-    // muito abaixo do gap (>= 1) entre candidatos distintos; a
-    // divisao exata (1e-9 * scR no resto) continua sendo o portao.
-    // (parte 63) Teto 5 no termo 1e-9*scR: num produto scR ~ C^2
-    // (1e16 p/ C=1e8) e o termo virava 1e7, acima da escala dos
-    // candidatos (~3e6) — os portoes da cadeia passavam tudo e a
-    // busca aninhada explodia (quintic 15^7 no produto 7x6, hang
-    // >40 s). O teto 5e-2 da parte 59 nao serve aqui: o ruido DK
-    // nas sondas de raizes quase coincidentes desvia a cadeia
-    // verdadeira em ~0,5 (C=1e8) e o 5e-2 a podava (sextic/septic
-    // false); com 5 o caso fecha e a poda segue forte (gaps entre
-    // candidatos distintos >> 5).
+    // (part 40) Tolerance relative to the scale of R: the small
+    // coefficients of the candidate (b..g ~ 0 of x^n+y^n+c) carry noise
+    // ~1e-11 * scale from the DK roots in the near-coincident-root probe
+    // (y0=-1, gap ~2e-7), amplified ~15-200x by
+    // interpolation — above the old absolute 1e-6, which pruned the
+    // true chain. 1e-9 * scR covers the noise with margin and stays
+    // far below the gap (>= 1) between distinct candidates; exact
+    // division (1e-9 * scR on the remainder) remains the gate.
+    // (part 63) Cap 5 on the 1e-9*scR term: in a product scR ~ C^2
+    // (1e16 for C=1e8) and the term became 1e7, above the scale of the
+    // candidates (~3e6) — the chain gates passed everything and the
+    // nested search exploded (quintic 15^7 in the 7x6 product, hang
+    // >40 s). The 5e-2 cap of part 59 does not work here: DK noise
+    // in the near-coincident-root probes deviates the true
+    // chain by ~0,5 (C=1e8) and 5e-2 pruned it (sextic/septic
+    // false); with 5 the case closes and pruning stays strong (gaps between
+    // distinct candidates >> 5).
     auto tolOf = [&](T a, T b) { return std::max(T(1e-6) * std::max(T(1), std::max(std::abs(a), std::abs(b))), std::min(T(1e-9) * scR, T(5))); };
     auto evalPoly = [](const std::vector<T>& cf, T y) {
         T v = T(0);
@@ -2638,18 +2646,18 @@ template <typename T> inline bool Engine::sexticFactorOnceX2T(const std::vector<
                                 if (gc.size() > 4) q[0][4] = gc[4];
                                 if (gc.size() > 5) q[0][5] = gc[5];
                                 if (gc.size() > 6) q[0][6] = gc[6];
-                                {   // zera o ruido da interpolacao (~1e-16): um
-                                    // coeficiente espurio de 1e-16 em x^6 mudaria o
-                                    // grau de Q e quebraria a divisao exata.
+                                {   // zero out interpolation noise (~1e-16): a
+                                    // spurious coefficient of 1e-16 in x^6 would change the
+                                    // degree of Q and break exact division.
                                     T mx = T(0);
                                     for (const auto& row : q) for (const T& v : row) mx = std::max(mx, std::abs(v));
-                                    const T tol = std::min(T(1e-12) * std::max(T(1), mx), T(0.5));  // (parte 66) teto 0,5: sem ele, mx >= 1e12 => tol >= 1 e o 1 monico (e qualquer coef. genuino <= tol) era zerado
+                                    const T tol = std::min(T(1e-12) * std::max(T(1), mx), T(0.5));  // (part 66) cap 0,5: without it, mx >= 1e12 => tol >= 1 and the monic 1 (and any genuine coef. <= tol) was zeroed
                                     for (auto& row : q) for (T& v : row) if (std::abs(v) <= tol) v = T(0);
                                 }
                                 ptrim2T<T>(q);
                                 std::vector<std::vector<T>> Qq, Rr;
                                 if (!polyDivMod2XT<T>(R, q, Qq, Rr)) continue;
-                                if (!Rr.empty() && pnorm2T<T>(Rr) > std::min(T(1e-9) * scR, std::max(T(0.5), T(1e-13) * scR))) continue;  // (parte 67) teto em escala: ver septic (parte 65)
+                                if (!Rr.empty() && pnorm2T<T>(Rr) > std::min(T(1e-9) * scR, std::max(T(0.5), T(1e-13) * scR))) continue;  // (part 67) scaled cap: see septic (part 65)
                                 if (Qq.empty()) continue;
                                 Q = std::move(q);
                                 return true;
@@ -2660,7 +2668,7 @@ template <typename T> inline bool Engine::sexticFactorOnceX2T(const std::vector<
             }
     return false;
 }
-// Um fator sextico de R, monico em x ou em y (via transposicao).
+// A sextic factor of R, monic in x or in y (via transposition).
 template <typename T> inline bool Engine::sexticFactorOnce2T(const std::vector<std::vector<T>>& R,
                                                      std::vector<std::vector<T>>& Q) {
     if (sexticFactorOnceX2T<T>(R, Q)) return true;
@@ -2669,15 +2677,15 @@ template <typename T> inline bool Engine::sexticFactorOnce2T(const std::vector<s
     Q = transpose2T<T>(Qt);
     return true;
 }
-// Fatora um polinomio em x, y com fatores sexticos (parte 23):
-// extrai os sexticos um a um (com multiplicidade), desdobrando um
-// sextico redutivel em seus fatores (linear x quintico, quartico x
-// quadratico, cubico x cubico, ou lineares/quadraticos) para nao
-// contar L*Q ou Q1*Q2 como um so fator; o resto segue o mesmo
-// tratamento do factorQuintic2T (univariado / linear / quadratico /
-// cubico / quartico / quintico / grau <= 3 como um unico fator
-// irredutivel; grau >= 4 sem fatoracao devolve false). Devolve o
-// escalar lc e os fatores.
+// Factors a polynomial in x, y with sextic factors (part 23):
+// extracts the sextics one by one (with multiplicity), splitting a
+// reducible sextic into its factors (linear x quintic, quartic x
+// quadratic, cubic x cubic, or linears/quadratics) so as not to
+// count L*Q or Q1*Q2 as a single factor; the remainder follows the same
+// treatment as factorQuintic2T (univariate / linear / quadratic /
+// cubic / quartic / quintic / degree <= 3 as a single irreducible
+// factor; degree >= 4 without factorization returns false). Returns the
+// scalar lc and the factors.
 template <typename T> inline bool Engine::factorSextic2T(const std::vector<std::vector<T>>& c,
                                                  T& lc, std::vector<std::vector<std::vector<T>>>& fac) {
     std::vector<std::vector<T>> R = c;
@@ -2688,24 +2696,24 @@ template <typename T> inline bool Engine::factorSextic2T(const std::vector<std::
                         std::vector<std::vector<T>>& Qout, T tolRel = T(1e-9)) {
         std::vector<std::vector<T>> Rr;
         if (!polyDivMod2XT<T>(A, B, Qout, Rr)) return false;
-        // (parte 62) Cap absoluto no portao do split: com C grande o
-        // portao relativo tolRel*pnorm(A) aceita resto estrutural O(1)
-        // (o termo y^n, que a fatia y=0 nao ve) — resto espurio 1,0
-        // contra genuino <= 0,052 (parte 61). Nas funcoes de grau menor
-        // o cap vale tambem no sem-split: a cauda do decic/undecic
-        // chama factorQuad2T(R) e o divExact sem-split aceita o mesmo
-        // resto estrutural (decic C=1e10 seguia 5). No nonic/decic/
-        // undecic o sem-split segue 1e-9*pnorm (parte 44: resto 1,007).
+        // (part 62) Absolute cap at the split gate: with large C the
+        // relative gate tolRel*pnorm(A) accepts structural remainder O(1)
+        // (the y^n term, which the y=0 slice does not see) — spurious remainder 1,0
+        // vs genuine <= 0,052 (part 61). In the lower-degree functions
+        // the cap also applies in the no-split case: the decic/undecic tail
+        // calls factorQuad2T(R) and the no-split divExact accepts the same
+        // structural remainder (decic C=1e10 still gave 5). In nonic/decic/
+        // undecic the no-split case follows 1e-9*pnorm (part 44: remainder 1,007).
         T tolDiv = tolRel * std::max(T(1), pnorm2T<T>(A));
-        // (parte 64) Cap em escala, nao absoluto: o resto genuino do divExact
-        // sem-split e ruido DK/interpolacao ~2e-16*pnorm(A) (medido: 2 em C=1e8,
-        // 128 em C=1e9, 16384 em C=1e10 no produto 7x6, pnorm(A)=C^2) — o cap 0,5
-        // absoluto rejeitava o fator certo quando 1e-16*C^2 > 0,5. O piso 0,5
-        // segue valendo enquanto 1e-13*pnorm(A) < 0,5, i.e. pnorm(A) < 5e12:
-        // o resto espurio estrutural (termo y^n, pnorm 1,0, parte 61/62) segue
-        // rejeitado nas somas ate C=5e12 — muito alem de onde as cadeias chegam
-        // (C=1e12 ja erra) — e num produto o resto espurio e O(C), aceito so se
-        // C > 1e13. Coeficiente 1e-13: ~500x acima do ruido genuino medido.
+        // (part 64) Cap in scale, not absolute: the genuine divExact remainder
+        // no-split is DK/interpolation noise ~2e-16*pnorm(A) (measured: 2 at C=1e8,
+        // 128 at C=1e9, 16384 at C=1e10 in the 7x6 product, pnorm(A)=C^2) — the 0,5 cap
+        // absolute rejected the right factor when 1e-16*C^2 > 0,5. The 0,5 floor
+        // still holds while 1e-13*pnorm(A) < 0,5, i.e. pnorm(A) < 5e12:
+        // the structural spurious remainder (y^n term, pnorm 1,0, part 61/62) is still
+        // rejected in sums up to C=5e12 — far beyond where the chains reach
+        // (C=1e12 already fails) — and in a product the spurious remainder is O(C), accepted only if
+        // C > 1e13. Coefficient 1e-13: ~500x above the measured genuine noise.
         tolDiv = std::min(tolDiv, std::max(T(0.5), T(1e-13) * std::max(T(1), pnorm2T<T>(A))));
         if (!Rr.empty() && pnorm2T<T>(Rr) > tolDiv) return false;
         if (Qout.empty()) return false;
@@ -2714,8 +2722,8 @@ template <typename T> inline bool Engine::factorSextic2T(const std::vector<std::
     while (true) {
         std::vector<std::vector<T>> Q;
         if (!sexticFactorOnce2T<T>(R, Q)) break;
-        // Q redutivel? Desdobra em seus fatores (senao a contagem
-        // sai errada: L*Q ou Q1*Q2 contaria como um so fator).
+        // Q reducible? Split it into its factors (otherwise the count
+        // comes out wrong: L*Q or Q1*Q2 would count as a single factor).
         using SplitFn = bool (*)(const std::vector<std::vector<T>>&, T&,
                                 std::vector<std::vector<std::vector<T>>>&);
         const SplitFn splits[5] = {&factorLin2T<T>, &factorQuad2T<T>, &factorCubic2T<T>, &factorQuartic2T<T>, &factorQuintic2T<T>};
@@ -2822,34 +2830,34 @@ template <typename T> inline bool Engine::factorSextic2T(const std::vector<std::
     fac.push_back(std::move(R));
     return true;
 }
-// ---- fatoracao multivariada em 2 variaveis: fatores septicos ----
-// (parte 24) Um fator septico Q de grau total 7, monico em x, tem a
-// forma Q = x^7 + b(y)*x^6 + c(y)*x^5 + d(y)*x^4 + e(y)*x^3 + f(y)*x^2
-// + g(y)*x + h(y), com b linear, c quadratico, d cubico, e quartico,
-// f quintico, g sextico e h septico em y. Em y = y0, Q(x, y0) e um
-// fator septico monico de P(x, y0) — o factorPolyT so devolve fatores
-// lineares e quadraticos, entao as particoes sao 7 lineares,
-// 5 lineares x 1 quadratico, 3 lineares x 2 quadraticos e
-// 1 linear x 3 quadraticos (o codigo aceita tambem os casos mortos
-// septico irredutivel, sextico x linear, quintico x quadratico,
-// quintico x 2 lineares, quartico x cubico, quartico x quadratico x
-// linear, quartico x 3 lineares, cubico x cubico x linear,
-// cubico x quadratico x 2 lineares e cubico x 4 lineares, como no
-// caminho sextico). Interpolando (b, c, d, e, f, g, h) por 9 sondas
-// (b por 2 pontos, c por 3, d por 4, e por 5, f por 6, g por 7,
-// h por 8, conferindo na 9a), o candidato e reconstruido e
-// confirmado por divisao exata (polyDivMod2XT, resto 1e-9 da escala);
-// a busca repete no quociente (multiplicidade) e tenta tambem a
-// orientacao monica em y (grade transposta). Nao e a regra de partes
-// polinomial proibida (rodadas 7/8) — e algebra de polinomios, sem
-// expansao que cancele.
-// Candidatos septicos monicos em x de P(x, y0): (b, c, d, e, f, g, h)
-// com x^7 + b*x^6 + c*x^5 + d*x^4 + e*x^3 + f*x^2 + g*x + h — produtos
-// de fatores de grau menor (o factorPolyT so devolve lineares e
-// quadraticos; as particoes de 7 em 1s e 2s sao 1+1+1+1+1+1+1,
-// 1+1+1+1+1+2, 1+1+1+2+2 e 1+2+2+2).
-// Devolve false quando a sonda e ruim (grau em x cai, P(x, y0)
-// constante, ou o factorPolyT falha).
+// ---- multivariate factorization in 2 variables: septic factors ----
+// (part 24) A septic factor Q of total degree 7, monic in x, has the
+// form Q = x^7 + b(y)*x^6 + c(y)*x^5 + d(y)*x^4 + e(y)*x^3 + f(y)*x^2
+// + g(y)*x + h(y), with b linear, c quadratic, d cubic, e quartic,
+// f quintic, g sextic and h septic in y. At y = y0, Q(x, y0) is a
+// monic septic factor of P(x, y0) — factorPolyT only returns linear
+// and quadratic factors, so the partitions are 7 linears,
+// 5 linears x 1 quadratic, 3 linears x 2 quadratics and
+// 1 linear x 3 quadratics (the code also accepts the dead cases
+// irreducible septic, sextic x linear, quintic x quadratic,
+// quintic x 2 linears, quartic x cubic, quartic x quadratic x
+// linear, quartic x 3 linears, cubic x cubic x linear,
+// cubic x quadratic x 2 linears and cubic x 4 linears, as in the
+// sextic path). Interpolating (b, c, d, e, f, g, h) from 9 probes
+// (b from 2 points, c from 3, d from 4, e from 5, f from 6, g from 7,
+// h from 8, checking at the 9th), the candidate is rebuilt and
+// confirmed by exact division (polyDivMod2XT, remainder 1e-9 of the scale);
+// the search repeats on the quotient (multiplicity) and also tries the
+// monic-in-y orientation (transposed grid). It is not the forbidden polynomial
+// parts rule (rounds 7/8) — it is polynomial algebra, with no
+// expansion that cancels.
+// Monic-in-x septic candidates of P(x, y0): (b, c, d, e, f, g, h)
+// with x^7 + b*x^6 + c*x^5 + d*x^4 + e*x^3 + f*x^2 + g*x + h — products
+// of lower-degree factors (factorPolyT only returns linears and
+// quadratics; the partitions of 7 into 1s and 2s are 1+1+1+1+1+1+1,
+// 1+1+1+1+1+2, 1+1+1+2+2 and 1+2+2+2).
+// Returns false when the probe is bad (degree in x drops, P(x, y0)
+// constant, or factorPolyT fails).
 template <typename T> inline bool Engine::septicCandsAt2T(const std::vector<std::vector<T>>& R, T y0, int degX,
                                                   std::vector<std::array<T, 7>>& out) {
     out.clear();
@@ -2858,12 +2866,12 @@ template <typename T> inline bool Engine::septicCandsAt2T(const std::vector<std:
     T lc;
     std::vector<std::vector<T>> fac;
     if (!factorPolyT<T>(px, lc, fac)) return false;
-    std::vector<T> lin;                // c0 de cada linear (x + c0)
-    std::vector<std::pair<T, T>> qu;   // (p, q) de cada quadratico x^2 + p*x + q
-    std::vector<std::array<T, 3>> cu;  // (c2, c1, c0) de cada cubico x^3 + c2*x^2 + c1*x + c0
-    std::vector<std::array<T, 4>> qa;  // (c3, c2, c1, c0) de cada quartico
-    std::vector<std::array<T, 5>> qi;  // (c4, c3, c2, c1, c0) de cada quintico
-    std::vector<std::array<T, 6>> sx;  // (c5, c4, c3, c2, c1, c0) de cada sextico
+    std::vector<T> lin;                // c0 of each linear (x + c0)
+    std::vector<std::pair<T, T>> qu;   // (p, q) of each quadratic x^2 + p*x + q
+    std::vector<std::array<T, 3>> cu;  // (c2, c1, c0) of each cubic x^3 + c2*x^2 + c1*x + c0
+    std::vector<std::array<T, 4>> qa;  // (c3, c2, c1, c0) of each quartic
+    std::vector<std::array<T, 5>> qi;  // (c4, c3, c2, c1, c0) of each quintic
+    std::vector<std::array<T, 6>> sx;  // (c5, c4, c3, c2, c1, c0) of each sextic
     for (const auto& f : fac) {
         if (f.size() == 8) { const T s = f[7]; out.push_back({f[6] / s, f[5] / s, f[4] / s, f[3] / s, f[2] / s, f[1] / s, f[0] / s}); }
         else if (f.size() == 7) { const T s = f[6]; sx.push_back({f[5] / s, f[4] / s, f[3] / s, f[2] / s, f[1] / s, f[0] / s}); }
@@ -2885,10 +2893,10 @@ template <typename T> inline bool Engine::septicCandsAt2T(const std::vector<std:
     auto qaF = [&](const std::array<T, 4>& q) { return std::vector<T>{q[3], q[2], q[1], q[0], T(1)}; };
     auto qiF = [&](const std::array<T, 5>& q) { return std::vector<T>{q[4], q[3], q[2], q[1], q[0], T(1)}; };
     auto sxF = [&](const std::array<T, 6>& s) { return std::vector<T>{s[5], s[4], s[3], s[2], s[1], s[0], T(1)}; };
-    // casos mortos: sextico x linear, quintico x quadratico,
-    // quintico x 2 lineares, quartico x cubico, quartico x quadratico
-    // x linear, quartico x 3 lineares, cubico x cubico x linear,
-    // cubico x quadratico x 2 lineares, cubico x 4 lineares.
+    // dead cases: sextic x linear, quintic x quadratic,
+    // quintic x 2 linears, quartic x cubic, quartic x quadratic
+    // x linear, quartic x 3 linears, cubic x cubic x linear,
+    // cubic x quadratic x 2 linears, cubic x 4 linears.
     for (const auto& s : sx)
         for (const T& l : lin) emit({sxF(s), linF(l)});
     for (const auto& q : qi)
@@ -2921,8 +2929,8 @@ template <typename T> inline bool Engine::septicCandsAt2T(const std::vector<std:
                 for (std::size_t k = j + 1; k < lin.size(); ++k)
                     for (std::size_t m = k + 1; m < lin.size(); ++m)
                         emit({cuF(c), linF(lin[i]), linF(lin[j]), linF(lin[k]), linF(lin[m])});
-    // particoes vivas: 1 linear x 3 quadraticos, 3 lineares x
-    // 2 quadraticos, 5 lineares x 1 quadratico, 7 lineares.
+    // live partitions: 1 linear x 3 quadratics, 3 linears x
+    // 2 quadratics, 5 linears x 1 quadratic, 7 linears.
     for (const T& l : lin)
         for (std::size_t i = 0; i < qu.size(); ++i)
             for (std::size_t j = i + 1; j < qu.size(); ++j)
@@ -2973,14 +2981,14 @@ template <typename T> inline bool Engine::septicCandsAt2T(const std::vector<std:
     out = std::move(u);
     return !out.empty();
 }
-// Um fator septico monico em x de R, ou false. Usa as 9 primeiras
-// sondas boas: b(y) linear por 2 pontos (confere no 3o..9o), c(y)
-// quadratico por 3 pontos (confere no 4o..9o), d(y) cubico por 4
-// pontos (confere no 5o..9o), e(y) quartico por 5 pontos (confere
-// no 6o..9o), f(y) quintico por 6 pontos (confere no 7o..9o),
-// g(y) sextico por 7 pontos (confere no 8o e 9o), h(y) septico
-// por 8 pontos (confere no 9o); o candidato e confirmado por
-// divisao exata de R.
+// A monic-in-x septic factor of R, or false. Uses the first 9
+// good probes: b(y) linear from 2 points (checks at 3rd..9th), c(y)
+// quadratic from 3 points (checks at 4th..9th), d(y) cubic from 4
+// points (checks at 5th..9th), e(y) quartic from 5 points (checks
+// at 6th..9th), f(y) quintic from 6 points (checks at 7th..9th),
+// g(y) sextic from 7 points (checks at 8th and 9th), h(y) septic
+// from 8 points (checks at 9th); the candidate is confirmed by
+// exact division of R.
 template <typename T> inline bool Engine::septicFactorOnceX2T(const std::vector<std::vector<T>>& R,
                                                       std::vector<std::vector<T>>& Q) {
     int tot = 0;
@@ -3003,23 +3011,23 @@ template <typename T> inline bool Engine::septicFactorOnceX2T(const std::vector<
     if (ys.size() < 9) return false;
     const T y0 = ys[0], y1 = ys[1], y2 = ys[2], y3 = ys[3], y4 = ys[4], y5 = ys[5], y6 = ys[6], y7 = ys[7], y8 = ys[8];
     const T scR = std::max(T(1), pnorm2T<T>(R));
-    // (parte 40) Tolerancia relativa a escala de R: os coeficientes
-    // pequenos do candidato (b..g ~ 0 de x^n+y^n+c) carregam ruido
-    // ~1e-11 * escala vindo das raizes DK na sonda de raizes quase
-    // coincidentes (y0=-1, gap ~2e-7), amplificado ~15-200x pela
-    // interpolacao — acima do 1e-6 absoluto antigo, que podava a
-    // cadeia verdadeira. 1e-9 * scR cobre o ruido com margem e fica
-    // muito abaixo do gap (>= 1) entre candidatos distintos; a
-    // divisao exata (1e-9 * scR no resto) continua sendo o portao.
-    // (parte 63) Teto 5 no termo 1e-9*scR: num produto scR ~ C^2
-    // (1e16 p/ C=1e8) e o termo virava 1e7, acima da escala dos
-    // candidatos (~3e6) — os portoes da cadeia passavam tudo e a
-    // busca aninhada explodia (quintic 15^7 no produto 7x6, hang
-    // >40 s). O teto 5e-2 da parte 59 nao serve aqui: o ruido DK
-    // nas sondas de raizes quase coincidentes desvia a cadeia
-    // verdadeira em ~0,5 (C=1e8) e o 5e-2 a podava (sextic/septic
-    // false); com 5 o caso fecha e a poda segue forte (gaps entre
-    // candidatos distintos >> 5).
+    // (part 40) Tolerance relative to the scale of R: the small
+    // coefficients of the candidate (b..g ~ 0 of x^n+y^n+c) carry noise
+    // ~1e-11 * scale coming from the DK roots at the probe with nearly
+    // coincident roots (y0=-1, gap ~2e-7), amplified ~15-200x by the
+    // interpolation — above the old absolute 1e-6, which pruned the
+    // true chain. 1e-9 * scR covers the noise with margin and stays
+    // well below the gap (>= 1) between distinct candidates; the
+    // exact division (1e-9 * scR on the remainder) remains the gate.
+    // (part 63) Cap 5 on the 1e-9*scR term: in a product scR ~ C^2
+    // (1e16 for C=1e8) and the term became 1e7, above the scale of the
+    // candidates (~3e6) — the chain gates passed everything and the
+    // nested search exploded (quintic 15^7 in the 7x6 product, hang
+    // >40 s). The 5e-2 cap of part 59 does not work here: the DK noise
+    // at probes with nearly coincident roots deviates the true
+    // chain by ~0,5 (C=1e8) and 5e-2 pruned it (sextic/septic
+    // false); with 5 the case closes and pruning stays strong (gaps between
+    // distinct candidates >> 5).
     auto tolOf = [&](T a, T b) { return std::max(T(1e-6) * std::max(T(1), std::max(std::abs(a), std::abs(b))), std::min(T(1e-9) * scR, T(5))); };
     auto evalPoly = [](const std::vector<T>& cf, T y) {
         T v = T(0);
@@ -3149,25 +3157,25 @@ template <typename T> inline bool Engine::septicFactorOnceX2T(const std::vector<
                                     if (hc.size() > 5) q[0][5] = hc[5];
                                     if (hc.size() > 6) q[0][6] = hc[6];
                                     if (hc.size() > 7) q[0][7] = hc[7];
-                                    {   // zera o ruido da interpolacao (~1e-16): um
-                                        // coeficiente espurio de 1e-16 em x^7 mudaria o
-                                        // grau de Q e quebraria a divisao exata.
+                                    {   // zeroes the interpolation noise (~1e-16): a
+                                        // spurious coefficient of 1e-16 in x^7 would change the
+                                        // degree of Q and break the exact division.
                                         T mx = T(0);
                                         for (const auto& row : q) for (const T& v : row) mx = std::max(mx, std::abs(v));
-                                        const T tol = std::min(T(1e-12) * std::max(T(1), mx), T(0.5));  // (parte 66) teto 0,5: sem ele, mx >= 1e12 => tol >= 1 e o 1 monico (e qualquer coef. genuino <= tol) era zerado
+                                        const T tol = std::min(T(1e-12) * std::max(T(1), mx), T(0.5));  // (part 66) cap 0,5: without it, mx >= 1e12 => tol >= 1 and the monic 1 (and any genuine coef. <= tol) was zeroed
                                         for (auto& row : q) for (T& v : row) if (std::abs(v) <= tol) v = T(0);
                                     }
                                     ptrim2T<T>(q);
                                     std::vector<std::vector<T>> Qq, Rr;
                                     if (!polyDivMod2XT<T>(R, q, Qq, Rr)) continue;
-                                    // (parte 65) Mesmo teto em escala do divExact da parte 64:
-                                    // o portao 1e-9*scR (= 1e13 p/ C=1e11) aceitava a primeira
-                                    // cadeia espuria (Q[0][0] = 3,3e11, resto 2,0e12) e a
-                                    // devolvia como fator; o divExact do factorSeptic2T
-                                    // (teto 1e-13*pnorm = 1e9) a rejeitava e o loop quebrava
-                                    // sem tentar a cadeia verdadeira (que passa todos os
-                                    // portoes; resto genuino ~2e6 << 1e9). Com o teto, as
-                                    // espurias sao rejeitadas aqui e a busca continua.
+                                    // (part 65) Same scale cap as the divExact of part 64:
+                                    // the gate 1e-9*scR (= 1e13 for C=1e11) accepted the first
+                                    // spurious chain (Q[0][0] = 3,3e11, remainder 2,0e12) and
+                                    // returned it as a factor; the divExact of factorSeptic2T
+                                    // (cap 1e-13*pnorm = 1e9) rejected it and the loop broke
+                                    // without trying the true chain (which passes all the
+                                    // gates; genuine remainder ~2e6 << 1e9). With the cap, the
+                                    // spurious ones are rejected here and the search continues.
                                     if (!Rr.empty() && pnorm2T<T>(Rr) > std::min(T(1e-9) * scR, std::max(T(0.5), T(1e-13) * scR))) continue;
                                     if (Qq.empty()) continue;
                                     Q = std::move(q);
@@ -3180,7 +3188,7 @@ template <typename T> inline bool Engine::septicFactorOnceX2T(const std::vector<
             }
     return false;
 }
-// Um fator septico de R, monico em x ou em y (via transposicao).
+// A septic factor of R, monic in x or in y (via transposition).
 template <typename T> inline bool Engine::septicFactorOnce2T(const std::vector<std::vector<T>>& R,
                                                      std::vector<std::vector<T>>& Q) {
     if (septicFactorOnceX2T<T>(R, Q)) return true;
@@ -3189,15 +3197,15 @@ template <typename T> inline bool Engine::septicFactorOnce2T(const std::vector<s
     Q = transpose2T<T>(Qt);
     return true;
 }
-// Fatora um polinomio em x, y com fatores septicos (parte 24):
-// extrai os septicos um a um (com multiplicidade), desdobrando um
-// septico redutivel em seus fatores (linear x sextico, quintico x
-// quadratico, quartico x cubico, ou lineares/quadraticos) para nao
-// contar L*Q ou Q1*Q2 como um so fator; o resto segue o mesmo
-// tratamento do factorSextic2T (univariado / linear / quadratico /
-// cubico / quartico / quintico / sextico / grau <= 3 como um unico
-// fator irredutivel; grau >= 4 sem fatoracao devolve false). Devolve o
-// escalar lc e os fatores.
+// Factors a polynomial in x, y with septic factors (part 24):
+// extracts the septics one by one (with multiplicity), splitting a
+// reducible septic into its factors (linear x sextic, quintic x
+// quadratic, quartic x cubic, or linears/quadratics) so as not to
+// count L*Q or Q1*Q2 as a single factor; the remainder follows the same
+// treatment as factorSextic2T (univariate / linear / quadratic /
+// cubic / quartic / quintic / sextic / degree <= 3 as a single
+// irreducible factor; degree >= 4 without factorization returns false). Returns the
+// scalar lc and the factors.
 template <typename T> inline bool Engine::factorSeptic2T(const std::vector<std::vector<T>>& c,
                                                  T& lc, std::vector<std::vector<std::vector<T>>>& fac) {
     std::vector<std::vector<T>> R = c;
@@ -3208,24 +3216,24 @@ template <typename T> inline bool Engine::factorSeptic2T(const std::vector<std::
                         std::vector<std::vector<T>>& Qout, T tolRel = T(1e-9)) {
         std::vector<std::vector<T>> Rr;
         if (!polyDivMod2XT<T>(A, B, Qout, Rr)) return false;
-        // (parte 62) Cap absoluto no portao do split: com C grande o
-        // portao relativo tolRel*pnorm(A) aceita resto estrutural O(1)
-        // (o termo y^n, que a fatia y=0 nao ve) — resto espurio 1,0
-        // contra genuino <= 0,052 (parte 61). Nas funcoes de grau menor
-        // o cap vale tambem no sem-split: a cauda do decic/undecic
-        // chama factorQuad2T(R) e o divExact sem-split aceita o mesmo
-        // resto estrutural (decic C=1e10 seguia 5). No nonic/decic/
-        // undecic o sem-split segue 1e-9*pnorm (parte 44: resto 1,007).
+        // (part 62) Absolute cap at the split gate: with large C the
+        // relative gate tolRel*pnorm(A) accepts structural remainder O(1)
+        // (the y^n term, which the y=0 slice does not see) — spurious remainder 1,0
+        // vs genuine <= 0,052 (part 61). In the lower-degree functions
+        // the cap also applies in the no-split case: the decic/undecic tail
+        // calls factorQuad2T(R) and the no-split divExact accepts the same
+        // structural remainder (decic C=1e10 still gave 5). In nonic/decic/
+        // undecic the no-split case follows 1e-9*pnorm (part 44: remainder 1,007).
         T tolDiv = tolRel * std::max(T(1), pnorm2T<T>(A));
-        // (parte 64) Cap em escala, nao absoluto: o resto genuino do divExact
-        // sem-split e ruido DK/interpolacao ~2e-16*pnorm(A) (medido: 2 em C=1e8,
-        // 128 em C=1e9, 16384 em C=1e10 no produto 7x6, pnorm(A)=C^2) — o cap 0,5
-        // absoluto rejeitava o fator certo quando 1e-16*C^2 > 0,5. O piso 0,5
-        // segue valendo enquanto 1e-13*pnorm(A) < 0,5, i.e. pnorm(A) < 5e12:
-        // o resto espurio estrutural (termo y^n, pnorm 1,0, parte 61/62) segue
-        // rejeitado nas somas ate C=5e12 — muito alem de onde as cadeias chegam
-        // (C=1e12 ja erra) — e num produto o resto espurio e O(C), aceito so se
-        // C > 1e13. Coeficiente 1e-13: ~500x acima do ruido genuino medido.
+        // (part 64) Cap in scale, not absolute: the genuine divExact remainder
+        // no-split is DK/interpolation noise ~2e-16*pnorm(A) (measured: 2 at C=1e8,
+        // 128 at C=1e9, 16384 at C=1e10 in the 7x6 product, pnorm(A)=C^2) — the 0,5 cap
+        // absolute rejected the right factor when 1e-16*C^2 > 0,5. The 0,5 floor
+        // still holds while 1e-13*pnorm(A) < 0,5, i.e. pnorm(A) < 5e12:
+        // the structural spurious remainder (y^n term, pnorm 1,0, part 61/62) is still
+        // rejected in sums up to C=5e12 — far beyond where the chains reach
+        // (C=1e12 already fails) — and in a product the spurious remainder is O(C), accepted only if
+        // C > 1e13. Coefficient 1e-13: ~500x above the measured genuine noise.
         tolDiv = std::min(tolDiv, std::max(T(0.5), T(1e-13) * std::max(T(1), pnorm2T<T>(A))));
         if (!Rr.empty() && pnorm2T<T>(Rr) > tolDiv) return false;
         if (Qout.empty()) return false;
@@ -3234,8 +3242,8 @@ template <typename T> inline bool Engine::factorSeptic2T(const std::vector<std::
     while (true) {
         std::vector<std::vector<T>> Q;
         if (!septicFactorOnce2T<T>(R, Q)) break;
-        // Q redutivel? Desdobra em seus fatores (senao a contagem
-        // sai errada: L*Q ou Q1*Q2 contaria como um so fator).
+        // Q reducible? Split it into its factors (otherwise the count
+        // comes out wrong: L*Q or Q1*Q2 would count as a single factor).
         using SplitFn = bool (*)(const std::vector<std::vector<T>>&, T&,
                                 std::vector<std::vector<std::vector<T>>>&);
         const SplitFn splits[6] = {&factorLin2T<T>, &factorQuad2T<T>, &factorCubic2T<T>, &factorQuartic2T<T>, &factorQuintic2T<T>, &factorSextic2T<T>};
@@ -3355,13 +3363,13 @@ template <typename T> inline bool Engine::octicCandsAt2T(const std::vector<std::
     T lc;
     std::vector<std::vector<T>> fac;
     if (!factorPolyT<T>(px, lc, fac)) return false;
-    std::vector<T> lin;                // c0 de cada linear (x + c0)
-    std::vector<std::pair<T, T>> qu;   // (p, q) de cada quadratico x^2 + p*x + q
-    std::vector<std::array<T, 3>> cu;  // (c2, c1, c0) de cada cubico x^3 + c2*x^2 + c1*x + c0
-    std::vector<std::array<T, 4>> qa;  // (c3, c2, c1, c0) de cada quartico
-    std::vector<std::array<T, 5>> qi;  // (c4, c3, c2, c1, c0) de cada quintico
-    std::vector<std::array<T, 6>> sx;  // (c5, c4, c3, c2, c1, c0) de cada sextico
-    std::vector<std::array<T, 7>> sp;  // (c6, c5, c4, c3, c2, c1, c0) de cada septico
+    std::vector<T> lin;                // c0 of each linear (x + c0)
+    std::vector<std::pair<T, T>> qu;   // (p, q) of each quadratic x^2 + p*x + q
+    std::vector<std::array<T, 3>> cu;  // (c2, c1, c0) of each cubic x^3 + c2*x^2 + c1*x + c0
+    std::vector<std::array<T, 4>> qa;  // (c3, c2, c1, c0) of each quartic
+    std::vector<std::array<T, 5>> qi;  // (c4, c3, c2, c1, c0) of each quintic
+    std::vector<std::array<T, 6>> sx;  // (c5, c4, c3, c2, c1, c0) of each sextic
+    std::vector<std::array<T, 7>> sp;  // (c6, c5, c4, c3, c2, c1, c0) of each septic
     for (const auto& f : fac) {
         if (f.size() == 9) { const T s = f[8]; out.push_back({f[7] / s, f[6] / s, f[5] / s, f[4] / s, f[3] / s, f[2] / s, f[1] / s, f[0] / s}); }
         else if (f.size() == 8) { const T s = f[7]; sp.push_back({f[6] / s, f[5] / s, f[4] / s, f[3] / s, f[2] / s, f[1] / s, f[0] / s}); }
@@ -3385,13 +3393,13 @@ template <typename T> inline bool Engine::octicCandsAt2T(const std::vector<std::
     auto qiF = [&](const std::array<T, 5>& q) { return std::vector<T>{q[4], q[3], q[2], q[1], q[0], T(1)}; };
     auto sxF = [&](const std::array<T, 6>& s) { return std::vector<T>{s[5], s[4], s[3], s[2], s[1], s[0], T(1)}; };
     auto spF = [&](const std::array<T, 7>& s) { return std::vector<T>{s[6], s[5], s[4], s[3], s[2], s[1], s[0], T(1)}; };
-    // casos mortos: septico x linear, sextico x quadratico,
-    // sextico x 2 lineares, quintico x cubico, quintico x
-    // quadratico x linear, quintico x 3 lineares, quartico x
-    // quartico, quartico x cubico x linear, quartico x quadratico
-    // x 2 lineares, quartico x 4 lineares, cubico x cubico x
-    // quadratico, cubico x cubico x 2 lineares, cubico x quadratico
-    // x 3 lineares, cubico x 5 lineares.
+    // dead cases: septic x linear, sextic x quadratic,
+    // sextic x 2 linears, quintic x cubic, quintic x
+    // quadratic x linear, quintic x 3 linears, quartic x
+    // quartic, quartic x cubic x linear, quartic x quadratic
+    // x 2 linears, quartic x 4 linears, cubic x cubic x
+    // quadratic, cubic x cubic x 2 linears, cubic x quadratic
+    // x 3 linears, cubic x 5 linears.
     for (const auto& s : sp)
         for (const T& l : lin) emit({spF(s), linF(l)});
     for (const auto& s : sx)
@@ -3448,9 +3456,9 @@ template <typename T> inline bool Engine::octicCandsAt2T(const std::vector<std::
                     for (std::size_t m = k + 1; m < lin.size(); ++m)
                         for (std::size_t n = m + 1; n < lin.size(); ++n)
                             emit({cuF(c), linF(lin[i]), linF(lin[j]), linF(lin[k]), linF(lin[m]), linF(lin[n])});
-    // particoes vivas: 2 lineares x 3 quadraticos, 4 lineares x
-    // 2 quadraticos, 6 lineares x 1 quadratico, 8 lineares,
-    // 4 quadraticos.
+    // live partitions: 2 linears x 3 quadratics, 4 linears x
+    // 2 quadratics, 6 linears x 1 quadratic, 8 linears,
+    // 4 quadratics.
     for (std::size_t i = 0; i < qu.size(); ++i)
         for (std::size_t j = i + 1; j < qu.size(); ++j)
             for (std::size_t k = j + 1; k < qu.size(); ++k)
@@ -3512,14 +3520,14 @@ template <typename T> inline bool Engine::octicCandsAt2T(const std::vector<std::
     out = std::move(u);
     return !out.empty();
 }
-// Um fator octico monico em x de R, ou false. Usa as 10 primeiras
-// sondas boas: b(y) linear por 2 pontos (confere no 3o..10o), c(y)
-// quadratico por 3 pontos (confere no 4o..10o), d(y) cubico por 4
-// pontos (confere no 5o..10o), e(y) quartico por 5 pontos (confere
-// no 6o..10o), f(y) quintico por 6 pontos (confere no 7o..10o),
-// g(y) sextico por 7 pontos (confere no 8o..10o), h(y) septico
-// por 8 pontos (confere no 9o e 10o), i(y) octico por 9 pontos
-// (confere no 10o); o candidato e confirmado por divisao exata de R.
+// A monic-in-x octic factor of R, or false. Uses the first 10
+// good probes: b(y) linear from 2 points (checks at 3rd..10th), c(y)
+// quadratic from 3 points (checks at 4th..10th), d(y) cubic from 4
+// points (checks at 5th..10th), e(y) quartic from 5 points (checks
+// at 6th..10th), f(y) quintic from 6 points (checks at 7th..10th),
+// g(y) sextic from 7 points (checks at 8th..10th), h(y) septic
+// from 8 points (checks at 9th and 10th), i(y) octic from 9 points
+// (checks at 10th); the candidate is confirmed by exact division of R.
 template <typename T> inline bool Engine::octicFactorOnceX2T(const std::vector<std::vector<T>>& R,
                                                      std::vector<std::vector<T>>& Q) {
     int tot = 0;
@@ -3542,23 +3550,23 @@ template <typename T> inline bool Engine::octicFactorOnceX2T(const std::vector<s
     if (ys.size() < 10) return false;
     const T y0 = ys[0], y1 = ys[1], y2 = ys[2], y3 = ys[3], y4 = ys[4], y5 = ys[5], y6 = ys[6], y7 = ys[7], y8 = ys[8], y9 = ys[9];
     const T scR = std::max(T(1), pnorm2T<T>(R));
-    // (parte 40) Tolerancia relativa a escala de R: os coeficientes
-    // pequenos do candidato (b..g ~ 0 de x^n+y^n+c) carregam ruido
-    // ~1e-11 * escala vindo das raizes DK na sonda de raizes quase
-    // coincidentes (y0=-1, gap ~2e-7), amplificado ~15-200x pela
-    // interpolacao — acima do 1e-6 absoluto antigo, que podava a
-    // cadeia verdadeira. 1e-9 * scR cobre o ruido com margem e fica
-    // muito abaixo do gap (>= 1) entre candidatos distintos; a
-    // divisao exata (1e-9 * scR no resto) continua sendo o portao.
-    // (parte 63) Teto 5 no termo 1e-9*scR: num produto scR ~ C^2
-    // (1e16 p/ C=1e8) e o termo virava 1e7, acima da escala dos
-    // candidatos (~3e6) — os portoes da cadeia passavam tudo e a
-    // busca aninhada explodia (quintic 15^7 no produto 7x6, hang
-    // >40 s). O teto 5e-2 da parte 59 nao serve aqui: o ruido DK
-    // nas sondas de raizes quase coincidentes desvia a cadeia
-    // verdadeira em ~0,5 (C=1e8) e o 5e-2 a podava (sextic/septic
-    // false); com 5 o caso fecha e a poda segue forte (gaps entre
-    // candidatos distintos >> 5).
+    // (part 40) Tolerance relative to the scale of R: the small
+    // coefficients of the candidate (b..g ~ 0 of x^n+y^n+c) carry noise
+    // ~1e-11 * scale from the DK roots at the probe with nearly
+    // coincident roots (y0=-1, gap ~2e-7), amplified ~15-200x by
+    // interpolation — above the old absolute 1e-6, which pruned the
+    // true chain. 1e-9 * scR covers the noise with margin and stays
+    // well below the gap (>= 1) between distinct candidates; the
+    // exact division (1e-9 * scR on the remainder) remains the gate.
+    // (part 63) Cap 5 on the 1e-9*scR term: in a product scR ~ C^2
+    // (1e16 for C=1e8) and the term became 1e7, above the scale of the
+    // candidates (~3e6) — the chain gates passed everything and the
+    // nested search exploded (quintic 15^7 in the 7x6 product, hang
+    // >40 s). The 5e-2 cap from part 59 does not work here: DK noise
+    // at the near-coincident root probes shifts the true chain
+    // by ~0,5 (C=1e8) and 5e-2 pruned it (sextic/septic
+    // false); with 5 the case closes and pruning stays strong (gaps between
+    // distinct candidates >> 5).
     auto tolOf = [&](T a, T b) { return std::max(T(1e-6) * std::max(T(1), std::max(std::abs(a), std::abs(b))), std::min(T(1e-9) * scR, T(5))); };
     auto evalPoly = [](const std::vector<T>& cf, T y) {
         T v = T(0);
@@ -3717,18 +3725,18 @@ template <typename T> inline bool Engine::octicFactorOnceX2T(const std::vector<s
                                         if (ic.size() > 6) q[0][6] = ic[6];
                                         if (ic.size() > 7) q[0][7] = ic[7];
                                         if (ic.size() > 8) q[0][8] = ic[8];
-                                        {   // zera o ruido da interpolacao (~1e-16): um
-                                            // coeficiente espurio de 1e-16 em x^8 mudaria o
-                                            // grau de Q e quebraria a divisao exata.
+                                        {   // zeroes the interpolation noise (~1e-16): a
+                                            // spurious coefficient of 1e-16 in x^8 would change the
+                                            // degree of Q and break the exact division.
                                             T mx = T(0);
                                             for (const auto& row : q) for (const T& v : row) mx = std::max(mx, std::abs(v));
-                                            const T tol = std::min(T(1e-12) * std::max(T(1), mx), T(0.5));  // (parte 66) teto 0,5: sem ele, mx >= 1e12 => tol >= 1 e o 1 monico (e qualquer coef. genuino <= tol) era zerado
+                                            const T tol = std::min(T(1e-12) * std::max(T(1), mx), T(0.5));  // (part 66) cap 0,5: without it, mx >= 1e12 => tol >= 1 and the monic 1 (and any genuine coef. <= tol) was zeroed
                                             for (auto& row : q) for (T& v : row) if (std::abs(v) <= tol) v = T(0);
                                         }
                                         ptrim2T<T>(q);
                                         std::vector<std::vector<T>> Qq, Rr;
                                         if (!polyDivMod2XT<T>(R, q, Qq, Rr)) continue;
-                                        if (!Rr.empty() && pnorm2T<T>(Rr) > std::min(T(1e-9) * scR, std::max(T(0.5), T(1e-13) * scR))) continue;  // (parte 67) teto em escala: ver septic (parte 65)
+                                        if (!Rr.empty() && pnorm2T<T>(Rr) > std::min(T(1e-9) * scR, std::max(T(0.5), T(1e-13) * scR))) continue;  // (part 67) cap on scale: see septic (part 65)
                                         if (Qq.empty()) continue;
                                         Q = std::move(q);
                                         return true;
@@ -3741,7 +3749,7 @@ template <typename T> inline bool Engine::octicFactorOnceX2T(const std::vector<s
             }
     return false;
 }
-// Um fator octico de R, monico em x ou em y (via transposicao).
+// An octic factor of R, monic in x or in y (via transposition).
 template <typename T> inline bool Engine::octicFactorOnce2T(const std::vector<std::vector<T>>& R,
                                                     std::vector<std::vector<T>>& Q) {
     if (octicFactorOnceX2T<T>(R, Q)) return true;
@@ -3750,16 +3758,16 @@ template <typename T> inline bool Engine::octicFactorOnce2T(const std::vector<st
     Q = transpose2T<T>(Qt);
     return true;
 }
-// Fatora um polinomio em x, y com fatores octicos (parte 27):
-// extrai os octicos um a um (com multiplicidade), desdobrando um
-// octico redutivel em seus fatores (septico x linear, sextico x
-// quadratico, quintico x cubico, quartico x quartico, ou
-// lineares/quadraticos) para nao contar L*Q ou Q1*Q2 como um so
-// fator; o resto segue o mesmo tratamento do factorSeptic2T
-// (univariado / linear / quadratico / cubico / quartico / quintico
-// / sextico / septico / grau <= 3 como um unico fator irredutivel;
-// grau >= 4 sem fatoracao devolve false). Devolve o escalar lc e
-// os fatores.
+// Factors a polynomial in x, y with octic factors (part 27):
+// extracts the octics one by one (with multiplicity), splitting a
+// reducible octic into its factors (septic x linear, sextic x
+// quadratic, quintic x cubic, quartic x quartic, or
+// linears/quadratics) so as not to count L*Q or Q1*Q2 as a single
+// factor; the remainder follows the same treatment as factorSeptic2T
+// (univariate / linear / quadratic / cubic / quartic / quintic
+// / sextic / septic / degree <= 3 as a single irreducible factor;
+// degree >= 4 with no factorization returns false). Returns the scalar lc and
+// the factors.
 template <typename T> inline bool Engine::factorOctic2T(const std::vector<std::vector<T>>& c,
                                                 T& lc, std::vector<std::vector<std::vector<T>>>& fac) {
     std::vector<std::vector<T>> R = c;
@@ -3770,24 +3778,24 @@ template <typename T> inline bool Engine::factorOctic2T(const std::vector<std::v
                         std::vector<std::vector<T>>& Qout, T tolRel = T(1e-9)) {
         std::vector<std::vector<T>> Rr;
         if (!polyDivMod2XT<T>(A, B, Qout, Rr)) return false;
-        // (parte 62) Cap absoluto no portao do split: com C grande o
-        // portao relativo tolRel*pnorm(A) aceita resto estrutural O(1)
-        // (o termo y^n, que a fatia y=0 nao ve) — resto espurio 1,0
-        // contra genuino <= 0,052 (parte 61). Nas funcoes de grau menor
-        // o cap vale tambem no sem-split: a cauda do decic/undecic
-        // chama factorQuad2T(R) e o divExact sem-split aceita o mesmo
-        // resto estrutural (decic C=1e10 seguia 5). No nonic/decic/
-        // undecic o sem-split segue 1e-9*pnorm (parte 44: resto 1,007).
+        // (part 62) Absolute cap at the split gate: with large C the
+        // relative gate tolRel*pnorm(A) accepts structural remainder O(1)
+        // (the y^n term, which the y=0 slice does not see) — spurious remainder 1,0
+        // vs genuine <= 0,052 (part 61). In lower-degree functions
+        // the cap also applies in the no-split case: the decic/undecic tail
+        // calls factorQuad2T(R) and the no-split divExact accepts the same
+        // structural remainder (decic C=1e10 still gave 5). In nonic/decic/
+        // undecic the no-split stays 1e-9*pnorm (part 44: remainder 1,007).
         T tolDiv = tolRel * std::max(T(1), pnorm2T<T>(A));
-        // (parte 64) Cap em escala, nao absoluto: o resto genuino do divExact
-        // sem-split e ruido DK/interpolacao ~2e-16*pnorm(A) (medido: 2 em C=1e8,
-        // 128 em C=1e9, 16384 em C=1e10 no produto 7x6, pnorm(A)=C^2) — o cap 0,5
-        // absoluto rejeitava o fator certo quando 1e-16*C^2 > 0,5. O piso 0,5
-        // segue valendo enquanto 1e-13*pnorm(A) < 0,5, i.e. pnorm(A) < 5e12:
-        // o resto espurio estrutural (termo y^n, pnorm 1,0, parte 61/62) segue
-        // rejeitado nas somas ate C=5e12 — muito alem de onde as cadeias chegam
-        // (C=1e12 ja erra) — e num produto o resto espurio e O(C), aceito so se
-        // C > 1e13. Coeficiente 1e-13: ~500x acima do ruido genuino medido.
+        // (part 64) Cap on scale, not absolute: the genuine divExact remainder
+        // without split is DK/interpolation noise ~2e-16*pnorm(A) (measured: 2 at C=1e8,
+        // 128 at C=1e9, 16384 at C=1e10 in the 7x6 product, pnorm(A)=C^2) — the 0,5
+        // absolute cap rejected the right factor when 1e-16*C^2 > 0,5. The 0,5 floor
+        // still applies while 1e-13*pnorm(A) < 0,5, i.e. pnorm(A) < 5e12:
+        // the structural spurious remainder (y^n term, pnorm 1,0, part 61/62) stays
+        // rejected in sums up to C=5e12 — far beyond where the chains reach
+        // (C=1e12 already fails) — and in a product the spurious remainder is O(C), accepted only if
+        // C > 1e13. Coefficient 1e-13: ~500x above the measured genuine noise.
         tolDiv = std::min(tolDiv, std::max(T(0.5), T(1e-13) * std::max(T(1), pnorm2T<T>(A))));
         if (!Rr.empty() && pnorm2T<T>(Rr) > tolDiv) return false;
         if (Qout.empty()) return false;
@@ -3796,8 +3804,8 @@ template <typename T> inline bool Engine::factorOctic2T(const std::vector<std::v
     while (true) {
         std::vector<std::vector<T>> Q;
         if (!octicFactorOnce2T<T>(R, Q)) break;
-        // Q redutivel? Desdobra em seus fatores (senao a contagem
-        // sai errada: L*Q ou Q1*Q2 contaria como um so fator).
+        // Q reducible? Split it into its factors (otherwise the count
+        // comes out wrong: L*Q or Q1*Q2 would count as a single factor).
         using SplitFn = bool (*)(const std::vector<std::vector<T>>&, T&,
                                 std::vector<std::vector<std::vector<T>>>&);
         const SplitFn splits[7] = {&factorLin2T<T>, &factorQuad2T<T>, &factorCubic2T<T>, &factorQuartic2T<T>, &factorQuintic2T<T>, &factorSextic2T<T>, &factorSeptic2T<T>};
@@ -3914,25 +3922,25 @@ template <typename T> inline bool Engine::factorOctic2T(const std::vector<std::v
     fac.push_back(std::move(R));
     return true;
 }
-// Candidatos a fator nonico monico em x de P(x, y0), como os
-// coeficientes {b, c, d, e, f, g, h, i, j} de x^8..x^0 (parte 29):
-// em y = y0, Q(x, y0) e um fator nonico monico de P(x, y0), e o
-// factorPolyT devolve os fatores irredutiveis de P(x, y0) — cada
-// candidato e um produto de um subconjunto deles cuja soma dos
-// graus e 9. Sao exatamente as 30 particoes de 9 (9; 8+1; 7+2,
+// Candidates for a monic nonic factor in x of P(x, y0), as the
+// coefficients {b, c, d, e, f, g, h, i, j} of x^8..x^0 (part 29):
+// at y = y0, Q(x, y0) is a monic nonic factor of P(x, y0), and
+// factorPolyT returns the irreducible factors of P(x, y0) — each
+// candidate is a product of a subset of them whose degrees sum
+// to 9. They are exactly the 30 partitions of 9 (9; 8+1; 7+2,
 // 7+1+1; 6+3, 6+2+1, 6+1+1+1; 5+4, 5+3+1, 5+2+2, 5+2+1+1,
 // 5+1+1+1+1; 4+4+1, 4+3+2, 4+3+1+1, 4+2+2+1, 4+2+1+1+1,
 // 4+1+1+1+1+1; 3+3+3, 3+3+2+1, 3+3+1+1+1, 3+2+2+2, 3+2+2+1+1,
 // 3+2+1+1+1+1, 3+1+1+1+1+1+1; 2+2+2+2+1, 2+2+2+1+1+1,
-// 2+2+1+1+1+1+1, 2+1+1+1+1+1+1+1, 1x9) que os caminhos de grau
-// menor enumeram a mao (quartico..octico); aqui a enumeracao e
-// generica por DFS com poda (fatores ordenados por grau crescente;
-// soma > 9 nao prossegue), porque 30 lacos aninhados a mao seriam
-// propensos a erro de digitacao. As particoes vivas (so lineares e
-// quadraticos) sao 9 lineares, 7 lineares x 1 quadratico, 5
-// lineares x 2 quadraticos, 3 lineares x 3 quadraticos e 1 linear
-// x 4 quadraticos; as demais sao os casos mortos (fator irredutivel
-// de grau >= 3 no subconjunto).
+// 2+2+1+1+1+1+1, 2+1+1+1+1+1+1+1, 1x9) that the lower-degree paths
+// enumerate by hand (quartic..octic); here the enumeration is
+// generic by DFS with pruning (factors sorted by increasing degree;
+// sum > 9 does not proceed), because 30 hand-written nested loops would be
+// prone to typing errors. The live partitions (only linears and
+// quadratics) are 9 linears, 7 linears x 1 quadratic, 5
+// linears x 2 quadratics, 3 linears x 3 quadratics and 1 linear
+// x 4 quadratics; the others are the dead cases (irreducible factor
+// of degree >= 3 in the subset).
 template <typename T> inline bool Engine::nonicCandsAt2T(const std::vector<std::vector<T>>& R, T y0, int degX,
                                                  std::vector<std::array<T, 9>>& out) {
     out.clear();
@@ -3941,7 +3949,7 @@ template <typename T> inline bool Engine::nonicCandsAt2T(const std::vector<std::
     T lc;
     std::vector<std::vector<T>> fac;
     if (!factorPolyT<T>(px, lc, fac)) return false;
-    std::vector<std::vector<T>> fs;  // fatores irredutiveis monicos
+    std::vector<std::vector<T>> fs;  // monic irreducible factors
     for (const auto& f : fac) {
         if (f.size() < 2 || f.size() > 10) return false;
         const T s = f.back();
@@ -3965,7 +3973,7 @@ template <typename T> inline bool Engine::nonicCandsAt2T(const std::vector<std::
         if (sum == 9) { emit(cur); return; }
         for (std::size_t i = idx; i < fs.size(); ++i) {
             const int d = static_cast<int>(fs[i].size()) - 1;
-            if (sum + d > 9) break;  // graus crescentes: o resto so piora
+            if (sum + d > 9) break;  // increasing degrees: the rest only gets worse
             cur.push_back(fs[i]);
             self(self, i + 1, sum + d);
             cur.pop_back();
@@ -3997,7 +4005,7 @@ template <typename T> inline bool Engine::decicCandsAt2T(const std::vector<std::
     T lc;
     std::vector<std::vector<T>> fac;
     if (!factorPolyT<T>(px, lc, fac)) return false;
-    std::vector<std::vector<T>> fs;  // fatores irredutiveis monicos
+    std::vector<std::vector<T>> fs;  // monic irreducible factors
     for (const auto& f : fac) {
         if (f.size() < 2 || f.size() > 11) return false;
         const T s = f.back();
@@ -4021,7 +4029,7 @@ template <typename T> inline bool Engine::decicCandsAt2T(const std::vector<std::
         if (sum == 10) { emit(cur); return; }
         for (std::size_t i = idx; i < fs.size(); ++i) {
             const int d = static_cast<int>(fs[i].size()) - 1;
-            if (sum + d > 10) break;  // graus crescentes: o resto so piora
+            if (sum + d > 10) break;  // increasing degrees: the rest only gets worse
             cur.push_back(fs[i]);
             self(self, i + 1, sum + d);
             cur.pop_back();
@@ -4053,7 +4061,7 @@ template <typename T> inline bool Engine::undecicCandsAt2T(const std::vector<std
     T lc;
     std::vector<std::vector<T>> fac;
     if (!factorPolyT<T>(px, lc, fac)) return false;
-    std::vector<std::vector<T>> fs;  // fatores irredutiveis monicos
+    std::vector<std::vector<T>> fs;  // monic irreducible factors
     for (const auto& f : fac) {
         if (f.size() < 2 || f.size() > 12) return false;
         const T s = f.back();
@@ -4077,7 +4085,7 @@ template <typename T> inline bool Engine::undecicCandsAt2T(const std::vector<std
         if (sum == 11) { emit(cur); return; }
         for (std::size_t i = idx; i < fs.size(); ++i) {
             const int d = static_cast<int>(fs[i].size()) - 1;
-            if (sum + d > 11) break;  // graus crescentes: o resto so piora
+            if (sum + d > 11) break;  // increasing degrees: the rest only gets worse
             cur.push_back(fs[i]);
             self(self, i + 1, sum + d);
             cur.pop_back();
@@ -4101,18 +4109,18 @@ template <typename T> inline bool Engine::undecicCandsAt2T(const std::vector<std
     out = std::move(u);
     return !out.empty();
 }
-// Um fator nonico monico em x de R, ou false. Usa as 11 primeiras
-// sondas boas: b(y) linear por 2 pontos (confere no 3o..11o), c(y)
-// quadratico por 3 pontos (confere no 4o..11o), d(y) cubico por 4
-// pontos (confere no 5o..11o), e(y) quartico por 5 pontos (confere
-// no 6o..11o), f(y) quintico por 6 pontos (confere no 7o..11o),
-// g(y) sextico por 7 pontos (confere no 8o..11o), h(y) septico
-// por 8 pontos (confere no 9o..11o), i(y) octico por 9 pontos
-// (confere no 10o e 11o), j(y) nonico por 10 pontos (confere no
-// 11o); o candidato e confirmado por divisao exata de R. Guarda
-// de grau total 18 (mesmo teto por variavel do polyCoef3T): um
-// nonico com um septico cabe (9+7) e dois nonicos cabem (9+9)
-// desde a parte 30 (teto 16->18 do polyCoef3T; 18->20 na parte 49).
+// A monic nonic factor in x of R, or false. Uses the first 11
+// good probes: b(y) linear from 2 points (checked at 3rd..11th), c(y)
+// quadratic from 3 points (checked at 4th..11th), d(y) cubic from 4
+// points (checked at 5th..11th), e(y) quartic from 5 points (checked
+// at 6th..11th), f(y) quintic from 6 points (checked at 7th..11th),
+// g(y) sextic from 7 points (checked at 8th..11th), h(y) septic
+// from 8 points (checked at 9th..11th), i(y) octic from 9 points
+// (checked at 10th and 11th), j(y) nonic from 10 points (checked at
+// 11th); the candidate is confirmed by exact division of R. Total-degree guard
+// 18 (same per-variable cap as polyCoef3T): a
+// nonic with a septic fits (9+7) and two nonics fit (9+9)
+// since part 30 (polyCoef3T cap 16->18; 18->20 in part 49).
 template <typename T> inline bool Engine::nonicFactorOnceX2T(const std::vector<std::vector<T>>& R,
                                                      std::vector<std::vector<T>>& Q) {
     int tot = 0;
@@ -4121,12 +4129,12 @@ template <typename T> inline bool Engine::nonicFactorOnceX2T(const std::vector<s
             if (R[i][j] != T(0)) tot = std::max(tot, static_cast<int>(i + j));
     const int degX = static_cast<int>(R.size()) - 1;
     if (tot < 9 || tot > 20 || degX < 9) return false;
-    // Sondas pequenas primeiro (|y| <= 2.5): em |y| >= 3 os dois
-    // circulos de raizes de (x^9+A)(x^9+B) ficam tao proximos que o
-    // Durand-Kerner os colapsa num circulo medio (em y=3 o
-    // factorPolyT falha; em y=+-4 os dois fatores saem identicos) e
-    // a cadeia nao fecha — so o caminho nonico usa 11 sondas e
-    // alcanca y=+-4, por isso so ele muda de lista (parte 30).
+    // Small probes first (|y| <= 2.5): at |y| >= 3 the two
+    // root circles of (x^9+A)(x^9+B) are so close that
+    // Durand-Kerner collapses them into a middle circle (at y=3
+    // factorPolyT fails; at y=+-4 the two factors come out identical) and
+    // the chain does not close — only the nonic path uses 11 probes and
+    // reaches y=+-4, so only it changes list (part 30).
     const T yv[17] = {T(0), T(1), T(-1), T(2), T(-2), T(0.5), T(-0.5),
                       T(1.5), T(-1.5), T(2.5), T(-2.5), T(0.25), T(-0.25),
                       T(3), T(-3), T(4), T(-4)};
@@ -4140,35 +4148,35 @@ template <typename T> inline bool Engine::nonicFactorOnceX2T(const std::vector<s
         if (ys.size() == 11) break;
     }
     if (ys.size() < 11) return false;
-    // (parte 51) Escala por indice para o tolOf: maior |coeficiente|
-    // entre todos os candidatos de todas as sondas, por indice.
+    // (part 51) Scale by index for tolOf: largest |coefficient|
+    // among all candidates from all probes, by index.
     std::vector<T> scIdx(9, T(0));
     for (const auto& cl : cands) for (const auto& cc : cl)
         for (int m = 0; m < 9; ++m) scIdx[static_cast<std::size_t>(m)] = std::max(scIdx[static_cast<std::size_t>(m)], std::abs(cc[static_cast<std::size_t>(m)]));
     const T y0 = ys[0], y1 = ys[1], y2 = ys[2], y3 = ys[3], y4 = ys[4], y5 = ys[5], y6 = ys[6], y7 = ys[7], y8 = ys[8], y9 = ys[9], y10 = ys[10];
     const T scR = std::max(T(1), pnorm2T<T>(R));
-    // (parte 40) Tolerancia relativa a escala de R: os coeficientes
-    // pequenos do candidato (b..g ~ 0 de x^n+y^n+c) carregam ruido
-    // ~1e-11 * escala vindo das raizes DK na sonda de raizes quase
-    // coincidentes (y0=-1, gap ~2e-7), amplificado ~15-200x pela
-    // interpolacao — acima do 1e-6 absoluto antigo, que podava a
-    // cadeia verdadeira. 1e-9 * scR cobre o ruido com margem e fica
-    // muito abaixo do gap (>= 1) entre candidatos distintos; a
-    // divisao exata (1e-9 * scR no resto) continua sendo o portao.
-    // (parte 51) Tolerancia por indice: 1e-9*scR explode quando
-    // pnorm(R) carrega C^2 (ex.: C=1048577 -> scR~1e12 -> tol~1100,
-    // acima de qualquer variacao dos coeficientes entre sondas) e a
-    // cadeia perde toda a poda (arvore 126^11, nunca termina). A escala
-    // certa do ruido de cada coeficiente e a magnitude dos proprios
-    // candidatos naquele indice (scIdx), nao a norma do produto R.
-    // (parte 59) Termo hibrido 1e-9*scR capado em 5e-2, mesmo padrao da
-    // parte 284 no decic: o ruido de interpolacao no coeficiente de
-    // x (indice 7, valor verdadeiro 0) cresce com C — em C=1,1e8 a
-    // predicao de Newton em 9 pontos erra 1,34e-6 contra o piso 1e-6
-    // (em C=8e7 erra 8,2e-7 e passa por um fio) e a cadeia verdadeira
-    // e podada no nivel 9. O termo capado cobre o ruido (~1e-16*C*100)
-    // e o cap preserva a poda (gap >= 1 entre candidatos distintos);
-    // a divisao exata (1e-9*scR) continua sendo o portao final.
+    // (part 40) Tolerance relative to the scale of R: the small
+    // coefficients of the candidate (b..g ~ 0 of x^n+y^n+c) carry noise
+    // ~1e-11 * scale from the DK roots at the probe with nearly
+    // coincident roots (y0=-1, gap ~2e-7), amplified ~15-200x by
+    // interpolation — above the old absolute 1e-6, which pruned the
+    // true chain. 1e-9 * scR covers the noise with margin and stays
+    // well below the gap (>= 1) between distinct candidates; the
+    // exact division (1e-9 * scR on the remainder) remains the gate.
+    // (part 51) Tolerance by index: 1e-9*scR explodes when
+    // pnorm(R) carries C^2 (e.g. C=1048577 -> scR~1e12 -> tol~1100,
+    // above any variation of the coefficients between probes) and the
+    // chain loses all pruning (tree 126^11, never ends). The right scale
+    // for the noise of each coefficient is the magnitude of the candidates themselves
+    // at that index (scIdx), not the norm of the product R.
+    // (part 59) Hybrid term 1e-9*scR capped at 5e-2, same pattern as
+    // part 284 in the decic: interpolation noise in the coefficient of
+    // x (index 7, true value 0) grows with C — at C=1,1e8 the
+    // Newton prediction at 9 points errs by 1,34e-6 against the 1e-6 floor
+    // (at C=8e7 it errs by 8,2e-7 and passes by a thread) and the true chain
+    // is pruned at level 9. The capped term covers the noise (~1e-16*C*100)
+    // and the cap preserves pruning (gap >= 1 between distinct candidates);
+    // exact division (1e-9*scR) remains the final gate.
     auto tolOf = [&](T a, T b, int m) { return std::max({T(1e-6) * std::max(T(1), std::max(std::abs(a), std::abs(b))), T(1e-7) * scIdx[static_cast<std::size_t>(m)], std::min(T(1e-9) * scR, T(5e-2))}); };
     auto evalPoly = [](const std::vector<T>& cf, T y) {
         T v = T(0);
@@ -4359,18 +4367,18 @@ template <typename T> inline bool Engine::nonicFactorOnceX2T(const std::vector<s
                                             if (jc.size() > 7) q[0][7] = jc[7];
                                             if (jc.size() > 8) q[0][8] = jc[8];
                                             if (jc.size() > 9) q[0][9] = jc[9];
-                                            {   // zera o ruido da interpolacao (~1e-16): um
-                                                // coeficiente espurio de 1e-16 em x^9 mudaria o
-                                                // grau de Q e quebraria a divisao exata.
+                                            {   // zeroes the interpolation noise (~1e-16): a
+                                                // spurious coefficient of 1e-16 in x^9 would change the
+                                                // degree of Q and break the exact division.
                                                 T mx = T(0);
                                                 for (const auto& row : q) for (const T& v : row) mx = std::max(mx, std::abs(v));
-                                                const T tol = std::min(T(1e-12) * std::max(T(1), mx), T(0.5));  // (parte 66) teto 0,5: sem ele, mx >= 1e12 => tol >= 1 e o 1 monico (e qualquer coef. genuino <= tol) era zerado
+                                                const T tol = std::min(T(1e-12) * std::max(T(1), mx), T(0.5));  // (part 66) cap 0,5: without it, mx >= 1e12 => tol >= 1 and the monic 1 (and any genuine coef. <= tol) was zeroed
                                                 for (auto& row : q) for (T& v : row) if (std::abs(v) <= tol) v = T(0);
                                             }
                                             ptrim2T<T>(q);
                                             std::vector<std::vector<T>> Qq, Rr;
                                             if (!polyDivMod2XT<T>(R, q, Qq, Rr)) continue;
-                                            if (!Rr.empty() && pnorm2T<T>(Rr) > std::min(T(1e-9) * scR, std::max(T(10), T(1e-12) * scR))) continue;  // (parte 69) teto calibrado do nonic: resto genuino medido 384 em C=1e9 (scR 1e18) e 2,1e6 em C=1e11 (scR 1e22) — ~4e-16*scR; espurio 4,4e8 em C=1e9 e 2,0e12 em C=1e11 — ~2-4e-10*scR. O teto 1e-12*scR fica ~2500x acima do genuino e ~200-400x abaixo do espurio; o piso 10 cobre o ruido absoluto (~1,08 no (9,1) C=1e9 da parte 67). Abaixo de scR 1e10 o portao e identico ao antigo 1e-9*scR.
+                                            if (!Rr.empty() && pnorm2T<T>(Rr) > std::min(T(1e-9) * scR, std::max(T(10), T(1e-12) * scR))) continue;  // (part 69) calibrated nonic cap: measured genuine remainder 384 at C=1e9 (scR 1e18) and 2,1e6 at C=1e11 (scR 1e22) — ~4e-16*scR; spurious 4,4e8 at C=1e9 and 2,0e12 at C=1e11 — ~2-4e-10*scR. The 1e-12*scR cap sits ~2500x above the genuine and ~200-400x below the spurious; the floor 10 covers the absolute noise (~1,08 in the (9,1) C=1e9 of part 67). Below scR 1e10 the gate is identical to the old 1e-9*scR.
                                             if (Qq.empty()) continue;
                                             Q = std::move(q);
                                             return true;
@@ -4384,18 +4392,18 @@ template <typename T> inline bool Engine::nonicFactorOnceX2T(const std::vector<s
             }
     return false;
 }
-// Um fator decico monico em x de R, ou false. Usa as 12 primeiras
-// sondas boas: b(y) linear por 2 pontos (confere no 3o..12o), c(y)
-// quadratico por 3 pontos (confere no 4o..12o), d(y) cubico por 4
-// pontos (confere no 5o..12o), e(y) quartico por 5 pontos (confere
-// no 6o..12o), f(y) quintico por 6 pontos (confere no 7o..12o),
-// g(y) sextico por 7 pontos (confere no 8o..12o), h(y) septico
-// por 8 pontos (confere no 9o..12o), i(y) octico por 9 pontos
-// (confere no 10o..12o), j(y) nonico por 10 pontos (confere no
-// 11o e 12o), k(y) decico por 11 pontos (confere no 12o); o
-// candidato e confirmado por divisao exata de R. Guarda de grau
-// total 20 (mesmo teto por variavel do polyCoef3T): um decico com
-// um octico cabe (10+8); dois decicos cabem (10+10).
+// A monic decic factor in x of R, or false. Uses the first 12
+// good probes: b(y) linear from 2 points (checked at 3rd..12th), c(y)
+// quadratic from 3 points (checked at 4th..12th), d(y) cubic from 4
+// points (checked at 5th..12th), e(y) quartic from 5 points (checked
+// at 6th..12th), f(y) quintic from 6 points (checked at 7th..12th),
+// g(y) sextic from 7 points (checked at 8th..12th), h(y) septic
+// from 8 points (checked at 9th..12th), i(y) octic from 9 points
+// (checked at 10th..12th), j(y) nonic from 10 points (checked at
+// 11th and 12th), k(y) decic from 11 points (checked at 12th); the
+// candidate is confirmed by exact division of R. Total-degree guard
+// 20 (same per-variable cap as polyCoef3T): a decic with
+// an octic fits (10+8); two decics fit (10+10).
 template <typename T> inline bool Engine::decicFactorOnceX2T(const std::vector<std::vector<T>>& R,
                                                      std::vector<std::vector<T>>& Q) {
     int tot = 0;
@@ -4404,12 +4412,12 @@ template <typename T> inline bool Engine::decicFactorOnceX2T(const std::vector<s
             if (R[i][j] != T(0)) tot = std::max(tot, static_cast<int>(i + j));
     const int degX = static_cast<int>(R.size()) - 1;
     if (tot < 10 || tot > 20 || degX < 10) return false;
-    // Sondas pequenas primeiro (|y| <= 2.5): em |y| >= 3 os dois
-    // circulos de raizes de (x^10+A)(x^10+B) ficam tao proximos que
-    // o Durand-Kerner os colapsa num circulo medio (em y=3 o
-    // factorPolyT falha; em y=+-4 os dois fatores saem identicos) e
-    // a cadeia nao fecha — so os caminhos nonico e decico usam 11
-    // e 12 sondas e alcancam y=+-4 (parte 30).
+    // Small probes first (|y| <= 2.5): at |y| >= 3 the two
+    // root circles of (x^10+A)(x^10+B) are so close that
+    // Durand-Kerner collapses them into a middle circle (at y=3
+    // factorPolyT fails; at y=+-4 the two factors come out identical) and
+    // the chain does not close — only the nonic and decic paths use 11
+    // and 12 probes and reach y=+-4 (part 30).
     const T yv[17] = {T(0), T(1), T(-1), T(2), T(-2), T(0.5), T(-0.5),
                       T(1.5), T(-1.5), T(2.5), T(-2.5), T(0.25), T(-0.25),
                       T(3), T(-3), T(4), T(-4)};
@@ -4423,33 +4431,33 @@ template <typename T> inline bool Engine::decicFactorOnceX2T(const std::vector<s
         if (ys.size() == 12) break;
     }
     if (ys.size() < 12) return false;
-    // (parte 51b) Hibrido no decico: o tolOf por indice puro da parte 51
-    // podava a cadeia verdadeira nas fatias do 3D n=10 com C=60466176
-    // (zj=+-6) e o 3D n=10 ia a erro no modo padrao (regressao da 283,
-    // 09:35); o tolOf antigo (1e-9*scR) explode quando scR ~ C^2
-    // (hang >30 s no decico x nonico com C=1048577 nos dois fatores).
-    // O piso fica: por indice (1e-7*scIdx[m]) MAIS 1e-9*scR CAPADO em
-    // 5e-2 — o cap mantem a poda (gap >= 1 entre candidatos distintos)
-    // e cobre o ruido de interpolacao dos coeficientes altos.
+    // (part 51b) Hybrid in the decic: the pure per-index tolOf from part 51
+    // pruned the true chain in the 3D n=10 slices with C=60466176
+    // (zj=+-6) and 3D n=10 errored in the default mode (regression from 283,
+    // 09:35); the old tolOf (1e-9*scR) explodes when scR ~ C^2
+    // (hang >30 s in the decic x nonic with C=1048577 in both factors).
+    // The floor stays: per index (1e-7*scIdx[m]) PLUS 1e-9*scR CAPPED at
+    // 5e-2 — the cap keeps the pruning (gap >= 1 between distinct candidates)
+    // and covers the interpolation noise of the high coefficients.
     std::vector<T> scIdx(10, T(0));
     for (const auto& cl : cands) for (const auto& cc : cl)
         for (int m = 0; m < 10; ++m) scIdx[static_cast<std::size_t>(m)] = std::max(scIdx[static_cast<std::size_t>(m)], std::abs(cc[static_cast<std::size_t>(m)]));
     const T y0 = ys[0], y1 = ys[1], y2 = ys[2], y3 = ys[3], y4 = ys[4], y5 = ys[5], y6 = ys[6], y7 = ys[7], y8 = ys[8], y9 = ys[9], y10 = ys[10], y11 = ys[11];
     const T scR = std::max(T(1), pnorm2T<T>(R));
-    // (parte 40) Tolerancia relativa a escala de R: os coeficientes
-    // pequenos do candidato (b..g ~ 0 de x^n+y^n+c) carregam ruido
-    // ~1e-11 * escala vindo das raizes DK na sonda de raizes quase
-    // coincidentes (y0=-1, gap ~2e-7), amplificado ~15-200x pela
-    // interpolacao — acima do 1e-6 absoluto antigo, que podava a
-    // cadeia verdadeira. 1e-9 * scR cobre o ruido com margem e fica
-    // muito abaixo do gap (>= 1) entre candidatos distintos; a
-    // divisao exata (1e-9 * scR no resto) continua sendo o portao.
-    // (parte 51) Tolerancia por indice: 1e-9*scR explode quando
-    // pnorm(R) carrega C^2 (ex.: C=1048577 -> scR~1e12 -> tol~1100,
-    // acima de qualquer variacao dos coeficientes entre sondas) e a
-    // cadeia perde toda a poda (arvore 126^11, nunca termina). A escala
-    // certa do ruido de cada coeficiente e a magnitude dos proprios
-    // candidatos naquele indice (scIdx), nao a norma do produto R.
+    // (part 40) Tolerance relative to the scale of R: the small
+    // coefficients of the candidate (b..g ~ 0 of x^n+y^n+c) carry noise
+    // ~1e-11 * scale coming from the DK roots in the probe of nearly
+    // coincident roots (y0=-1, gap ~2e-7), amplified ~15-200x by the
+    // interpolation — above the old absolute 1e-6, which pruned the
+    // true chain. 1e-9 * scR covers the noise with margin and stays
+    // far below the gap (>= 1) between distinct candidates; the
+    // exact division (1e-9 * scR on the remainder) remains the gate.
+    // (part 51) Per-index tolerance: 1e-9*scR blows up when
+    // pnorm(R) carries C^2 (e.g.: C=1048577 -> scR~1e12 -> tol~1100,
+    // above any variation of the coefficients between probes) and the
+    // chain loses all pruning (tree 126^11, never finishes). The right
+    // scale for each coefficient's noise is the magnitude of the
+    // candidates themselves at that index (scIdx), not the norm of the product R.
     auto tolOf = [&](T a, T b, int m) { return std::max({T(1e-6) * std::max(T(1), std::max(std::abs(a), std::abs(b))), T(1e-7) * scIdx[static_cast<std::size_t>(m)], std::min(T(1e-9) * scR, T(5e-2))}); };
     auto evalPoly = [](const std::vector<T>& cf, T y) {
         T v = T(0);
@@ -4671,18 +4679,18 @@ template <typename T> inline bool Engine::decicFactorOnceX2T(const std::vector<s
                                                     if (kc.size() > 8) q[0][8] = kc[8];
                                                     if (kc.size() > 9) q[0][9] = kc[9];
                                                     if (kc.size() > 10) q[0][10] = kc[10];
-                                                    {   // zera o ruido da interpolacao (~1e-16): um
-                                                        // coeficiente espurio de 1e-16 em x^10 mudaria o
-                                                        // grau de Q e quebraria a divisao exata.
+                                                    {   // zeroes the interpolation noise (~1e-16): a
+                                                        // spurious coefficient of 1e-16 in x^10 would change the
+                                                        // degree of Q and break the exact division.
                                                         T mx = T(0);
                                                         for (const auto& row : q) for (const T& v : row) mx = std::max(mx, std::abs(v));
-                                                        const T tol = std::min(T(1e-12) * std::max(T(1), mx), T(0.5));  // (parte 66) teto 0,5: sem ele, mx >= 1e12 => tol >= 1 e o 1 monico (e qualquer coef. genuino <= tol) era zerado
+                                                        const T tol = std::min(T(1e-12) * std::max(T(1), mx), T(0.5));  // (part 66) cap 0.5: without it, mx >= 1e12 => tol >= 1 and the monic 1 (and any genuine coef. <= tol) was zeroed
                                                         for (auto& row : q) for (T& v : row) if (std::abs(v) <= tol) v = T(0);
                                                     }
                                                     ptrim2T<T>(q);
                                                     std::vector<std::vector<T>> Qq, Rr;
                                                     if (!polyDivMod2XT<T>(R, q, Qq, Rr)) continue;
-                                                    if (!Rr.empty() && pnorm2T<T>(Rr) > std::min(T(1e-9) * scR, std::max(T(0.5), T(1e-13) * scR))) continue;  // (parte 67) teto em escala: ver septic (parte 65)
+                                                    if (!Rr.empty() && pnorm2T<T>(Rr) > std::min(T(1e-9) * scR, std::max(T(0.5), T(1e-13) * scR))) continue;  // (part 67) cap on scale: see septic (part 65)
                                                     if (Qq.empty()) continue;
                                                     Q = std::move(q);
                                                     return true;
@@ -4698,23 +4706,23 @@ template <typename T> inline bool Engine::decicFactorOnceX2T(const std::vector<s
             }
     return false;
 }
-// Um fator undecico monico em x de R, ou false. Usa as 13 primeiras
-// sondas boas: b(y) linear por 2 pontos (confere na 3a..13a), c(y)
-// quadratico por 3 pontos (confere na 4a..13a), d(y) cubico por 4
-// pontos (confere na 5a..13a), e(y) quartico por 5 pontos (confere
-// na 6a..13a), f(y) quintico por 6 pontos (confere na 7a..13a),
-// g(y) sextico por 7 pontos (confere na 8a..13a), h(y) septico
-// por 8 pontos (confere na 9a..13a), i(y) octico por 9 pontos
-// (confere na 10a..13a), j(y) nonico por 10 pontos (confere na
-// 11a..13a), k(y) decico por 11 pontos (confere na 12a e 13a),
-// l(y) undecico por 12 pontos (confere na 13a); o candidato e
-// confirmado por divisao exata de R. Guarda de grau total 20
-// (mesmo teto por variavel do polyCoef3T): um undecico com um
-// septico cabe (11+7). Ao contrario do nonic/decic — lacos
-// aninhados escritos a mao — a cadeia aqui e recursiva, com a
-// mesma poda (a interpolacao do coeficiente de indice m acontece
-// na sonda m+1 e e conferida nas sondas seguintes); sem ela, 13
-// niveis de aninhamento seriam impraticaveis de escrever a mao.
+// A monic undecic factor in x of R, or false. Uses the first 13
+// good probes: b(y) linear from 2 points (checked at the 3rd..13th), c(y)
+// quadratic from 3 points (checked at the 4th..13th), d(y) cubic from 4
+// points (checked at the 5th..13th), e(y) quartic from 5 points (checked
+// at the 6th..13th), f(y) quintic from 6 points (checked at the 7th..13th),
+// g(y) sextic from 7 points (checked at the 8th..13th), h(y) septic
+// from 8 points (checked at the 9th..13th), i(y) octic from 9 points
+// (checked at the 10th..13th), j(y) nonic from 10 points (checked at the
+// 11th..13th), k(y) decic from 11 points (checked at the 12th and 13th),
+// l(y) undecic from 12 points (checked at the 13th); the candidate is
+// confirmed by exact division of R. Total-degree guard 20
+// (same per-variable cap as polyCoef3T): an undecic with a
+// septic fits (11+7). Unlike the nonic/decic — hand-written nested
+// loops — the chain here is recursive, with the
+// same pruning (interpolation of the coefficient at index m happens
+// at probe m+1 and is checked at the following probes); without it, 13
+// levels of nesting would be impractical to write by hand.
 template <typename T> inline bool Engine::undecicFactorOnceX2T(const std::vector<std::vector<T>>& R,
                                                        std::vector<std::vector<T>>& Q) {
     int tot = 0;
@@ -4723,22 +4731,22 @@ template <typename T> inline bool Engine::undecicFactorOnceX2T(const std::vector
             if (R[i][j] != T(0)) tot = std::max(tot, static_cast<int>(i + j));
     const int degX = static_cast<int>(R.size()) - 1;
     if (tot < 11 || tot > 20 || degX < 11) return false;
-    // Sondas pequenas primeiro (|y| <= 2.5): mesmo motivo do
-    // nonic/decic (parte 30) — em |y| >= 3 os dois circulos de
-    // raizes ficam tao proximos que o Durand-Kerner os colapsa.
+    // Small probes first (|y| <= 2.5): same reason as the
+    // nonic/decic (part 30) — at |y| >= 3 the two root circles
+    // get so close that Durand-Kerner collapses them.
     const T yv[25] = {T(0), T(1), T(-1), T(2), T(-2), T(0.5), T(-0.5),
                       T(1.5), T(-1.5), T(2.5), T(-2.5), T(0.25), T(-0.25),
                       T(3), T(-3), T(4), T(-4),
-                      // (parte 53) Sondas de reserva em |y| pequeno:
-                      // com C ~ 3e8 a sonda y0=3 falha (o DK do
-                      // factorPolyT nao separa os dois circulos de
-                      // raizes) e sobram so 12 sondas boas < 13 — o
-                      // undecico devolve false sem nem tentar a
-                      // cadeia. As reservas so sao alcancadas quando
-                      // as 17 primeiras nao bastam (o loop para em
-                      // 13 boas), entao nao mudam nenhum caso que ja
-                      // fechava; |y| <= 2.25 mantem o DK longe da
-                      // regiao de colapso (|y| >= 3).
+                      // (part 53) Reserve probes at small |y|:
+                      // with C ~ 3e8 the probe y0=3 fails (the DK of
+                      // factorPolyT does not separate the two root
+                      // circles) and only 12 good probes < 13 remain — the
+                      // undecic returns false without even trying the
+                      // chain. The reserves are only reached when
+                      // the first 17 do not suffice (the loop stops at
+                      // 13 good ones), so they change no case that already
+                      // closed; |y| <= 2.25 keeps DK away from the
+                      // collapse region (|y| >= 3).
                       T(0.75), T(-0.75), T(1.25), T(-1.25), T(1.75), T(-1.75), T(2.25), T(-2.25)};
     std::vector<T> ys;
     std::vector<std::vector<std::array<T, 11>>> cands;
@@ -4750,36 +4758,36 @@ template <typename T> inline bool Engine::undecicFactorOnceX2T(const std::vector
         if (ys.size() == 13) break;
     }
     if (ys.size() < 13) return false;
-    // (parte 51) Escala por indice para o tolOf: maior |coeficiente|
-    // entre todos os candidatos de todas as sondas, por indice.
+    // (part 51) Per-index scale for tolOf: largest |coefficient|
+    // among all candidates from all probes, per index.
     std::vector<T> scIdx(11, T(0));
     for (const auto& cl : cands) for (const auto& cc : cl)
         for (int m = 0; m < 11; ++m) scIdx[static_cast<std::size_t>(m)] = std::max(scIdx[static_cast<std::size_t>(m)], std::abs(cc[static_cast<std::size_t>(m)]));
     const T scR = std::max(T(1), pnorm2T<T>(R));
-    // (parte 40) Mesma tolerancia relativa a escala do nonic/decic.
-    // (parte 51) Tolerancia por indice: 1e-9*scR explode quando
-    // pnorm(R) carrega C^2 (ex.: C=1048577 -> scR~1e12 -> tol~1100,
-    // acima de qualquer variacao dos coeficientes entre sondas) e a
-    // cadeia perde toda a poda (arvore 126^11, nunca termina). A escala
-    // certa do ruido de cada coeficiente e a magnitude dos proprios
-    // candidatos naquele indice (scIdx), nao a norma do produto R.
-    // (parte 59) Termo hibrido 1e-9*scR capado em 5e-2, mesmo padrao da
-    // parte 284 no decic: o ruido de interpolacao no coeficiente de
-    // x (indice 7, valor verdadeiro 0) cresce com C — em C=1,1e8 a
-    // predicao de Newton em 9 pontos erra 1,34e-6 contra o piso 1e-6
-    // (em C=8e7 erra 8,2e-7 e passa por um fio) e a cadeia verdadeira
-    // e podada no nivel 9. O termo capado cobre o ruido (~1e-16*C*100)
-    // e o cap preserva a poda (gap >= 1 entre candidatos distintos);
-    // a divisao exata (1e-9*scR) continua sendo o portao final.
+    // (part 40) Same tolerance relative to scale as the nonic/decic.
+    // (part 51) Per-index tolerance: 1e-9*scR blows up when
+    // pnorm(R) carries C^2 (e.g.: C=1048577 -> scR~1e12 -> tol~1100,
+    // above any variation of the coefficients between probes) and the
+    // chain loses all pruning (tree 126^11, never finishes). The right
+    // scale for each coefficient's noise is the magnitude of the
+    // candidates themselves at that index (scIdx), not the norm of the product R.
+    // (part 59) Hybrid term 1e-9*scR capped at 5e-2, same pattern as
+    // part 284 in the decic: the interpolation noise in the coefficient of
+    // x (index 7, true value 0) grows with C — at C=1.1e8 the
+    // Newton prediction at 9 points errs by 1.34e-6 against the floor 1e-6
+    // (at C=8e7 it errs by 8.2e-7 and passes by a hair) and the true chain
+    // is pruned at level 9. The capped term covers the noise (~1e-16*C*100)
+    // and the cap preserves the pruning (gap >= 1 between distinct candidates);
+    // the exact division (1e-9*scR) remains the final gate.
     auto tolOf = [&](T a, T b, int m) { return std::max({T(1e-6) * std::max(T(1), std::max(std::abs(a), std::abs(b))), T(1e-7) * scIdx[static_cast<std::size_t>(m)], std::min(T(1e-9) * scR, T(5e-2))}); };
     auto evalPoly = [](const std::vector<T>& cf, T y) {
         T v = T(0);
         for (std::size_t i = cf.size(); i-- > 0;) v = v * y + cf[i];
         return v;
     };
-    // chosen[k] = candidato da sonda k; polys[p] = polinomio do
-    // coeficiente de indice p+1 (grau p+2 em y), interpolado quando
-    // a sonda p+2 e escolhida e conferido nas sondas seguintes.
+    // chosen[k] = candidate from probe k; polys[p] = polynomial of the
+    // coefficient at index p+1 (degree p+2 in y), interpolated when
+    // probe p+2 is chosen and checked at the following probes.
     std::vector<std::array<T, 11>> chosen(13);
     std::vector<std::vector<T>> polys(10);
     std::vector<char> hasPoly(10, 0);
@@ -4798,12 +4806,12 @@ template <typename T> inline bool Engine::undecicFactorOnceX2T(const std::vector
             }
             if (!ok) continue;
             chosen[static_cast<std::size_t>(k)] = c;
-            // Interpola o polinomio do coeficiente de indice k-1
-            // (polys[k-2]) com as sondas 0..k; o tamanho em base de
-            // potencias tem de ser <= k+1, como no nonic/decic.
-            // So ate k=11: o ultimo polinomio (l(y), indice 10) e
-            // interpolado na sonda 11; na sonda 12 so ha a
-            // conferencia final, sem interpolar nada novo.
+            // Interpolates the polynomial of the coefficient at index k-1
+            // (polys[k-2]) with probes 0..k; the size in the power
+            // basis must be <= k+1, as in the nonic/decic.
+            // Only up to k=11: the last polynomial (l(y), index 10) is
+            // interpolated at probe 11; at probe 12 there is only the
+            // final check, with nothing new interpolated.
             bool made = false;
             if (k >= 2 && k <= 11) {
                 const int p = k - 2;
@@ -4818,7 +4826,7 @@ template <typename T> inline bool Engine::undecicFactorOnceX2T(const std::vector
                 made = true;
             }
             if (k == 12) {
-                // Ultima sonda: constroi Q e confirma por divisao exata.
+                // Last probe: builds Q and confirms by exact division.
                 std::vector<std::vector<T>> q(12, std::vector<T>(12, T(0)));
                 q[11][0] = T(1);
                 q[10][0] = chosen[0][0] - slope * ys[0];  // b(0)
@@ -4828,16 +4836,16 @@ template <typename T> inline bool Engine::undecicFactorOnceX2T(const std::vector
                     for (std::size_t t = 0; t < cf.size(); ++t)
                         q[static_cast<std::size_t>(9 - p)][t] = cf[t];
                 }
-                {   // zera o ruido da interpolacao (~1e-16): mesmo
-                    // padrao do nonic/decic (1e-12 relativo).
+                {   // zeroes the interpolation noise (~1e-16): same
+                    // pattern as the nonic/decic (1e-12 relative).
                     T mx = T(0);
                     for (const auto& row : q) for (const T& v : row) mx = std::max(mx, std::abs(v));
-                    const T tol = std::min(T(1e-12) * std::max(T(1), mx), T(0.5));  // (parte 66) teto 0,5: sem ele, mx >= 1e12 => tol >= 1 e o 1 monico (e qualquer coef. genuino <= tol) era zerado
+                    const T tol = std::min(T(1e-12) * std::max(T(1), mx), T(0.5));  // (part 66) cap 0.5: without it, mx >= 1e12 => tol >= 1 and the monic 1 (and any genuine coef. <= tol) was zeroed
                     for (auto& row : q) for (T& v : row) if (std::abs(v) <= tol) v = T(0);
                 }
                 ptrim2T<T>(q);
                 std::vector<std::vector<T>> Qq, Rr;
-                if (polyDivMod2XT<T>(R, q, Qq, Rr) && (Rr.empty() || pnorm2T<T>(Rr) <= std::min(T(1e-9) * scR, std::max(T(0.5), T(1e-13) * scR))) && !Qq.empty()) {  // (parte 67) teto em escala: ver septic (parte 65)
+                if (polyDivMod2XT<T>(R, q, Qq, Rr) && (Rr.empty() || pnorm2T<T>(Rr) <= std::min(T(1e-9) * scR, std::max(T(0.5), T(1e-13) * scR))) && !Qq.empty()) {  // (part 67) cap on scale: see septic (part 65)
                     Q = std::move(q);
                     return true;
                 }
@@ -4850,7 +4858,7 @@ template <typename T> inline bool Engine::undecicFactorOnceX2T(const std::vector
     };
     return step(step, 0);
 }
-// Um fator nonico de R, monico em x ou em y (via transposicao).
+// A nonic factor of R, monic in x or in y (via transposition).
 template <typename T> inline bool Engine::nonicFactorOnce2T(const std::vector<std::vector<T>>& R,
                                                     std::vector<std::vector<T>>& Q) {
     if (nonicFactorOnceX2T<T>(R, Q)) return true;
@@ -4859,7 +4867,7 @@ template <typename T> inline bool Engine::nonicFactorOnce2T(const std::vector<st
     Q = transpose2T<T>(Qt);
     return true;
 }
-// Um fator decico de R, monico em x ou em y (via transposicao).
+// A decic factor of R, monic in x or in y (via transposition).
 template <typename T> inline bool Engine::decicFactorOnce2T(const std::vector<std::vector<T>>& R,
                                                     std::vector<std::vector<T>>& Q) {
     if (decicFactorOnceX2T<T>(R, Q)) return true;
@@ -4868,7 +4876,7 @@ template <typename T> inline bool Engine::decicFactorOnce2T(const std::vector<st
     Q = transpose2T<T>(Qt);
     return true;
 }
-// Um fator undecico de R, monico em x ou em y (via transposicao).
+// An undecic factor of R, monic in x or in y (via transposition).
 template <typename T> inline bool Engine::undecicFactorOnce2T(const std::vector<std::vector<T>>& R,
                                                       std::vector<std::vector<T>>& Q) {
     if (undecicFactorOnceX2T<T>(R, Q)) return true;
@@ -4877,16 +4885,16 @@ template <typename T> inline bool Engine::undecicFactorOnce2T(const std::vector<
     Q = transpose2T<T>(Qt);
     return true;
 }
-// Fatora um polinomio em x, y com fatores nonicos (parte 29):
-// extrai os nonicos um a um (com multiplicidade), desdobrando um
-// nonico redutivel em seus fatores (octico x linear, septico x
-// quadratico, sextico x cubico, quintico x quartico, ou
-// lineares/quadraticos) para nao contar L*Q ou Q1*Q2 como um so
-// fator; o resto segue o mesmo tratamento do factorOctic2T
-// (univariado / linear / quadratico / cubico / quartico / quintico
-// / sextico / septico / octico / grau <= 3 como um unico fator
-// irredutivel; grau >= 4 sem fatoracao devolve false). Devolve o
-// escalar lc e os fatores.
+// Factors a polynomial in x, y with nonic factors (part 29):
+// extracts the nonics one by one (with multiplicity), splitting a
+// reducible nonic into its factors (octic x linear, septic x
+// quadratic, sextic x cubic, quintic x quartic, or
+// linears/quadratics) so as not to count L*Q or Q1*Q2 as a single
+// factor; the remainder follows the same treatment as factorOctic2T
+// (univariate / linear / quadratic / cubic / quartic / quintic
+// / sextic / septic / octic / degree <= 3 as a single irreducible
+// factor; degree >= 4 with no factorization returns false). Returns the
+// scalar lc and the factors.
 template <typename T> inline bool Engine::factorNonic2T(const std::vector<std::vector<T>>& c,
                                                 T& lc, std::vector<std::vector<std::vector<T>>>& fac,
                                                 T splitTol) {
@@ -4898,22 +4906,22 @@ template <typename T> inline bool Engine::factorNonic2T(const std::vector<std::v
                         std::vector<std::vector<T>>& Qout, T tolRel = T(1e-9)) {
         std::vector<std::vector<T>> Rr;
         if (!polyDivMod2XT<T>(A, B, Qout, Rr)) return false;
-        // (parte 62) Cap absoluto no portao do split: com C grande o
-        // portao relativo tolRel*pnorm(A) aceita resto estrutural O(1)
-        // (o termo y^n, que a fatia y=0 nao ve) — resto espurio 1,0
-        // contra genuino <= 0,052 (parte 61). O cap so vale no split
-        // (tolRel < 1e-9); o caminho sem split segue 1e-9*pnorm.
+        // (part 62) Absolute cap on the split gate: with large C the
+        // relative gate tolRel*pnorm(A) accepts an O(1) structural remainder
+        // (the y^n term, which the y=0 slice does not see) — spurious remainder 1.0
+        // against genuine <= 0.052 (part 61). The cap applies only in the split
+        // (tolRel < 1e-9); the no-split path follows 1e-9*pnorm.
         T tolDiv = tolRel * std::max(T(1), pnorm2T<T>(A));
         if (tolRel < T(1e-9)) tolDiv = std::min(tolDiv, T(0.5));
         if (!Rr.empty() && pnorm2T<T>(Rr) > tolDiv) return false;
         if (Qout.empty()) return false;
-        {   // zera o ruido da divisao (~1e-15): um coeficiente espurio
-            // no quociente quebra o factorQuad2T do resto (parte 29:
-            // fator nonico monico em y, extraido via transposicao).
-            // Mesmo padrao da limpeza de interpolacao (1e-12 relativo).
+        {   // zeroes the division noise (~1e-15): a spurious coefficient
+            // in the quotient breaks factorQuad2T of the remainder (part 29:
+            // nonic factor monic in y, extracted via transposition).
+            // Same pattern as the interpolation cleanup (1e-12 relative).
             T mx = T(0);
             for (const auto& row : Qout) for (const T& v : row) mx = std::max(mx, std::abs(v));
-            const T tol = std::min(T(1e-12) * std::max(T(1), mx), T(0.5));  // (parte 66) teto 0,5: sem ele, mx >= 1e12 => tol >= 1 e o 1 monico (e qualquer coef. genuino <= tol) era zerado
+            const T tol = std::min(T(1e-12) * std::max(T(1), mx), T(0.5));  // (part 66) cap 0.5: without it, mx >= 1e12 => tol >= 1 and the monic 1 (and any genuine coef. <= tol) was zeroed
             for (auto& row : Qout) for (T& v : row) if (std::abs(v) <= tol) v = T(0);
         }
         ptrim2T<T>(Qout);
@@ -4923,8 +4931,8 @@ template <typename T> inline bool Engine::factorNonic2T(const std::vector<std::v
     while (true) {
         std::vector<std::vector<T>> Q;
         if (!nonicFactorOnce2T<T>(R, Q)) break;
-        // Q redutivel? Desdobra em seus fatores (senao a contagem
-        // sai errada: L*Q ou Q1*Q2 contaria como um so fator).
+        // Reducible Q? Split it into its factors (otherwise the count
+        // comes out wrong: L*Q or Q1*Q2 would count as a single factor).
         using SplitFn = bool (*)(const std::vector<std::vector<T>>&, T&,
                                 std::vector<std::vector<std::vector<T>>>&);
         const SplitFn splits[8] = {&factorLin2T<T>, &factorQuad2T<T>, &factorCubic2T<T>, &factorQuartic2T<T>, &factorQuintic2T<T>, &factorSextic2T<T>, &factorSeptic2T<T>, &factorOctic2T<T>};
@@ -4937,22 +4945,22 @@ template <typename T> inline bool Engine::factorNonic2T(const std::vector<std::v
             bool ok = true;
             for (auto& g : qfac) {
                 std::vector<std::vector<T>> Qq;
-                // Portao do split mais apertado que o do caminho sem
-                // split (1e-9, default do divExact): o split espurio
-                // da parte 44 — (x^9+y^9-1e9) desdobrado nas 5
-                // quadraticas da fatia y=0 — deixa resto de pnorm 9,0
-                // contra a tolerancia 1e-9*pnorm(R) = 9,0, ou seja,
-                // passa EXATAMENTE na fronteira (no +1e9 e 11,0 vs
-                // 11,0, e so escapa por um fio de arredondamento).
-                // Com 5e-10 (metade) o split espurio e rejeitado e Q
-                // fica inteiro, e R/Q devolve o linear correto. O
-                // caminho sem split segue em 1e-9: a divisao R/Q tem
-                // resto ~0,1*tol (1,007 vs 9) e nao precisa do aperto.
-                // Nao voltar a 1e-9 aqui: reintroduz o falso positivo
-                // de contagem 6 no -1e9. As fatias do caminho 3D usam
-                // 1e-9 (ver factorNonHom3T) — la o split espurio so
-                // desqualifica a fatia, e o aperto mudava o conjunto
-                // de fatias boas e quebrava o 3D n=9.
+                // Split gate tighter than that of the no-split
+                // path (1e-9, divExact default): the spurious split
+                // from part 44 — (x^9+y^9-1e9) split into the 5
+                // quadratics of the y=0 slice — leaves a remainder of pnorm 9.0
+                // against the tolerance 1e-9*pnorm(R) = 9.0, i.e.,
+                // it passes EXACTLY at the boundary (at +1e9 it is 11.0 vs
+                // 11.0, and only escapes by a rounding hair).
+                // With 5e-10 (half) the spurious split is rejected and Q
+                // stays whole, and R/Q returns the correct linear. The
+                // no-split path stays at 1e-9: the R/Q division has
+                // remainder ~0.1*tol (1.007 vs 9) and does not need the tightening.
+                // Do not go back to 1e-9 here: it reintroduces the false positive
+                // count of 6 at -1e9. The slices of the 3D path use
+                // 1e-9 (see factorNonHom3T) — there the spurious split only
+                // disqualifies the slice, and the tightening changed the set
+                // of good slices and broke the 3D n=9.
                 if (!divExact(RR, g, Qq, splitTol)) { ok = false; break; }
                 RR = std::move(Qq);
             }
@@ -5062,16 +5070,16 @@ template <typename T> inline bool Engine::factorNonic2T(const std::vector<std::v
     fac.push_back(std::move(R));
     return true;
 }
-// Fatora um polinomio em x, y com fatores decicos (parte 36):
-// extrai os decicos um a um (com multiplicidade), desdobrando um
-// decico redutivel em seus fatores (nonico x linear, octico x
-// quadratico, septico x cubico, sextico x quartico, quintico x
-// quintico, ou lineares/quadraticos) para nao contar L*Q ou
-// Q1*Q2 como um so fator; o resto segue o mesmo tratamento do
-// factorNonic2T (univariado / linear / quadratico / cubico /
-// quartico / quintico / sextico / septico / octico / nonico /
-// grau <= 3 como um unico fator irredutivel; grau >= 4 sem
-// fatoracao devolve false). Devolve o escalar lc e os fatores.
+// Factors a polynomial in x, y with decic factors (part 36):
+// extracts the decics one by one (with multiplicity), splitting a
+// reducible decic into its factors (nonic x linear, octic x
+// quadratic, septic x cubic, sextic x quartic, quintic x
+// quintic, or linears/quadratics) so as not to count L*Q or
+// Q1*Q2 as a single factor; the remainder follows the same treatment as
+// factorNonic2T (univariate / linear / quadratic / cubic /
+// quartic / quintic / sextic / septic / octic / nonic /
+// degree <= 3 as a single irreducible factor; degree >= 4 with no
+// factorization returns false). Returns the scalar lc and the factors.
 template <typename T> inline bool Engine::factorDecic2T(const std::vector<std::vector<T>>& c,
                                                 T& lc, std::vector<std::vector<std::vector<T>>>& fac,
                                                 T splitTol) {
@@ -5083,22 +5091,22 @@ template <typename T> inline bool Engine::factorDecic2T(const std::vector<std::v
                         std::vector<std::vector<T>>& Qout, T tolRel = T(1e-9)) {
         std::vector<std::vector<T>> Rr;
         if (!polyDivMod2XT<T>(A, B, Qout, Rr)) return false;
-        // (parte 62) Cap absoluto no portao do split: com C grande o
-        // portao relativo tolRel*pnorm(A) aceita resto estrutural O(1)
-        // (o termo y^n, que a fatia y=0 nao ve) — resto espurio 1,0
-        // contra genuino <= 0,052 (parte 61). O cap so vale no split
-        // (tolRel < 1e-9); o caminho sem split segue 1e-9*pnorm.
+        // (part 62) Absolute cap on the split gate: with large C the
+        // relative gate tolRel*pnorm(A) accepts an O(1) structural remainder
+        // (the y^n term, which the y=0 slice does not see) — spurious remainder 1.0
+        // against genuine <= 0.052 (part 61). The cap applies only in the split
+        // (tolRel < 1e-9); the no-split path follows 1e-9*pnorm.
         T tolDiv = tolRel * std::max(T(1), pnorm2T<T>(A));
         if (tolRel < T(1e-9)) tolDiv = std::min(tolDiv, T(0.5));
         if (!Rr.empty() && pnorm2T<T>(Rr) > tolDiv) return false;
         if (Qout.empty()) return false;
-        {   // zera o ruido da divisao (~1e-15): um coeficiente espurio
-            // no quociente quebra o factorQuad2T do resto (parte 36:
-            // fator decico monico em y, extraido via transposicao).
-            // Mesmo padrao da limpeza de interpolacao (1e-12 relativo).
+        {   // zeroes the division noise (~1e-15): a spurious coefficient
+            // in the quotient breaks factorQuad2T of the remainder (part 36:
+            // decic factor monic in y, extracted via transposition).
+            // Same pattern as the interpolation cleanup (1e-12 relative).
             T mx = T(0);
             for (const auto& row : Qout) for (const T& v : row) mx = std::max(mx, std::abs(v));
-            const T tol = std::min(T(1e-12) * std::max(T(1), mx), T(0.5));  // (parte 66) teto 0,5: sem ele, mx >= 1e12 => tol >= 1 e o 1 monico (e qualquer coef. genuino <= tol) era zerado
+            const T tol = std::min(T(1e-12) * std::max(T(1), mx), T(0.5));  // (part 66) cap 0.5: without it, mx >= 1e12 => tol >= 1 and the monic 1 (and any genuine coef. <= tol) was zeroed
             for (auto& row : Qout) for (T& v : row) if (std::abs(v) <= tol) v = T(0);
         }
         ptrim2T<T>(Qout);
@@ -5108,16 +5116,16 @@ template <typename T> inline bool Engine::factorDecic2T(const std::vector<std::v
     while (true) {
         std::vector<std::vector<T>> Q;
         if (!decicFactorOnce2T<T>(R, Q)) break;
-        // Q redutivel? Desdobra em seus fatores (senao a contagem
-        // sai errada: L*Q ou Q1*Q2 contaria como um so fator).
+        // Reducible Q? Split it into its factors (otherwise the count
+        // comes out wrong: L*Q or Q1*Q2 would count as a single factor).
         using SplitFn = bool (*)(const std::vector<std::vector<T>>&, T&,
                                 std::vector<std::vector<std::vector<T>>>&);
         const SplitFn splits[8] = {&factorLin2T<T>, &factorQuad2T<T>, &factorCubic2T<T>, &factorQuartic2T<T>, &factorQuintic2T<T>, &factorSextic2T<T>, &factorSeptic2T<T>, &factorOctic2T<T>};
         bool split = false;
-        // Mesmo portao do split do factorNonic2T (ver o comentario
-        // la): o split espurio nas quadraticas da fatia y=0 passa
-        // exatamente na fronteira do portao 1e-9 do caminho sem
-        // split. As fatias do caminho 3D usam 1e-9 (ver
+        // Same split gate as factorNonic2T (see the comment
+        // there): the spurious split into the quadratics of the y=0 slice passes
+        // exactly at the boundary of the 1e-9 gate of the no-split
+        // path. The slices of the 3D path use 1e-9 (see
         // factorNonHom3T).
         auto trySplit = [&](std::vector<std::vector<std::vector<T>>> qfac) {
             std::vector<std::vector<T>> RR = R;
@@ -5137,8 +5145,8 @@ template <typename T> inline bool Engine::factorDecic2T(const std::vector<std::v
             if (trySplit(std::move(qfac))) { split = true; break; }
         }
         if (!split) {
-            // Nonico fora da tabela de ponteiros (o portao do split
-            // e parametro): mesma ordem de antes (por ultimo).
+            // Nonic outside the pointer table (the split gate
+            // is a parameter): same order as before (last).
             std::vector<std::vector<std::vector<T>>> qfac;
             T qlc;
             if (factorNonic2T<T>(Q, qlc, qfac, splitTol) && qfac.size() >= 2 && trySplit(std::move(qfac))) split = true;
@@ -5247,19 +5255,19 @@ template <typename T> inline bool Engine::factorDecic2T(const std::vector<std::v
     fac.push_back(std::move(R));
     return true;
 }
-// Fatora um polinomio em x, y com fatores undecicos (parte 46):
-// extrai os undecicos um a um (com multiplicidade), desdobrando um
-// undecico redutivel em seus fatores (decico x linear, nonico x
-// quadratico, octico x cubico, septico x quartico, sextico x
-// quintico, ou lineares/quadraticos) para nao contar L*Q ou Q1*Q2
-// como um so fator; o resto segue o mesmo tratamento do
-// factorUndecic2T (univariado / linear / quadratico / cubico /
-// quartico / quintico / sextico / septico / octico / nonico /
-// decico / grau <= 3 como um unico fator irredutivel; grau >= 4
-// sem fatoracao devolve false). Devolve o escalar lc e os fatores.
-// A cadeia de sondas do undecico e recursiva (ver
-// undecicFactorOnceX2T) — mesma poda do nonic/decic, sem 13
-// niveis de lacos aninhados.
+// Factors a polynomial in x, y with undecic factors (part 46):
+// extracts the undecics one by one (with multiplicity), splitting a
+// reducible undecic into its factors (decic x linear, nonic x
+// quadratic, octic x cubic, septic x quartic, sextic x
+// quintic, or linears/quadratics) so as not to count L*Q or Q1*Q2
+// as a single factor; the remainder follows the same treatment as
+// factorUndecic2T (univariate / linear / quadratic / cubic /
+// quartic / quintic / sextic / septic / octic / nonic /
+// decic / degree <= 3 as a single irreducible factor; degree >= 4
+// with no factorization returns false). Returns the scalar lc and the factors.
+// The undecic probe chain is recursive (see
+// undecicFactorOnceX2T) — same pruning as the nonic/decic, without 13
+// levels of nested loops.
 template <typename T> inline bool Engine::factorUndecic2T(const std::vector<std::vector<T>>& c,
                                                 T& lc, std::vector<std::vector<std::vector<T>>>& fac,
                                                 T splitTol) {
@@ -5271,22 +5279,22 @@ template <typename T> inline bool Engine::factorUndecic2T(const std::vector<std:
                         std::vector<std::vector<T>>& Qout, T tolRel = T(1e-9)) {
         std::vector<std::vector<T>> Rr;
         if (!polyDivMod2XT<T>(A, B, Qout, Rr)) return false;
-        // (parte 62) Cap absoluto no portao do split: com C grande o
-        // portao relativo tolRel*pnorm(A) aceita resto estrutural O(1)
-        // (o termo y^n, que a fatia y=0 nao ve) — resto espurio 1,0
-        // contra genuino <= 0,052 (parte 61). O cap so vale no split
-        // (tolRel < 1e-9); o caminho sem split segue 1e-9*pnorm.
+        // (part 62) Absolute cap on the split gate: with large C the
+        // relative gate tolRel*pnorm(A) accepts an O(1) structural remainder
+        // (the y^n term, which the y=0 slice does not see) — spurious remainder 1.0
+        // against genuine <= 0.052 (part 61). The cap applies only in the split
+        // (tolRel < 1e-9); the no-split path follows 1e-9*pnorm.
         T tolDiv = tolRel * std::max(T(1), pnorm2T<T>(A));
         if (tolRel < T(1e-9)) tolDiv = std::min(tolDiv, T(0.5));
         if (!Rr.empty() && pnorm2T<T>(Rr) > tolDiv) return false;
         if (Qout.empty()) return false;
-        {   // zera o ruido da divisao (~1e-15): um coeficiente espurio
-            // no quociente quebra o factorQuad2T do resto (parte 46:
-            // fator undecico monico em y, extraido via transposicao).
-            // Mesmo padrao da limpeza de interpolacao (1e-12 relativo).
+        {   // zeroes the division noise (~1e-15): a spurious coefficient
+            // in the quotient breaks factorQuad2T of the remainder (part 46:
+            // undecic factor monic in y, extracted via transposition).
+            // Same pattern as the interpolation cleanup (1e-12 relative).
             T mx = T(0);
             for (const auto& row : Qout) for (const T& v : row) mx = std::max(mx, std::abs(v));
-            const T tol = std::min(T(1e-12) * std::max(T(1), mx), T(0.5));  // (parte 66) teto 0,5: sem ele, mx >= 1e12 => tol >= 1 e o 1 monico (e qualquer coef. genuino <= tol) era zerado
+            const T tol = std::min(T(1e-12) * std::max(T(1), mx), T(0.5));  // (part 66) cap 0.5: without it, mx >= 1e12 => tol >= 1 and the monic 1 (and any genuine coef. <= tol) was zeroed
             for (auto& row : Qout) for (T& v : row) if (std::abs(v) <= tol) v = T(0);
         }
         ptrim2T<T>(Qout);
@@ -5296,16 +5304,16 @@ template <typename T> inline bool Engine::factorUndecic2T(const std::vector<std:
     while (true) {
         std::vector<std::vector<T>> Q;
         if (!undecicFactorOnce2T<T>(R, Q)) break;
-        // Q redutivel? Desdobra em seus fatores (senao a contagem
-        // sai errada: L*Q ou Q1*Q2 contaria como um so fator).
+        // Reducible Q? Split it into its factors (otherwise the count
+        // comes out wrong: L*Q or Q1*Q2 would count as a single factor).
         using SplitFn = bool (*)(const std::vector<std::vector<T>>&, T&,
                                 std::vector<std::vector<std::vector<T>>>&);
         const SplitFn splits[8] = {&factorLin2T<T>, &factorQuad2T<T>, &factorCubic2T<T>, &factorQuartic2T<T>, &factorQuintic2T<T>, &factorSextic2T<T>, &factorSeptic2T<T>, &factorOctic2T<T>};
         bool split = false;
-        // Mesmo portao do split do factorNonic2T (ver o comentario
-        // la): o split espurio nas quadraticas da fatia y=0 passa
-        // exatamente na fronteira do portao 1e-9 do caminho sem
-        // split. As fatias do caminho 3D usam 1e-9 (ver
+        // Same split gate as factorNonic2T (see the comment
+        // there): the spurious split into the quadratics of the y=0 slice passes
+        // exactly at the boundary of the 1e-9 gate of the no-split
+        // path. The slices of the 3D path use 1e-9 (see
         // factorNonHom3T).
         auto trySplit = [&](std::vector<std::vector<std::vector<T>>> qfac) {
             std::vector<std::vector<T>> RR = R;
@@ -5325,9 +5333,9 @@ template <typename T> inline bool Engine::factorUndecic2T(const std::vector<std:
             if (trySplit(std::move(qfac))) { split = true; break; }
         }
         if (!split) {
-            // Nonico/decico fora da tabela de ponteiros (o portao
-            // do split e parametro): mesma ordem de antes (o nonico
-            // por ultimo no decic; aqui nonico e depois decico).
+            // Nonic/decic outside the pointer table (the split
+            // gate is a parameter): same order as before (the nonic
+            // last in decic; here nonic and then decic).
             std::vector<std::vector<std::vector<T>>> qfac;
             T qlc;
             if (factorNonic2T<T>(Q, qlc, qfac, splitTol) && qfac.size() >= 2 && trySplit(std::move(qfac))) split = true;
@@ -5446,18 +5454,18 @@ template <typename T> inline bool Engine::factorUndecic2T(const std::vector<std:
     fac.push_back(std::move(R));
     return true;
 }
-// (parte 72) Eisenstein: a*x^n + b*y^m + C com a, b, C != 0 e n, m >= 2
-// e irredutivel sobre C (logo sobre R): como polinomio em x sobre
-// C[y], e Eisenstein no primo (y - s), s^m = -C/b — a raiz s de
-// b*y^m + C e simples (a derivada m*b*y^(m-1) so se anula em y = 0,
-// onde b*y^m + C = C != 0), entao o termo constante em x entra no
-// primo exatamente uma vez, os demais coeficientes (0) entram, e o
-// lider (a != 0) nao entra. Vale com quaisquer sinais/coeficientes
-// nao-nulos e trocando x por y. Cobre x^n + y^n + C com n >= 12,
-// que o maquinario de grau <= 11 nao alcanca (ex.: x^19 + y^19 + 1,
-// e o corte z = 1 de x^19 + y^19 + z^19 no factorHom3T). Devolve o
-// proprio polinomio como unico fator; a validacao do tryAccept
-// confere lc * produto == c.
+// (part 72) Eisenstein: a*x^n + b*y^m + C with a, b, C != 0 and n, m >= 2
+// is irreducible over C (hence over R): as a polynomial in x over
+// C[y], it is Eisenstein at the prime (y - s), s^m = -C/b — the root s of
+// b*y^m + C is simple (the derivative m*b*y^(m-1) vanishes only at y = 0,
+// where b*y^m + C = C != 0), so the constant term in x lies in the
+// prime exactly once, the other coefficients (0) lie in it, and the
+// leading one (a != 0) does not. Holds for any nonzero signs/coefficients
+// and swapping x for y. Covers x^n + y^n + C with n >= 12,
+// which the degree <= 11 machinery does not reach (e.g.: x^19 + y^19 + 1,
+// and the z = 1 cut of x^19 + y^19 + z^19 in factorHom3T). Returns the
+// polynomial itself as the sole factor; the tryAccept validation
+// checks lc * product == c.
 template <typename T> inline bool Engine::factorSumPow2T(const std::vector<std::vector<T>>& c,
                                                  T& lc, std::vector<std::vector<std::vector<T>>>& fac) {
     int nx = -1, ny = -1, nTerms = 0;
@@ -5477,13 +5485,13 @@ template <typename T> inline bool Engine::factorSumPow2T(const std::vector<std::
     lc = T(1);
     return true;
 }
-// Fatora um polinomio em x, y (grade 3D com z ausente): tenta o caso
-// homogeneo, a substituicao monomial, os fatores lineares, os
-// fatores quadraticos, os fatores cubicos, os fatores quarticos e
-// os fatores quinticos e os fatores sexticos e os fatores septicos e os fatores octicos e os fatores nonicos e os fatores decicos e os
-// fatores undecicos, e por fim a soma de potencias + constante (parte 72, irredutivel por Eisenstein);
-// devolve o escalar lc e os fatores como grades 3D. Validacao: lc * produto dos fatores ==
-// grade original, coeficiente a coeficiente (1e-6 da escala).
+// Factors a polynomial in x, y (3D grid with z absent): tries the
+// homogeneous case, the monomial substitution, the linear factors, the
+// quadratic factors, the cubic factors, the quartic factors and
+// the quintic factors and the sextic factors and the septic factors and the octic factors and the nonic factors and the decic factors and the
+// undecic factors, and finally the sum of powers + constant (part 72, irreducible by Eisenstein);
+// returns the scalar lc and the factors as 3D grids. Validation: lc * product of the factors ==
+// original grid, coefficient by coefficient (1e-6 of the scale).
 template <typename T> inline bool Engine::factorMul2T(const std::vector<std::vector<std::vector<T>>>& c3,
                                               T& lc, std::vector<std::vector<std::vector<std::vector<T>>>>& fac,
                                               T splitTol) {
@@ -5492,7 +5500,7 @@ template <typename T> inline bool Engine::factorMul2T(const std::vector<std::vec
     for (std::size_t i = 0; i < c3.size(); ++i) {
         std::size_t ny = 0;
         for (const auto& row : c3[i]) ny = std::max(ny, row.size());
-        if (ny > 1) return false;  // z presente: fora desta parte
+        if (ny > 1) return false;  // z present: outside this part
         c[i].assign(c3[i].size(), T(0));
         for (std::size_t j = 0; j < c3[i].size(); ++j) {
             if (c3[i][j].size() > 1) return false;
@@ -5501,44 +5509,44 @@ template <typename T> inline bool Engine::factorMul2T(const std::vector<std::vec
     }
     ptrim2T(c);
     if (c.empty()) return false;
-    // (parte 43b) Fallback com validacao final (regressao da parte 43):
-    // a cadeia antiga aceitava o primeiro caminho que retornasse true
-    // e so validava no fim — se a validacao falhasse, o factorMul2T
-    // retornava false sem tentar os caminhos seguintes. Com a parte 43
-    // o factorQuad2T passou a extrair uma quadratica espuria em
-    // (x^9+y^9+1e9)*(x+y+11) e nas fatias 2D de (x^9+y^9+z^9)*(x+y+z+1)
-    // (o DK em long double / polimento longo mudou as raizes da sonda
-    // e a divisao exata 1e-9 aceita a quadratica), e a nonic — que
-    // fatora esses casos — nunca era tentada. Agora cada caminho e
-    // aceito so se passar na validacao final (lc * produto == c3);
-    // senao cai-se para o proximo caminho. A ordem dos caminhos nao
-    // muda, e um caminho que validava antes continua sendo o primeiro
-    // aceito (a validacao e a mesma de antes, so que por tentativa).
+    // (part 43b) Fallback with final validation (regression of part 43):
+    // the old chain accepted the first path that returned true
+    // and only validated at the end — if the validation failed, the
+    // factorMul2T returned false without trying the following paths. With part 43
+    // the factorQuad2T began extracting a spurious quadratic in
+    // (x^9+y^9+1e9)*(x+y+11) and in the 2D slices of (x^9+y^9+z^9)*(x+y+z+1)
+    // (the DK in long double / long polishing changed the probe roots
+    // and the exact division 1e-9 accepts the quadratic), and the nonic — which
+    // factors these cases — was never tried. Now each path is
+    // accepted only if it passes the final validation (lc * product == c3);
+    // otherwise it falls through to the next path. The path order does not
+    // change, and a path that validated before remains the first
+    // accepted (the validation is the same as before, only per attempt).
     auto tryAccept = [&](T lcTry, std::vector<std::vector<std::vector<T>>> fac2) -> bool {
         if (fac2.empty()) return false;
-    // Ordem canonica dos fatores (parte 28): o ponto exato do flip
-    // padrao/preciso localizado. A ordem em que os fatores sao
-    // descobertos depende da ordem dos candidatos nas sondas, e
-    // cada caminho *CandsAt2T ordena seus candidatos com
-    // std::sort sobre os coeficientes brutos (ex.: quarticCandsAt2T
-    // ordena std::array<T,4> {b,c,d,e} por < exato). Coeficientes
-    // verdadeiramente iguais — ex.: b = 0 em x^4+y^4+1 e em
-    // x^4+y^4+2, ou c = q1+q2+p1*p2 = 2-2 com fl(sqrt(2)^2) =
-    // 2.0000000000000004 em double — carregam ruido de
-    // interpolacao/raiz (~1e-16 em double, ~1e-19 em long double),
-    // e a comparacao estrita decide a ordem pelo ruido: o primeiro
-    // candidato da lista vence a cadeia de sondas e vira o fator
-    // k=1, que flipava nos caminhos pares (quartico 4, sextico 6,
-    // octico 8 coeficientes interpolados; 6, 8 e 10 sondas) e nao
-    // nos impares (bilinear 3, quintico 5, septico 7). Os valores
-    // estavam certos nos dois modos — so a ordem trocava. Fix:
-    // ordenar a lista final por uma chave canonica quantizada a
-    // 1e-9 relativo (muito acima do ruido ~1e-15, muito abaixo de
-    // qualquer diferenca real entre fatores distintos), com
-    // desempate exato so para fatores iguais ate 1e-9 (na pratica,
-    // multiplicidade — mesmo valor). A ordem do k-esimo fator fica
-    // independente do modo em todos os caminhos, presentes e
-    // futuros, sem tocar na cadeia de sondas.
+    // Canonical factor order (part 28): the exact point of the standard/precise
+    // flip located. The order in which the factors are
+    // discovered depends on the candidate order in the probes, and
+    // each *CandsAt2T path sorts its candidates with
+    // std::sort over the raw coefficients (e.g.: quarticCandsAt2T
+    // sorts std::array<T,4> {b,c,d,e} by exact <). Truly
+    // equal coefficients — e.g.: b = 0 in x^4+y^4+1 and in
+    // x^4+y^4+2, or c = q1+q2+p1*p2 = 2-2 with fl(sqrt(2)^2) =
+    // 2.0000000000000004 in double — carry interpolation/root
+    // noise (~1e-16 in double, ~1e-19 in long double),
+    // and the strict comparison decides the order by the noise: the first
+    // candidate in the list wins the probe chain and becomes the factor
+    // k=1, which flipped in the even paths (quartic 4, sextic 6,
+    // octic 8 interpolated coefficients; 6, 8 and 10 probes) and not
+    // in the odd ones (bilinear 3, quintic 5, septic 7). The values
+    // were correct in both modes — only the order swapped. Fix:
+    // sort the final list by a canonical key quantized to
+    // 1e-9 relative (well above the noise ~1e-15, well below
+    // any real difference between distinct factors), with
+    // exact tiebreak only for factors equal up to 1e-9 (in practice,
+    // multiplicity — same value). The order of the k-th factor becomes
+    // independent of the mode in all paths, present and
+    // future, without touching the probe chain.
     {
         auto coefAt = [](const std::vector<std::vector<T>>& g, std::size_t i, std::size_t j) {
             if (i >= g.size() || j >= g[i].size()) return T(0);
@@ -5554,10 +5562,10 @@ template <typename T> inline bool Engine::factorMul2T(const std::vector<std::vec
                 }
             return key;
         };
-        // Escala COMUM a lista (nao uma por fator: normalizar cada
-        // fator pela sua propria escala igualaria os termos
-        // constantes 1 e 2 de x^4+y^4+1 e x^4+y^4+2 — o primeiro
-        // prototipo deste fix ordenou +2 antes de +1 por isso).
+        // Scale COMMON to the list (not one per factor: normalizing each
+        // factor by its own scale would equalize the constant
+        // terms 1 and 2 of x^4+y^4+1 and x^4+y^4+2 — the first
+        // prototype of this fix sorted +2 before +1 for that reason).
         T scAll = T(1);
         for (const auto& g : fac2)
             for (const auto& row : g) for (const T& v : row) scAll = std::max(scAll, std::abs(v));
@@ -5594,23 +5602,83 @@ template <typename T> inline bool Engine::factorMul2T(const std::vector<std::vec
         }
         facTry.push_back(g3);
     }
-    // Validacao: lc * produto dos fatores == c3.
-    std::vector<std::vector<std::vector<T>>> prod{{{T(1)}}}, tmp;
-    for (const auto& g : facTry) {
-        if (!pmulGrid3T<T>(prod, g, tmp)) return false;
-        prod = std::move(tmp);
-    }
+    // Validation: lc * product of the factors == c3. Part 37: the
+    // product is formed balanced (pairwise tree) first -- sequential
+    // multiplication of ~33 quadratics at degree 64 (x^64-y^64) rounds
+    // past the 1e-6 tolerance exactly as in the univariate validation
+    // of part 33, while the balanced tree keeps partials small. The
+    // sequential product remains as fallback, so every previously
+    // accepted factorisation is preserved.
     std::vector<std::vector<std::vector<T>>> cc = c3;
     ptrim3T<T>(cc);
-    ptrim3T<T>(prod);
-    if (prod.size() != cc.size()) return false;
     const T sc = std::max(T(1), pnorm3T<T>(cc));
-    for (std::size_t i = 0; i < cc.size(); ++i) {
-        if (prod[i].size() != cc[i].size()) return false;
-        for (std::size_t j = 0; j < cc[i].size(); ++j) {
-            if (prod[i][j].size() != cc[i][j].size()) return false;
-            for (std::size_t k = 0; k < cc[i][j].size(); ++k)
-                if (std::abs(lcTry * prod[i][j][k] - cc[i][j][k]) > T(1e-6) * sc) return false;
+    auto prodMatches = [&](std::vector<std::vector<std::vector<T>>> prod) {
+        ptrim3T<T>(prod);
+        if (prod.size() != cc.size()) return false;
+        for (std::size_t i = 0; i < cc.size(); ++i) {
+            if (prod[i].size() != cc[i].size()) return false;
+            for (std::size_t j = 0; j < cc[i].size(); ++j) {
+                if (prod[i][j].size() != cc[i][j].size()) return false;
+                for (std::size_t k = 0; k < cc[i][j].size(); ++k)
+                    if (std::abs(lcTry * prod[i][j][k] - cc[i][j][k]) > T(1e-6) * sc) return false;
+            }
+        }
+        return true;
+    };
+    bool ok = false;
+    {
+        std::vector<std::vector<std::vector<std::vector<T>>>> level = facTry;
+        bool mulOk = true;
+        while (mulOk && level.size() > 1) {
+            std::vector<std::vector<std::vector<std::vector<T>>>> next;
+            for (std::size_t i = 0; i + 1 < level.size(); i += 2) {
+                std::vector<std::vector<std::vector<T>>> tmp;
+                if (!pmulGrid3T<T>(level[i], level[i + 1], tmp, 64)) { mulOk = false; break; }
+                next.push_back(std::move(tmp));
+            }
+            if (mulOk && level.size() % 2 == 1) next.push_back(level.back());
+            level = std::move(next);
+        }
+        if (mulOk && !level.empty()) ok = prodMatches(level[0]);
+    }
+    if (!ok) {
+        std::vector<std::vector<std::vector<T>>> prod{{{T(1)}}}, tmp;
+        bool mulOk = true;
+        for (const auto& g : facTry) {
+            if (!pmulGrid3T<T>(prod, g, tmp, 64)) { mulOk = false; break; }
+            prod = std::move(tmp);
+        }
+        if (mulOk) ok = prodMatches(prod);
+    }
+    if (!ok) {
+        // Part 37: above degree 20 the coefficient product itself is
+        // ill-conditioned (partial products of x^48-y^48 already round
+        // past 1e-6 even balanced), so fall back to point evaluation,
+        // as the separable validation does. Only the homogeneous and
+        // monomial routes reach this territory (the probe paths cap
+        // at total degree 20), and their factors come from the
+        // univariate core's own validation; degree <= 20 keeps the
+        // coefficient check as the sole gate, byte-identical to before.
+        int totDeg = 0;
+        for (std::size_t i = 0; i < cc.size(); ++i)
+            for (std::size_t j = 0; j < cc[i].size(); ++j)
+                for (std::size_t k = 0; k < cc[i][j].size(); ++k)
+                    if (cc[i][j][k] != T(0)) totDeg = std::max(totDeg, static_cast<int>(i + j + k));
+        if (totDeg <= 20) return false;
+        static const T pts[10][3] = {{T(0.3), T(1.7), T(-0.9)}, {T(1), T(2), T(3)}, {T(2), T(-1), T(0.5)},
+                                     {T(-1.5), T(0.25), T(2)}, {T(0), T(1), T(1)}, {T(3), T(3), T(3)},
+                                     {T(0.5), T(0.5), T(0.5)}, {T(2), T(2), T(-2)}, {T(-0.7), T(1.3), T(0.9)},
+                                     {T(1.1), T(-0.4), T(-1.9)}};
+        for (const auto& pt : pts) {
+            T sc0 = T(0);
+            const T v0 = eval3T<T>(cc, pt[0], pt[1], pt[2], sc0);
+            T vp = lcTry;
+            for (const auto& g : facTry) {
+                T scg = T(0);
+                vp *= eval3T<T>(g, pt[0], pt[1], pt[2], scg);
+            }
+            if (!std::isfinite(v0) || !std::isfinite(vp)) return false;
+            if (std::abs(v0 - vp) > T(1e-9) * std::max(T(1), std::max(sc0, std::abs(vp)))) return false;
         }
     }
     lc = lcTry;
@@ -5625,9 +5693,9 @@ template <typename T> inline bool Engine::factorMul2T(const std::vector<std::vec
         if (!p(c, tryLc, try2)) continue;
         if (tryAccept(tryLc, std::move(try2))) return true;
     }
-    // Nonico/decico fora da tabela de ponteiros (o portao do split
-    // e parametro, nao cabe no tipo PathFn): mesma ordem de antes
-    // (nonico, depois decico), com a tolerancia recebida.
+    // Nonic/decic outside the pointer table (the split gate
+    // is a parameter, does not fit the PathFn type): same order as before
+    // (nonic, then decic), with the received tolerance.
     {
         std::vector<std::vector<std::vector<T>>> try2;
         T tryLc;
@@ -5638,45 +5706,87 @@ template <typename T> inline bool Engine::factorMul2T(const std::vector<std::vec
         T tryLc;
         if (factorDecic2T<T>(c, tryLc, try2, splitTol) && tryAccept(tryLc, std::move(try2))) return true;
     }
-    // Undecico (parte 46): mesma ordem — depois do decico.
+    // Undecic (part 46): same order — after the decic.
     {
         std::vector<std::vector<std::vector<T>>> try2;
         T tryLc;
         if (factorUndecic2T<T>(c, tryLc, try2, splitTol) && tryAccept(tryLc, std::move(try2))) return true;
     }
-    // (parte 72) Soma de potencias + constante: irredutivel por
-    // Eisenstein; so dispara quando nenhum caminho acima fatorou, entao
-    // nunca sombreia uma fatoracao existente — so converte erro em 1.
+    // (part 72) Sum of powers + constant: irreducible by
+    // Eisenstein; only fires when no path above factored, so it
+    // never shadows an existing factorization — only converts error into 1.
     {
         std::vector<std::vector<std::vector<T>>> try2;
         T tryLc;
         if (factorSumPow2T<T>(c, tryLc, try2) && tryAccept(tryLc, std::move(try2))) return true;
     }
+    // Part 37: univariate in a single variable (the z=1 cut of a
+    // homogeneous 3D polynomial like x^30+z^30 lands here as x^30+1,
+    // and a y-only polynomial has no other route above degree 20).
+    // Last in the chain, so it never shadows an existing route; the
+    // univariate core factors up to degree 64 and tryAccept validates.
+    {
+        bool xOnly = true, yOnly = true;
+        std::size_t maxJ = 0;
+        for (std::size_t i = 0; i < c.size(); ++i)
+            for (std::size_t j = 0; j < c[i].size(); ++j)
+                if (c[i][j] != T(0)) {
+                    if (j > 0) xOnly = false;
+                    if (i > 0) yOnly = false;
+                    maxJ = std::max(maxJ, j);
+                }
+        if (xOnly && c.size() > 1) {
+            std::vector<T> px(c.size(), T(0));
+            for (std::size_t i = 0; i < c.size(); ++i) if (!c[i].empty()) px[i] = c[i][0];
+            T tryLc; std::vector<std::vector<T>> fp;
+            if (factorPolyT<T>(px, tryLc, fp, 64)) {
+                std::vector<std::vector<std::vector<T>>> try2;
+                for (const auto& f1 : fp) {
+                    std::vector<std::vector<T>> g(f1.size(), std::vector<T>(1, T(0)));
+                    for (std::size_t i = 0; i < f1.size(); ++i) g[i][0] = f1[i];
+                    try2.push_back(std::move(g));
+                }
+                if (tryAccept(tryLc, std::move(try2))) return true;
+            }
+        }
+        if (yOnly && maxJ >= 1) {
+            std::vector<T> py(maxJ + 1, T(0));
+            if (!c.empty()) for (std::size_t j = 0; j < c[0].size(); ++j) py[j] = c[0][j];
+            T tryLc; std::vector<std::vector<T>> fp;
+            if (factorPolyT<T>(py, tryLc, fp, 64)) {
+                std::vector<std::vector<std::vector<T>>> try2;
+                for (const auto& f1 : fp) try2.push_back(std::vector<std::vector<T>>{f1});
+                if (tryAccept(tryLc, std::move(try2))) return true;
+            }
+        }
+    }
     return false;
 }
-// Numero de fatores irredutiveis de um polinomio multivariado em x,
-// y (contando multiplicidade); -1 quando nao fatora por esta parte.
+// Number of irreducible factors of a multivariate polynomial in x,
+// y (counting multiplicity); -1 when it does not factor by this part.
 template <typename T> inline int Engine::factorCountMul2T(Id f) const {
     std::vector<std::vector<std::vector<T>>> c;
-    if (!polyCoef3T<T>(f, c)) return -1;
+    if (!polyCoef3T<T>(f, c, 0, 64)) return -1;
     T lc;
     std::vector<std::vector<std::vector<std::vector<T>>>> fac;
     if (!factorMul2T<T>(c, lc, fac)) return -1;
     return static_cast<int>(fac.size());
 }
-// factor(f[,k]) para polinomio multivariado em x, y: tenta primeiro
-// o separavel (parte 15) e depois o homogeneo/monomial desta parte;
-// em 3 variaveis, tenta ainda o homogeneo (parte 31).
-// Mesma semantica do factorRatSep3T.
+// factor(f[,k]) for a multivariate polynomial in x, y: tries first
+// the separable (part 15) and then the homogeneous/monomial of this part;
+// in 3 variables, also tries the homogeneous (part 31).
+// Same semantics as factorRatSep3T.
 template <typename T> inline Id Engine::factorRatMulT(Id f, int k) {
     Id r = factorRatSep3T<T>(f, k);
     if (k >= 0) { if (r != NIL) return r; }
     else if (r != f) return r;
     std::vector<std::vector<std::vector<T>>> c;
-    if (!polyCoef3T<T>(f, c)) return k < 0 ? f : NIL;
+    if (!polyCoef3T<T>(f, c, 0, 64)) return k < 0 ? f : NIL;
     T lc;
     std::vector<std::vector<std::vector<std::vector<T>>>> fac;
-    if (!factorMul2T<T>(c, lc, fac) && !factorHom3T<T>(c, lc, fac) && !factorNonHom3T<T>(c, lc, fac)) return k < 0 ? f : NIL;
+    if (!factorMul2T<T>(c, lc, fac) && !factorHom3T<T>(c, lc, fac) && !factorNonHom3T<T>(c, lc, fac) &&
+        !factorStructMulT<T>(f, lc, fac))  // round 694: structural spine fallback
+        return k < 0 ? f : NIL;
     if (k == 0) return cst(T(fac.size()));
     if (k >= 1) {
         if (k > static_cast<int>(fac.size())) return NIL;
@@ -5693,28 +5803,33 @@ template <typename T> inline int Engine::factorCountMulT(Id f) const {
     if (n >= 0) return n;
     n = factorCountHom3T<T>(f);
     if (n >= 0) return n;
-    return factorCountNonHom3T<T>(f);
+    n = factorCountNonHom3T<T>(f);
+    if (n >= 0) return n;
+    T lc;
+    std::vector<std::vector<std::vector<std::vector<T>>>> fac;
+    if (!factorStructMulT<T>(f, lc, fac)) return -1;  // round 694
+    return static_cast<int>(fac.size());
 }
-// ======== item 11 (nucleo algebrico), parte 31: fatoracao em 3 variaveis — polinomios homogeneos ========
-// factor(f[,k]) para polinomios homogeneos em x, y, z: P homogeneo de
-// grau total d (1 <= d <= 20). Extrai o prefator monomial x^a*y^b*z^c
-// (menores expoentes); o resto S e homogeneo de grau d' e tem termo com
-// k = 0, entao S(x,y,1) tem grau total exato d' e fatora pelo maquinario
-// 2D (factorMul2T, que devolve o proprio polinomio como um unico fator
-// quando irredutivel); cada fator Q(x,y) e re-homogeneizado ao seu
-// proprio grau total (Q~(x,y,z) = sum q_ij x^i y^j z^(d_Q-i-j)) e
-// lc * x^a*y^b*z^c * prod Q~ == P, pois um polinomio homogeneo e
-// determinado pelo seu corte z = 1 e nenhum fator de S e divisivel por
-// z (o menor k de S e 0). Casos: (x+y+z)(x-y+z), (x+y+z)^3,
+// ======== item 11 (algebraic core), part 31: factorization in 3 variables — homogeneous polynomials ========
+// factor(f[,k]) for homogeneous polynomials in x, y, z: P homogeneous of
+// total degree d (1 <= d <= 20). Extracts the monomial prefactor x^a*y^b*z^c
+// (smallest exponents); the remainder S is homogeneous of degree d' and has a term with
+// k = 0, so S(x,y,1) has exact total degree d' and factors by the 2D
+// machinery (factorMul2T, which returns the polynomial itself as a sole factor
+// when irreducible); each factor Q(x,y) is re-homogenized to its
+// own total degree (Q~(x,y,z) = sum q_ij x^i y^j z^(d_Q-i-j)) and
+// lc * x^a*y^b*z^c * prod Q~ == P, since a homogeneous polynomial is
+// determined by its z = 1 cut and no factor of S is divisible by
+// z (the smallest k of S is 0). Cases: (x+y+z)(x-y+z), (x+y+z)^3,
 // x^3+y^3+z^3-3xyz = (x+y+z)(x^2+y^2+z^2-xy-yz-zx), x(x+z)^2,
 // z(x+y+z), x^2-z^2 = (x-z)(x+z), xyz, (x^2-y^2)(y^2-z^2),
-// x^3+y^3+z^3 e x^2+y^2+z^2 irredutiveis (1 fator). Nao cobre
-// homogeneos cujo corte S(x,y,1) tenha fator de grau > 10 em x/y
-// (ex.: x^10+y^10+z^10) nem polinomios nao-homogeneos em 3 variaveis
-// (proxima parte). Validacao: lc * produto dos fatores == grade
-// original, coeficiente a coeficiente (tolerancia 1e-6 da escala).
-// Nao e a regra de partes polinomial proibida (rodadas 7/8) — e algebra
-// de polinomios, sem expansao que cancele. Guardas: grau total <= 20.
+// x^3+y^3+z^3 and x^2+y^2+z^2 irreducible (1 factor). Does not cover
+// homogeneous ones whose cut S(x,y,1) has a factor of degree > 10 in x/y
+// (e.g.: x^10+y^10+z^10) nor non-homogeneous polynomials in 3 variables
+// (next part). Validation: lc * product of the factors == original
+// grid, coefficient by coefficient (tolerance 1e-6 of the scale).
+// It is not the forbidden polynomial parts rule (rounds 7/8) — it is polynomial
+// algebra, without cancelling expansion. Guards: total degree <= 20.
 template <typename T> inline bool Engine::factorHom3T(const std::vector<std::vector<std::vector<T>>>& c3,
                                               T& lc, std::vector<std::vector<std::vector<std::vector<T>>>>& fac) {
     std::vector<std::vector<std::vector<T>>> c = c3;
@@ -5725,7 +5840,7 @@ template <typename T> inline bool Engine::factorHom3T(const std::vector<std::vec
         for (std::size_t j = 0; j < c[i].size(); ++j)
             for (std::size_t k = 0; k < c[i][j].size(); ++k)
                 if (c[i][j][k] != T(0)) d = std::max(d, static_cast<int>(i + j + k));
-    if (d < 1 || d > 20) return false;
+    if (d < 1 || d > 64) return false;  // part 37: total degree up to 64, as in the 2D routes
     for (std::size_t i = 0; i < c.size(); ++i)
         for (std::size_t j = 0; j < c[i].size(); ++j)
             for (std::size_t k = 0; k < c[i][j].size(); ++k)
@@ -5739,7 +5854,7 @@ template <typename T> inline bool Engine::factorHom3T(const std::vector<std::vec
                     b = std::min(b, static_cast<int>(j));
                     cz = std::min(cz, static_cast<int>(k));
                 }
-    // S = P / (x^a y^b z^cz), homogeneo de grau d' = d-a-b-cz.
+    // S = P / (x^a y^b z^cz), homogeneous of degree d' = d-a-b-cz.
     const int dp = d - a - b - cz;
     std::size_t ny = 0, nz = 0;
     for (const auto& pl : c) { ny = std::max(ny, pl.size()); for (const auto& row : pl) nz = std::max(nz, row.size()); }
@@ -5755,11 +5870,11 @@ template <typename T> inline bool Engine::factorHom3T(const std::vector<std::vec
     if (dp == 0) {  // P = lc * x^a y^b z^cz
         lc = s[0][0][0];
     } else {
-        // Corte z = 1 de S como grade 3D de dimensao z 1, para o
-        // maquinario 2D (factorMul2T recusa z presente, mas aceita
-        // z-dim 1: e o corte). O corte SOMA sobre k (z = 1), nao
-        // fatia k = 0: o termo 2*x*z de (x+y+z)(x-y+z) = x^2+2xz+z^2-y^2
-        // vira 2*x no corte x^2+2x+1-y^2.
+        // z = 1 cut of S as a 3D grid of z dimension 1, for the
+        // 2D machinery (factorMul2T refuses z present, but accepts
+        // z-dim 1: it is the cut). The cut SUMS over k (z = 1), does not
+        // slice k = 0: the term 2*x*z of (x+y+z)(x-y+z) = x^2+2xz+z^2-y^2
+        // becomes 2*x in the cut x^2+2x+1-y^2.
         std::vector<std::vector<std::vector<T>>> g3;
         g3.assign(s.size(), std::vector<std::vector<T>>());
         for (std::size_t i = 0; i < s.size(); ++i) {
@@ -5788,7 +5903,7 @@ template <typename T> inline bool Engine::factorHom3T(const std::vector<std::vec
             fac.push_back(std::move(h));
         }
     }
-    // Prefator monomial como fatores x, y, z.
+    // Monomial prefactor as factors x, y, z.
     const std::vector<std::vector<std::vector<T>>> fx{{{T(0)}}, {{T(1)}}};
     const std::vector<std::vector<std::vector<T>>> fy{{{T(0)}, {T(1)}}};
     const std::vector<std::vector<std::vector<T>>> fz{{{T(0), T(1)}}};
@@ -5796,9 +5911,9 @@ template <typename T> inline bool Engine::factorHom3T(const std::vector<std::vec
     for (int t = 0; t < b; ++t) fac.push_back(fy);
     for (int t = 0; t < cz; ++t) fac.push_back(fz);
     if (fac.empty()) return false;
-    // Ordem canonica dos fatores (parte 28, adaptada a 3D): mesma
-    // chave quantizada a 1e-9 relativo sobre a grade 3D, com desempate
-    // exato — a ordem do k-esimo fator fica independente do modo.
+    // Canonical factor order (part 28, adapted to 3D): same
+    // key quantized to 1e-9 relative over the 3D grid, with exact
+    // tiebreak — the order of the k-th factor becomes independent of the mode.
     {
         auto coefAt = [](const std::vector<std::vector<std::vector<T>>>& g, std::size_t i, std::size_t j, std::size_t k) {
             if (i >= g.size() || j >= g[i].size() || k >= g[i][j].size()) return T(0);
@@ -5842,78 +5957,124 @@ template <typename T> inline bool Engine::factorHom3T(const std::vector<std::vec
         for (std::size_t i : idx) sorted.push_back(std::move(fac[i]));
         fac = std::move(sorted);
     }
-    // Validacao: lc * produto dos fatores == c3.
-    std::vector<std::vector<std::vector<T>>> prod{{{T(1)}}}, tmp;
-    for (const auto& g : fac) {
-        if (!pmulGrid3T<T>(prod, g, tmp)) return false;
-        prod = std::move(tmp);
-    }
+    // Validation: lc * product of the factors == c3. Part 37: same
+    // scheme as the 2D validation -- balanced product first, the
+    // sequential product as fallback (so every previously accepted
+    // factorisation is preserved), and above total degree 20 a
+    // point-evaluation check when the coefficient product itself is
+    // too ill-conditioned to certify.
     std::vector<std::vector<std::vector<T>>> cc = c3;
     ptrim3T<T>(cc);
-    ptrim3T<T>(prod);
-    if (prod.size() != cc.size()) return false;
     const T sc = std::max(T(1), pnorm3T<T>(cc));
-    for (std::size_t i = 0; i < cc.size(); ++i) {
-        if (prod[i].size() != cc[i].size()) return false;
-        for (std::size_t j = 0; j < cc[i].size(); ++j) {
-            if (prod[i][j].size() != cc[i][j].size()) return false;
-            for (std::size_t k = 0; k < cc[i][j].size(); ++k)
-                if (std::abs(lc * prod[i][j][k] - cc[i][j][k]) > T(1e-6) * sc) return false;
+    auto prodMatches = [&](std::vector<std::vector<std::vector<T>>> prod) {
+        ptrim3T<T>(prod);
+        if (prod.size() != cc.size()) return false;
+        for (std::size_t i = 0; i < cc.size(); ++i) {
+            if (prod[i].size() != cc[i].size()) return false;
+            for (std::size_t j = 0; j < cc[i].size(); ++j) {
+                if (prod[i][j].size() != cc[i][j].size()) return false;
+                for (std::size_t k = 0; k < cc[i][j].size(); ++k)
+                    if (std::abs(lc * prod[i][j][k] - cc[i][j][k]) > T(1e-6) * sc) return false;
+            }
+        }
+        return true;
+    };
+    bool ok = false;
+    {
+        std::vector<std::vector<std::vector<std::vector<T>>>> level = fac;
+        bool mulOk = true;
+        while (mulOk && level.size() > 1) {
+            std::vector<std::vector<std::vector<std::vector<T>>>> next;
+            for (std::size_t i = 0; i + 1 < level.size(); i += 2) {
+                std::vector<std::vector<std::vector<T>>> tmp;
+                if (!pmulGrid3T<T>(level[i], level[i + 1], tmp, 64)) { mulOk = false; break; }
+                next.push_back(std::move(tmp));
+            }
+            if (mulOk && level.size() % 2 == 1) next.push_back(level.back());
+            level = std::move(next);
+        }
+        if (mulOk && !level.empty()) ok = prodMatches(level[0]);
+    }
+    if (!ok) {
+        std::vector<std::vector<std::vector<T>>> prod{{{T(1)}}}, tmp;
+        bool mulOk = true;
+        for (const auto& g : fac) {
+            if (!pmulGrid3T<T>(prod, g, tmp, 64)) { mulOk = false; break; }
+            prod = std::move(tmp);
+        }
+        if (mulOk) ok = prodMatches(prod);
+    }
+    if (!ok) {
+        if (d <= 20) return false;
+        static const T pts[10][3] = {{T(0.3), T(1.7), T(-0.9)}, {T(1), T(2), T(3)}, {T(2), T(-1), T(0.5)},
+                                     {T(-1.5), T(0.25), T(2)}, {T(0), T(1), T(1)}, {T(3), T(3), T(3)},
+                                     {T(0.5), T(0.5), T(0.5)}, {T(2), T(2), T(-2)}, {T(-0.7), T(1.3), T(0.9)},
+                                     {T(1.1), T(-0.4), T(-1.9)}};
+        for (const auto& pt : pts) {
+            T sc0 = T(0);
+            const T v0 = eval3T<T>(cc, pt[0], pt[1], pt[2], sc0);
+            T vp = lc;
+            for (const auto& g : fac) {
+                T scg = T(0);
+                vp *= eval3T<T>(g, pt[0], pt[1], pt[2], scg);
+            }
+            if (!std::isfinite(v0) || !std::isfinite(vp)) return false;
+            if (std::abs(v0 - vp) > T(1e-9) * std::max(T(1), std::max(sc0, std::abs(vp)))) return false;
         }
     }
     return true;
 }
-// Numero de fatores irredutiveis de um polinomio homogeneo em x, y, z
-// (contando multiplicidade); -1 quando nao fatora por esta parte.
+// Number of irreducible factors of a homogeneous polynomial in x, y, z
+// (counting multiplicity); -1 when it does not factor by this part.
 template <typename T> inline int Engine::factorCountHom3T(Id f) const {
     std::vector<std::vector<std::vector<T>>> c;
-    if (!polyCoef3T<T>(f, c)) return -1;
+    if (!polyCoef3T<T>(f, c, 0, 64)) return -1;  // part 37
     T lc;
     std::vector<std::vector<std::vector<std::vector<T>>>> fac;
     if (!factorHom3T<T>(c, lc, fac)) return -1;
     return static_cast<int>(fac.size());
 }
-// ======== item 11 (nucleo algebrico), parte 32: fatoracao em 3 variaveis — polinomios nao-homogeneos ========
-// factor(f[,k]) para polinomios nao-homogeneos em x, y, z, por
-// fatiamento em z + interpolacao: P de grau total d (1 <= d <= 18).
-// Extrai o prefator monomial x^a*y^b*z^c (menores expoentes) como na
-// parte 31; o resto S tem grau em z dz <= d. Para fatias z = zj
-// (inteiros 0, 1, 2, ...), S(x,y,zj) fatora pelo maquinario 2D
-// (factorMul2T); cada fator de fatia e renormalizado pelo seu
-// coeficiente-lider em x (slot (dx, j0): maior i com coeficiente
-// nao-nulo, menor j nele) e os fatores sao casados entre fatias por
-// permutacao de menor distancia entre os vetores de coeficientes
-// normalizados; cada coeficiente e interpolado em z por
-// interpNewtonT (dz+1 fatias) e o escalar m(zj) = lc_j * prod s_jt
-// interpola o fator M(z) em z puro (fatorado pelo factorPolyT quando
-// nao-constante — ex.: (z^2+1)(x+y+z)). Casos: (x+y+z+1)(x-y+z+2),
+// ======== item 11 (algebraic core), part 32: factorization in 3 variables — non-homogeneous polynomials ========
+// factor(f[,k]) for non-homogeneous polynomials in x, y, z, by
+// slicing in z + interpolation: P of total degree d (1 <= d <= 18).
+// Extracts the monomial prefactor x^a*y^b*z^c (smallest exponents) as in
+// part 31; the remainder S has degree in z dz <= d. For slices z = zj
+// (integers 0, 1, 2, ...), S(x,y,zj) factors by the 2D machinery
+// (factorMul2T); each slice factor is renormalized by its
+// leading coefficient in x (slot (dx, j0): largest i with nonzero
+// coefficient, smallest j in it) and the factors are matched between slices by
+// permutation of least distance between the normalized coefficient
+// vectors; each coefficient is interpolated in z by
+// interpNewtonT (dz+1 slices) and the scalar m(zj) = lc_j * prod s_jt
+// interpolates the factor M(z) in pure z (factored by factorPolyT when
+// non-constant — e.g.: (z^2+1)(x+y+z)). Cases: (x+y+z+1)(x-y+z+2),
 // (x+y+z+1)^2, (x^2+y+z)(x^2-y+z+1), (x+y+1)(x+y+z), (z^2+1)(x+y+z),
-// (x+y+z+1)(x+2y+3z+4), x^2+y^2+z^2+x+1 irredutivel (1 fator),
-// (z+1)*x+y irredutivel (1 fator — o slot constante e o (0,1) = 1).
-// Limite: cada fator precisa ter ao menos um coeficiente constante
-// em z (quase sempre verdade — ex.: o coeficiente de y em
-// (z+1)x+y); a escolha do slot e arbitrada pela validacao do
-// produto, tentando os candidatos em ordem ate 256 combinacoes.
-// Tambem fora: fatias 2D que o maquinario 2D nao fatora (ex.:
-// (x^2+y+1)(x+y+1), gap do caminho cubico 2D) e grau total > 18.
-// Validacao: lc * produto dos fatores == grade original,
-// coeficiente a coeficiente (tolerancia 1e-6 da escala). Nao e a
-// regra de partes polinomial proibida (rodadas 7/8) — e algebra de
-// polinomios, sem expansao que cancele. Guardas: grau total <= 18.
-// (parte 73) Soma de potencias 3D + constante: a*x^n + b*y^m + c*z^p + C,
-// a,b,c,C != 0, n,m,p >= 2, exatamente 4 termos — IRREDUTIVEL sobre C por
-// Eisenstein em duas etapas: Q = b*y^m + c*z^p + C e irredutivel em
-// C[y,z] (Eisenstein em y sobre C[z] no primo (z-gamma), gamma^p = -C/c
-// != 0: o termo constante c*z^p + C entra no primo exatamente uma vez,
-// pois c*z^p + C = c*(z^p - gamma^p) e o cofator em z = gamma vale
-// c*p*gamma^(p-1) != 0), logo Q e primo em C[y,z]; e P = a*x^n + Q e
-// Eisenstein em x sobre C[y,z] no primo (Q). Vale com quaisquer
-// sinais/coeficientes nao-nulos. Cobre x^19 + y^19 + z^19 + 1, que o
-// factorNonHom3T nao fecha: as 13 fatias 2D fatoram em 1 cada
-// (irredutiveis, parte 72), mas o teto refinado nRef = 20 exige 20
-// fatias. Devolve o proprio polinomio como unico fator (lc = 1); o
-// produto e exatamente a grade de entrada. Analogo 3D do factorSumPow2T
-// (parte 72).
+// (x+y+z+1)(x+2y+3z+4), x^2+y^2+z^2+x+1 irreducible (1 factor),
+// (z+1)*x+y irreducible (1 factor — the constant slot is the (0,1) = 1).
+// Limit: each factor must have at least one coefficient constant
+// in z (almost always true — e.g.: the coefficient of y in
+// (z+1)x+y); the slot choice is arbitrated by the product
+// validation, trying the candidates in order up to 256 combinations.
+// Also outside: 2D slices that the 2D machinery does not factor (e.g.:
+// (x^2+y+1)(x+y+1), gap of the 2D cubic path) and total degree > 18.
+// Validation: lc * product of the factors == original grid,
+// coefficient by coefficient (tolerance 1e-6 of the scale). It is not the
+// forbidden polynomial parts rule (rounds 7/8) — it is polynomial
+// algebra, without cancelling expansion. Guards: total degree <= 18.
+// (part 73) 3D sum of powers + constant: a*x^n + b*y^m + c*z^p + C,
+// a,b,c,C != 0, n,m,p >= 2, exactly 4 terms — IRREDUCIBLE over C by
+// Eisenstein in two steps: Q = b*y^m + c*z^p + C is irreducible in
+// C[y,z] (Eisenstein in y over C[z] at the prime (z-gamma), gamma^p = -C/c
+// != 0: the constant term c*z^p + C lies in the prime exactly once,
+// since c*z^p + C = c*(z^p - gamma^p) and the cofactor at z = gamma equals
+// c*p*gamma^(p-1) != 0), hence Q is prime in C[y,z]; and P = a*x^n + Q is
+// Eisenstein in x over C[y,z] at the prime (Q). Holds for any
+// nonzero signs/coefficients. Covers x^19 + y^19 + z^19 + 1, which
+// factorNonHom3T does not close: the 13 2D slices factor into 1 each
+// (irreducible, part 72), but the refined cap nRef = 20 requires 20
+// slices. Returns the polynomial itself as the sole factor (lc = 1); the
+// product is exactly the input grid. 3D analogue of factorSumPow2T
+// (part 72).
 template <typename T> inline bool Engine::factorSumPow3T(const std::vector<std::vector<std::vector<T>>>& c3,
                                                  T& lc, std::vector<std::vector<std::vector<std::vector<T>>>>& fac) {
     int nx = -1, ny = -1, nz = -1, nTerms = 0;
@@ -5949,30 +6110,30 @@ template <typename T> inline bool Engine::factorNonHom3T(const std::vector<std::
                     dz = std::max(dz, static_cast<int>(k));
                 }
     if (d < 1 || d > 20 || dz < 1) return false;
-    // (parte 73) Soma de potencias 3D + constante, irredutivel por
-    // Eisenstein (ver factorSumPow3T): tenta antes da varredura de
-    // fatias — as fatias fatoram em 1 cada mas nunca bastam (nRef = 20
-    // exige 20, so ha 13), e o caminho custaria ~5 s de erro. So
-    // converte erro em 1: o polinomio e irredutivel, entao nenhum
-    // caminho anterior poderia fatora-lo de verdade.
+    // (part 73) 3D sum of powers + constant, irreducible by
+    // Eisenstein (see factorSumPow3T): tried before the slice
+    // scan — the slices factor into 1 each but never suffice (nRef = 20
+    // requires 20, only 13 exist), and the path would cost ~5 s of error. Only
+    // converts error into 1: the polynomial is irreducible, so no
+    // previous path could truly factor it.
     if (factorSumPow3T<T>(c, lc, fac)) return true;
-    // (parte 50) Orcamento para d >= 19: o teto 18->20 destrava o 3D
-    // nao-homogeneo de grau 19-20, mas as fatias 2D com constante
-    // grande travam o CLI: a fatia zj=+-3 de
-    // (x^10+y^10+z^10+1)*(x^9+y^9+z^9+1) (constante da fatia
-    // ~1,2e9) leva >90 s no factorMul2T, e a de zj=+-4 (~1,1e12)
-    // tambem; ja as fatias com um so fator de constante grande
-    // (ex.: (x^10+y^10+59050)*(x^9+y^9+1), constante 59050) fecham
-    // em ~0,3 s. Duas protecoes, ambas medidas nesta rodada:
-    // (a) fatias com d >= 19 e |constante| > 1e9 sao puladas — as
-    // fatias seguras medidas ficam <= 3,6e8 e as que travam >=
-    // 1,2e9; os casos de d <= 18 nao sao tocados (o 3D n=11 tem
-    // fatias com constante ~2,5e9 e funciona). Sem fatias boas o
-    // bastante o caminho devolve false (erro limpo), nunca trava.
-    // (b) prazo por chamada, checado antes de cada fatia,
-    // para limitar a varredura quando as fatias falham devagar
-    // (10 s no padrao; 60 s no preciso — ver parte 54 no local
-    // da checagem).
+    // (part 50) Budget for d >= 19: the cap 18->20 unlocks the 3D
+    // non-homogeneous of degree 19-20, but the 2D slices with large
+    // constant hang the CLI: the slice zj=+-3 of
+    // (x^10+y^10+z^10+1)*(x^9+y^9+z^9+1) (slice constant
+    // ~1,2e9) takes >90 s in factorMul2T, and that of zj=+-4 (~1,1e12)
+    // also; whereas slices with a single large-constant factor
+    // (e.g.: (x^10+y^10+59050)*(x^9+y^9+1), constant 59050) close
+    // in ~0,3 s. Two protections, both measured in this round:
+    // (a) slices with d >= 19 and |constant| > 1e9 are skipped — the measured
+    // safe slices stay <= 3,6e8 and the hanging ones >=
+    // 1,2e9; the cases with d <= 18 are untouched (the 3D n=11 has
+    // slices with constant ~2,5e9 and works). Without enough good
+    // slices the path returns false (clean refusal), never hangs.
+    // (b) deadline per call, checked before each slice,
+    // to limit the scan when the slices fail slowly
+    // (10 s in standard; 60 s in precise — see part 54 at the
+    // check site).
     const auto t0 = std::chrono::steady_clock::now();
     const bool bigD = d >= 19;
     int a = 1 << 28, b = 1 << 28, cz = 1 << 28;
@@ -5994,7 +6155,7 @@ template <typename T> inline bool Engine::factorNonHom3T(const std::vector<std::
                 if (c[i][j][k] != T(0))
                     s[i - static_cast<std::size_t>(a)][j - static_cast<std::size_t>(b)][k - static_cast<std::size_t>(cz)] = c[i][j][k];
     ptrim3T<T>(s);
-    // S constante: P = lc * x^a y^b z^cz.
+    // S constant: P = lc * x^a y^b z^cz.
     if (s.size() == 1 && s[0].size() == 1 && s[0][0].size() == 1) {
         if (a == 0 && b == 0 && cz == 0) return false;
         lc = s[0][0][0];
@@ -6007,40 +6168,40 @@ template <typename T> inline bool Engine::factorNonHom3T(const std::vector<std::
         for (int t = 0; t < cz; ++t) fac.push_back(fz);
         return true;
     }
-    const int nNeed = dz + 1;  // fatias boas com a mesma contagem
+    const int nNeed = dz + 1;  // good slices with the same count
     struct Slice { T z; T lc; std::vector<std::vector<std::vector<T>>> fac; };
-    // (parte 71) Memo de fatias: a fatia 2D em zj depende so do
-    // polinomio avaliado g3, nao de zj em si — quando g3 se repete
-    // (ex.: polinomio par em z, onde as fatias em +k e -k sao
-    // identicas bit a bit), reutiliza-se a fatoracao em vez de
-    // refatorar. Comparacao exata da grade: so reusa quando o
-    // polinomio avaliado e identico; a validacao do trySlots nao
-    // muda. Corta ~metade do custo nos 3D pares em z.
+    // (part 71) Slice memo: the 2D slice at zj depends only on the
+    // evaluated polynomial g3, not on zj itself — when g3 repeats
+    // (e.g.: even polynomial in z, where the slices at +k and -k are
+    // bit-identical), the factorization is reused instead of
+    // refactoring. Exact grid comparison: only reuses when the
+    // evaluated polynomial is identical; the trySlots validation does not
+    // change. Cuts ~half the cost in the z-even 3D cases.
     struct SliceMemo { std::vector<std::vector<std::vector<T>>> g3; T lc; std::vector<std::vector<std::vector<std::vector<T>>>> fac; };
     std::vector<SliceMemo> sliceMemo;
     std::vector<Slice> slices;
     std::vector<int> cntHist;
-    // Fatias em z NEGATIVO tambem (parte 42): para n=9/n=10 as fatias
-    // 2D de constante grande falham (z>=7/z>=6) ou desdobram (decic
-    // em z>=9), entao as fatias z>=0 com contagem 2 sao so 8 — menos
-    // que nNeed = dz+1 (10/11). Em z<0 o nonico/decico tem constante
-    // (-k)^n e o linear (x+y+1-k), e as fatias fatoram em 2 (n=9:
-    // -1,-2,-3,-4,-7,-8,-9,-10; n=10: -1..-7) — com elas ha fatias
-    // de sobra. A interpolacao de Newton aceita nos negativos (nos
-    // distintos); o casamento em cadeia e a validacao em dois niveis
-    // do trySlots nao assumem zj >= 0.
-    // (parte 48) Ordem das fatias por |zj| crescente (0, -1, 1, -2, 2,
-    // ...): as fatias boas do 3D n=11 estao em |zj| pequeno (-7..6) e
-    // as de |zj| grande alem de falharem sao cada vez mais caras
-    // (zj=-13: 4,3 s; zj=16: 25 s — a constante zj^11 explode e a
-    // cadeia undecica sofre). Na ordem antiga (-13..26) o loop
-    // precisava de 13 fatias boas mas so achava 12 antes de entrar
-    // na regiao cara, e nao terminava em 150 s. Com |zj| crescente
-    // as 13 boas chegam em ~1,5 s e as caras nem sao tentadas. Os
-    // conjuntos de fatias boas dos casos antigos mudam de ordem (e,
-    // no n=10, de composicao: {+-1..+-6} em vez de {-7..-1,1..5}),
-    // mas os nos ficam menores em modulo, o que reduz o ruido da
-    // interpolacao em z; a validacao do trySlots continua guardando.
+    // Slices at NEGATIVE z too (part 42): for n=9/n=10 the 2D slices
+    // with large constant fail (z>=7/z>=6) or unfold (decic
+    // at z>=9), so the slices z>=0 with count 2 are only 8 — fewer
+    // than nNeed = dz+1 (10/11). At z<0 the nonic/decic has constant
+    // (-k)^n and the linear (x+y+1-k), and the slices factor into 2 (n=9:
+    // -1,-2,-3,-4,-7,-8,-9,-10; n=10: -1..-7) — with them there are slices
+    // to spare. Newton interpolation accepts negative nodes (distinct
+    // nodes); the chain matching and the two-level validation
+    // of trySlots do not assume zj >= 0.
+    // (part 48) Slice order by increasing |zj| (0, -1, 1, -2, 2,
+    // ...): the good slices of the 3D n=11 are at small |zj| (-7..6) and
+    // those with large |zj| besides failing are increasingly expensive
+    // (zj=-13: 4,3 s; zj=16: 25 s — the constant zj^11 explodes and the
+    // undecic chain suffers). In the old order (-13..26) the loop
+    // needed 13 good slices but only found 12 before entering the
+    // expensive region, and did not finish in 150 s. With increasing |zj|
+    // the 13 good ones arrive in ~1,5 s and the expensive ones are not even tried. The sets
+    // of good slices of the old cases change order (and,
+    // in n=10, composition: {+-1..+-6} instead of {-7..-1,1..5}),
+    // but the nodes stay smaller in modulus, which reduces the z
+    // interpolation noise; the trySlots validation keeps guarding.
     std::vector<int> zord;
     for (int zj = -(dz + 1); zj <= 2 * dz + 2; ++zj) zord.push_back(zj);
     std::sort(zord.begin(), zord.end(), [](int u, int v) {
@@ -6060,39 +6221,39 @@ template <typename T> inline bool Engine::factorNonHom3T(const std::vector<std::
                 g3[i][j][0] = v;
             }
         }
-        // (parte 50) Orcamento: prazo por chamada e guarda de
-        // constante da fatia (so d >= 19; ver o comentario no teto).
-        // (parte 54) Prazo escalado pelo tipo: no modo preciso (long
-        // double) cada fatia undecica custa ~4,5x a do padrao
-        // (medido: fatia 2D C=362797057 leva 5,3 s no preciso vs
-        // 1,2 s no padrao; o 3D undecico x nonico fecha em 32,3 s
-        // no preciso vs 8,4 s no padrao), entao o prazo de 10 s
-        // disparava antes da 12a fatia boa. 60 s no preciso
-        // (margem ~85% sobre o medido, com a maquina quieta); 10 s
-        // no padrao, inalterado. A guarda de constante do bigD
-        // continua pulando as fatias patologicas conhecidas.
-        // (parte 71) Orcamento 10 s -> 30 s no padrao e 60 s -> 120 s no
-        // preciso: o 3D (x^10+y^10+z^10+1)*(x^10+y^10+z^10+2) precisa
-        // de 11 fatias e as fatias decico x decico custam 0,1-12 s
-        // cada (a cadeia decica explode quando C1 ~= C2: ~240
-        // candidatos por sonda e sondas em |y| <= 2,5 onde y^10 << C,
-        // entao os testes iniciais da cadeia quase nao podam); com a
-        // memoizacao de fatias abaixo sao 6 fatias distintas, ~17 s
-        // no padrao (~75 s no preciso, 4,5x). A guarda de constante
-        // (1e15) continua pulando as fatias patologicas conhecidas.
+        // (part 50) Budget: per-call deadline and slice
+        // constant guard (only d >= 19; see the comment at the cap).
+        // (part 54) Deadline scaled by type: in precise mode (long
+        // double) each undecic slice costs ~4.5x the standard one
+        // (measured: 2D slice C=362797057 takes 5.3 s in precise vs
+        // 1.2 s in standard; the undecic x nonic 3D closes in 32.3 s
+        // in precise vs 8.4 s in standard), so the 10 s deadline
+        // fired before the 12th good slice. 60 s in precise
+        // (margin ~85% over the measured, with the machine quiet); 10 s
+        // in standard, unchanged. The bigD constant guard
+        // keeps skipping the known pathological slices.
+        // (part 71) Budget 10 s -> 30 s in standard and 60 s -> 120 s in
+        // precise: the 3D (x^10+y^10+z^10+1)*(x^10+y^10+z^10+2) needs
+        // 11 slices and the decic x decic slices cost 0.1-12 s
+        // each (the decic chain explodes when C1 ~= C2: ~240
+        // candidates per probe and probes at |y| <= 2.5 where y^10 << C,
+        // so the chain's initial tests hardly prune); with the
+        // slice memoization below there are 6 distinct slices, ~17 s
+        // in standard (~75 s in precise, 4.5x). The constant guard
+        // (1e15) keeps skipping the known pathological slices.
         const double budget = std::is_same_v<T, long double> ? 120.0 : 30.0;
         if (std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count() > budget) return false;
-        // (parte 55) Guarda de constante afrouxada de 1e9 para 1e15:
-        // o 1e9 da parte 50 protegia contra as fatias que travavam
-        // (>90 s) antes dos consertos do DK (partes 51-55); com o
-        // raio inicial apertado e a parada na escala das raizes, as
-        // fatias decico x nonico com constante grande ficaram rapidas
-        // (medido: zj=+-6, C1=6e7/C2=1e7, ~0,5 s). O caso 3D com z
-        // nos dois fatores precisa das fatias ate |zj|=6 (constante
-        // do produto 6,1e14) para juntar 11 fatias boas de contagem
-        // 2 (zj=-1 desdobra em 6); 1e15 cobre |zj|<=6 e segue pulando
-        // |zj|>=7 (1,1e16). O prazo por chamada continua protegendo
-        // o CLI de fatias patologicas.
+        // (part 55) Constant guard loosened from 1e9 to 1e15:
+        // the 1e9 of part 50 protected against the slices that hung
+        // (>90 s) before the DK fixes (parts 51-55); with the
+        // tight initial radius and the stop at the root scale, the
+        // decic x nonic slices with large constant became fast
+        // (measured: zj=+-6, C1=6e7/C2=1e7, ~0.5 s). The 3D case with z
+        // in both factors needs the slices up to |zj|=6 (product
+        // constant 6.1e14) to gather 11 good slices of count
+        // 2 (zj=-1 unfolds into 6); 1e15 covers |zj|<=6 and keeps skipping
+        // |zj|>=7 (1.1e16). The per-call deadline keeps protecting
+        // the CLI from pathological slices.
         if (bigD && !g3.empty() && !g3[0].empty() && !g3[0][0].empty()
             && std::abs(g3[0][0][0]) > T(1e15)) continue;
         T lcs;
@@ -6125,31 +6286,31 @@ template <typename T> inline bool Engine::factorNonHom3T(const std::vector<std::
             }
             continue;
         }
-        // Fatias com o portao do split em 1e-9 (nao 5e-10): no uso
-        // como fatia, o split espurio do -1e9 so desqualifica a
-        // fatia (contagem 6, nao 2 — ela e descartada), e o que
-        // importa e o conjunto de fatias boas. Com 5e-10 a fatia
-        // z=-10 do 3D n=9 passava a contar 2 — com o fator nonico
-        // ruidoso (~0,01-0,1 nos coeficientes espurios) — e entrava
-        // no conjunto bom no lugar de z=2; a interpolacao em z
-        // amplificava o ruido e a validacao do trySlots falhava, e
-        // o 3D n=9 ia a erro (regressao da parte 44). Com 1e-9 o
-        // conjunto bom volta a ser o de antes do aperto (-9..-1, 1,
-        // 2). A validacao final do trySlots continua guardando a
-        // correcao, por isso o portao mais frouxo aqui e seguro.
-        // (parte 48) Retry com o portao do split em 5e-10 quando a
-        // fatia falha em 1e-9: a fatia zj=-7 do 3D n=11 so fatora em
-        // 5e-10 (em 1e-9 o factorMul2T falha) e ela e a 13a fatia boa
-        // — sem ela o loop nunca fecha. O 1e-9 continua sendo a
-        // primeira tentativa (preserva o 3D n=9 da parte 45, onde o
-        // 5e-10 admite a fatia ruidosa z=-10); o retry so dispara
-        // onde o 1e-9 falha, entao nao muda nenhum conjunto bom
-        // atual. As fatias zj=-13..-8 do n=11 falham nos dois
-        // portoes e seguem descartadas.
+        // Slices with the split gate at 1e-9 (not 5e-10): in use
+        // as a slice, the spurious split of -1e9 only disqualifies the
+        // slice (count 6, not 2 — it is discarded), and what
+        // matters is the set of good slices. With 5e-10 the slice
+        // z=-10 of the 3D n=9 came to count 2 — with the noisy nonic
+        // factor (~0.01-0.1 in the spurious coefficients) — and entered
+        // the good set in place of z=2; the interpolation in z
+        // amplified the noise and the trySlots validation failed, and
+        // the 3D n=9 went to error (regression of part 44). With 1e-9 the
+        // good set returns to what it was before the tightening (-9..-1, 1,
+        // 2). The final trySlots validation keeps guarding
+        // correctness, so the looser gate here is safe.
+        // (part 48) Retry with the split gate at 5e-10 when the
+        // slice fails at 1e-9: the slice zj=-7 of the 3D n=11 only factors at
+        // 5e-10 (at 1e-9 factorMul2T fails) and it is the 13th good slice
+        // — without it the loop never closes. The 1e-9 remains the
+        // first attempt (preserves the 3D n=9 of part 45, where the
+        // 5e-10 admits the noisy slice z=-10); the retry only fires
+        // where the 1e-9 fails, so it changes no current good
+        // set. The slices zj=-13..-8 of n=11 fail at both
+        // gates and remain discarded.
         if (!factorMul2T<T>(g3, lcs, facs, T(1e-9))) {
             if (!factorMul2T<T>(g3, lcs, facs, T(5e-10)) || facs.empty()) continue;
         } else if (facs.empty()) continue;
-        sliceMemo.push_back(SliceMemo{g3, lcs, facs});  // (parte 71)
+        sliceMemo.push_back(SliceMemo{g3, lcs, facs});  // (part 71)
         Slice sl;
         sl.z = z; sl.lc = lcs;
         bool ok = true;
@@ -6180,21 +6341,21 @@ template <typename T> inline bool Engine::factorNonHom3T(const std::vector<std::
     for (const auto& sl : slices)
         if (static_cast<int>(sl.fac.size()) == nFac) good.push_back(sl);
     if (good.empty()) return false;
-    // (parte 56) O corte para nNeed acontece depois do casamento
-    // (ver abaixo): quando ha menos fatias boas que nNeed, o teto
-    // refinado pode bastar — o casamento em cadeia e prefixo-estavel,
-    // entao casa-se com todas as fatias boas e corta-se depois.
-    // Casamento entre fatias: permutacao de menor distancia total
-    // entre os vetores de coeficientes BRUTOS (sem renormalizar
-    // pela forma: o maquinario 2D devolve os fatores monicos em x,
-    // entao a escala ja e comparavel entre fatias, e dividir pelo
-    // maior coeficiente — que e o termo constante, o que mais deriva
-    // com z — fazia (x+y+1) casar com (x+2y+2) em vez de (x+y+2)).
-    // Distancia ponderada por (i+j+1)^2: os coeficientes de grau
-    // alto em (x,y) — os mais estaveis em z — pesam mais que o
-    // termo constante, que deriva ate dz por fatia. Em CADEIA — cada
-    // fatia casa com a anterior, nao com a referencia. Forca bruta
-    // ate 7 fatores, guloso acima.
+    // (part 56) The cut to nNeed happens after the matching
+    // (see below): when there are fewer good slices than nNeed, the refined
+    // cap may suffice — the chain matching is prefix-stable,
+    // so match with all the good slices and cut afterwards.
+    // Matching between slices: permutation of smallest total distance
+    // between the RAW coefficient vectors (without renormalizing
+    // by shape: the 2D machinery returns the factors monic in x,
+    // so the scale is already comparable between slices, and dividing by the
+    // largest coefficient — which is the constant term, the one that drifts most
+    // with z — made (x+y+1) match (x+2y+2) instead of (x+y+2)).
+    // Distance weighted by (i+j+1)^2: the high-degree coefficients
+    // in (x,y) — the most stable in z — weigh more than the
+    // constant term, which drifts up to dz per slice. In a CHAIN — each
+    // slice matches the previous one, not the reference. Brute force
+    // up to 7 factors, greedy above.
     std::size_t nx = 0, nyy = 0;
     for (const auto& sl : good)
         for (const auto& g : sl.fac) { nx = std::max(nx, g.size()); for (const auto& row : g) nyy = std::max(nyy, row.size()); }
@@ -6214,14 +6375,47 @@ template <typename T> inline bool Engine::factorNonHom3T(const std::vector<std::
         }
         return num / den;
     };
-    std::vector<std::vector<T>> prev;
+    // (round 676) Dense 3-variable factors drift a lot between slices:
+    // the slices arrive in |z| order (0,-1,1,-2,2,...), so the chain
+    // matching below jumps dz=4 on the last step and can swap two
+    // similar factors (measured on a dense quadratic x quadratic:
+    // straight cost 3.82 vs crossed 2.33 on the -2 -> 2 step), which
+    // makes every slot combination fail validation. The matching +
+    // slot search therefore runs as an attempt: first exactly as
+    // before (every case that already factors keeps its result bit
+    // for bit), and only on failure again with the slices sorted by
+    // z, where consecutive slices differ by dz=1 and the coefficients
+    // move the least. Product validation guards both attempts.
+    // (round 677) Third attempt, predictive matching: when two factor
+    // paths cross between slices (dense linear x linear x linear is
+    // the measured case: 10 of 12 random triples refused), nearest-
+    // neighbour chain matching swaps them at the crossing and every
+    // slot combination fails validation. Each slice factor's
+    // coefficients are polynomials in z, so linear extrapolation
+    // from the two previous matched slices predicts the next slice's
+    // coefficients (exactly, for linear factors) and the crossing
+    // no longer confuses the assignment. Runs only after the plain
+    // and z-sorted attempts fail, so existing results are untouched.
+    auto attemptMatch = [&](bool predict) -> bool {
+    std::vector<std::vector<T>> prev, prevPrev;
     for (const auto& g : good[0].fac) prev.push_back(flat(g));
-    // perm[m][t] = indice do fator da fatia m que casa com o fator t da referencia.
+    // perm[m][t] = index of the factor of slice m that matches factor t of the reference.
     std::vector<std::vector<int>> perm(good.size(), std::vector<int>(static_cast<std::size_t>(nFac), 0));
     for (int t = 0; t < nFac; ++t) perm[0][static_cast<std::size_t>(t)] = t;
     for (std::size_t m = 1; m < good.size(); ++m) {
         std::vector<std::vector<T>> cur;
         for (const auto& g : good[m].fac) cur.push_back(flat(g));
+        // Reference vectors: the previous slice, or (round 677,
+        // predictive attempt) the linear extrapolation in z from
+        // the two previous matched slices.
+        std::vector<std::vector<T>> ref = prev;
+        if (predict && m >= 2 && good[m - 1].z != good[m - 2].z) {
+            const T ratio = T(good[m].z - good[m - 1].z) / T(good[m - 1].z - good[m - 2].z);
+            for (int t = 0; t < nFac; ++t)
+                for (std::size_t p = 0; p < ref[static_cast<std::size_t>(t)].size(); ++p)
+                    ref[static_cast<std::size_t>(t)][p] = prev[static_cast<std::size_t>(t)][p]
+                        + (prev[static_cast<std::size_t>(t)][p] - prevPrev[static_cast<std::size_t>(t)][p]) * ratio;
+        }
         std::vector<int> best(static_cast<std::size_t>(nFac), 0);
         long double bestCost = 1e300L;
         if (nFac <= 7) {
@@ -6229,7 +6423,7 @@ template <typename T> inline bool Engine::factorNonHom3T(const std::vector<std::
             for (int t = 0; t < nFac; ++t) p[static_cast<std::size_t>(t)] = t;
             do {
                 long double cost = 0;
-                for (int t = 0; t < nFac; ++t) cost += dist2(prev[static_cast<std::size_t>(t)], cur[static_cast<std::size_t>(p[static_cast<std::size_t>(t)])]);
+                for (int t = 0; t < nFac; ++t) cost += dist2(ref[static_cast<std::size_t>(t)], cur[static_cast<std::size_t>(p[static_cast<std::size_t>(t)])]);
                 if (cost < bestCost) { bestCost = cost; best = p; }
             } while (std::next_permutation(p.begin(), p.end()));
         } else {
@@ -6237,7 +6431,7 @@ template <typename T> inline bool Engine::factorNonHom3T(const std::vector<std::
             for (int t = 0; t < nFac; ++t) {
                 long double bd = 1e300L; int bi = -1;
                 for (int u = 0; u < nFac; ++u) if (!used[static_cast<std::size_t>(u)]) {
-                    const long double dd = dist2(prev[static_cast<std::size_t>(t)], cur[static_cast<std::size_t>(u)]);
+                    const long double dd = dist2(ref[static_cast<std::size_t>(t)], cur[static_cast<std::size_t>(u)]);
                     if (dd < bd) { bd = dd; bi = u; }
                 }
                 best[static_cast<std::size_t>(t)] = bi; used[static_cast<std::size_t>(bi)] = 1;
@@ -6246,24 +6440,25 @@ template <typename T> inline bool Engine::factorNonHom3T(const std::vector<std::
         perm[m] = best;
         std::vector<std::vector<T>> nprev(static_cast<std::size_t>(nFac));
         for (int t = 0; t < nFac; ++t) nprev[static_cast<std::size_t>(t)] = cur[static_cast<std::size_t>(best[static_cast<std::size_t>(t)])];
+        prevPrev = std::move(prev);
         prev = std::move(nprev);
     }
-    // (parte 56) nNeed refinado: nNeed = dz+1 conta o grau em z do
-    // PRODUTO, mas a interpolacao em z so precisa de (grau em z do
-    // maior fator)+1 nos — e o grau em z de um fator e <= o seu grau
-    // total, que e d menos a soma dos graus totais dos demais fatores.
-    // Cada grau total e >= o grau (x,y) das suas fatias (fatiar so
-    // apaga termos em z), entao com m_t = moda do grau (x,y) do fator
-    // t nas fatias boas vale grau-z(F_t) <= d - soma_{u!=t} m_u. No
-    // caso (x^10+y^10+z^10+1)*(x^9+y^9+z^9+1): dz = 19 (z^19 no
-    // produto) pedia 20 fatias, mas so existem 11 boas (|zj| <= 6,
-    // a guarda bigD pula o resto) — e o teto refinado e
-    // max(19-9, 19-10)+1 = 11, exatamente as 11 que ha. A moda com
-    // limiar 1e-9 relativo protege contra coeficiente espurio isolado
-    // (que inflaria m_t e encolheria o teto); errar o teto para menos
-    // so faz a validacao do trySlots falhar — nunca devolve fator
-    // errado. Quando ja ha >= nNeed fatias, o comportamento antigo e
-    // preservado bit a bit (corte em nNeed).
+    // (part 56) Refined nNeed: nNeed = dz+1 counts the degree in z of the
+    // PRODUCT, but interpolation in z only needs (degree in z of the
+    // largest factor)+1 nodes — and the degree in z of a factor is <= its total
+    // degree, which is d minus the sum of the total degrees of the other factors.
+    // Each total degree is >= the (x,y) degree of its slices (slicing only
+    // erases terms in z), so with m_t = mode of the (x,y) degree of factor
+    // t in the good slices, degree-z(F_t) <= d - sum_{u!=t} m_u holds. In the
+    // case (x^10+y^10+z^10+1)*(x^9+y^9+z^9+1): dz = 19 (z^19 in the
+    // product) asked for 20 slices, but only 11 good ones exist (|zj| <= 6,
+    // the bigD guard skips the rest) — and the refined cap is
+    // max(19-9, 19-10)+1 = 11, exactly the 11 there are. The mode with
+    // relative 1e-9 threshold protects against an isolated spurious coefficient
+    // (which would inflate m_t and shrink the cap); getting the cap too low
+    // only makes the trySlots validation fail — it never returns a wrong
+    // factor. When there are already >= nNeed slices, the old behavior is
+    // preserved bit for bit (cut at nNeed).
     if (static_cast<int>(good.size()) >= nNeed) {
         good.resize(static_cast<std::size_t>(nNeed));
     } else {
@@ -6295,18 +6490,18 @@ template <typename T> inline bool Engine::factorNonHom3T(const std::vector<std::
         if (static_cast<int>(good.size()) < nRef) return false;
         good.resize(static_cast<std::size_t>(nRef));
     }
-    // Normalizacao por slot: cada fator de fatia vem do maquinario
-    // 2D ja normalizado (ex.: monico em x), entao um slot pode ser
-    // 1 em todas as fatias por artefato da normalizacao — e esconder
-    // que o coeficiente-lider verdadeiro varia com z (ex.: (z+1)x+y:
-    // as fatias (x+y) e (x+y/2) sao monicas em x, mas o fator
-    // verdadeiro tem coeficiente (1+z)). O slot certo e aquele cujo
-    // coeficiente e constante no FATOR VERDADEIRO, o que nao se ve
-    // nas fatias — por isso tenta-se cada slot candidato (posicoes
-    // nao-nulas da fatia 0, i decrescente, j crescente, ate 4 por
-    // fator, 256 combinacoes no maximo) e fica-se com a primeira
-    // combinacao cuja validacao do produto passa. Sem combinacao
-    // valida, a parte devolve false (erro claro, nunca valor errado).
+    // Normalization per slot: each slice factor comes from the 2D
+    // machinery already normalized (e.g.: monic in x), so a slot can be
+    // 1 in all slices by an artifact of the normalization — and hide
+    // that the true leading coefficient varies with z (e.g.: (z+1)x+y:
+    // the slices (x+y) and (x+y/2) are monic in x, but the true
+    // factor has coefficient (1+z)). The right slot is the one whose
+    // coefficient is constant in the TRUE FACTOR, which is not seen
+    // in the slices — so try each candidate slot (nonzero
+    // positions of slice 0, i descending, j ascending, up to 4 per
+    // factor, 256 combinations at most) and keep the first
+    // combination whose product validation passes. With no valid
+    // combination, the part returns false (clean error, never a wrong value).
     std::vector<std::vector<std::pair<int, int>>> cands(static_cast<std::size_t>(nFac));
     for (int t = 0; t < nFac; ++t) {
         const auto& g0 = good[0].fac[static_cast<std::size_t>(perm[0][static_cast<std::size_t>(t)])];
@@ -6319,8 +6514,8 @@ template <typename T> inline bool Engine::factorNonHom3T(const std::vector<std::
     std::vector<T> zs;
     for (const auto& sl : good) zs.push_back(sl.z);
     const T scS = std::max(T(1), pnorm3T<T>(s));
-    // Tenta uma combinacao de slots: normaliza, interpola em z,
-    // inclui M(z) e o prefator monomial, ordena e valida o produto.
+    // Tries a slot combination: normalizes, interpolates in z,
+    // includes M(z) and the monomial prefactor, sorts and validates the product.
     auto trySlots = [&](const std::vector<std::pair<int, int>>& slots,
                         std::vector<std::vector<std::vector<std::vector<T>>>>& outFac, T& outLc) -> bool {
         std::vector<std::vector<std::vector<std::vector<T>>>> nrmF(good.size());
@@ -6356,7 +6551,7 @@ template <typename T> inline bool Engine::factorNonHom3T(const std::vector<std::
             if (g.empty()) return false;
             facL.push_back(std::move(g));
         }
-        // Fator M(z) em z puro, a partir de m(zj) = lc_j * prod s_jt.
+        // Factor M(z) in pure z, from m(zj) = lc_j * prod s_jt.
         {
             std::vector<T> mvals;
             for (std::size_t m = 0; m < good.size(); ++m) {
@@ -6378,10 +6573,10 @@ template <typename T> inline bool Engine::factorNonHom3T(const std::vector<std::
                     std::vector<std::vector<std::vector<T>>> g(1, std::vector<std::vector<T>>(1, f1));
                     facL.push_back(std::move(g));
                 }
-                (void)lcM;  // absorvido no lc global da validacao abaixo
+                (void)lcM;  // absorbed into the global lc of the validation below
             }
         }
-        // Prefator monomial como fatores x, y, z.
+        // Monomial prefactor as factors x, y, z.
         const std::vector<std::vector<std::vector<T>>> fx{{{T(0)}}, {{T(1)}}};
         const std::vector<std::vector<std::vector<T>>> fy{{{T(0)}, {T(1)}}};
         const std::vector<std::vector<std::vector<T>>> fz{{{T(0), T(1)}}};
@@ -6389,9 +6584,9 @@ template <typename T> inline bool Engine::factorNonHom3T(const std::vector<std::
         for (int t = 0; t < b; ++t) facL.push_back(fy);
         for (int t = 0; t < cz; ++t) facL.push_back(fz);
         if (facL.empty()) return false;
-        // Ordem canonica dos fatores (parte 28, adaptada a 3D): mesma
-        // chave quantizada a 1e-9 relativo sobre a grade 3D, com desempate
-        // exato — a ordem do k-esimo fator fica independente do modo.
+        // Canonical order of the factors (part 28, adapted to 3D): same
+        // key quantized to 1e-9 relative over the 3D grid, with exact
+        // tie-breaking — the order of the k-th factor stays independent of the mode.
         {
             auto coefAt = [](const std::vector<std::vector<std::vector<T>>>& g, std::size_t i, std::size_t j, std::size_t k) {
                 if (i >= g.size() || j >= g[i].size() || k >= g[i][j].size()) return T(0);
@@ -6435,12 +6630,12 @@ template <typename T> inline bool Engine::factorNonHom3T(const std::vector<std::
             for (std::size_t i : idx) sorted.push_back(std::move(facL[i]));
             facL = std::move(sorted);
         }
-        // Validacao: outLc * produto dos fatores == c3.
-        // checkProd calcula o produto, o lc (razao no maior |cc| com
-        // produto nao-nulo) e o residuo maximo; aceita quando o
-        // residuo fica abaixo de tolRel * sc. No tier 1 (estrito,
-        // 1e-6, comportamento antigo) exige tamanhos exatos iguais;
-        // no tier 2 a comparacao e indice a indice (ausente = 0).
+        // Validation: outLc * product of the factors == c3.
+        // checkProd computes the product, the lc (ratio at the largest |cc| with
+        // nonzero product) and the maximum residual; accepts when the
+        // residual stays below tolRel * sc. In tier 1 (strict,
+        // 1e-6, old behavior) it requires exactly equal sizes;
+        // in tier 2 the comparison is index by index (absent = 0).
         std::vector<std::vector<std::vector<T>>> cc = c3;
         ptrim3T<T>(cc);
         const T sc = std::max(T(1), pnorm3T<T>(cc));
@@ -6489,38 +6684,38 @@ template <typename T> inline bool Engine::factorNonHom3T(const std::vector<std::
         };
         T lcL = T(0), resL = T(0);
         if (checkProd(facL, T(1e-6), true, lcL, resL)) { outFac = std::move(facL); outLc = lcL; return true; }
-        // Tier 2 (parte 41): validacao relaxada + limpeza do ruido
-        // herdado das fatias 2D. Quando a sonda y0=-1 tem raizes quase
-        // coincidentes, o fator 2D de cada fatia carrega coeficientes
-        // espurios ~1e-5 (medido: [x^0 y^1] = 1,57e-5 na fatia z=7 do
-        // septico) e a interpolacao em z amplifica para ~1e-4..4e-4
-        // no fator 3D — acima do portao estrito 1e-6*sc (residuo do
-        // produto 6,4e-3 em (x^7+y^7+z^7)*(x+y+z+1), com dz=8 e 9
-        // fatias). O tier 2 so tenta quando o residuo pre-limpeza e
-        // <= 2e-2*sc (uma combinacao errada de slots difere por O(1),
-        // nao por 1e-2) e zera, em cada fator, os coeficientes ate o
-        // limiar min(3*eta, 10% da escala do fator), onde eta = resL /
-        // escala do produto dos demais fatores estima o ruido nos
-        // coefs deste fator: o limiar e a escala do ruido, nao da
-        // magnitude — por isso nao zera coeficientes genuinos 1 quando
-        // a escala e grande (a armadilha da limpeza 1e-9 revertida na
-        // parte 40). Medido em (x^7+y^7+z^7)*(x+y+z+1): espurio maior
-        // 5,3e-3 com eta = 3,2e-3, e o erro genuino maior (y^7) e
-        // 3,7e-5 — ha um vao limpo entre ruido e sinal. O produto
-        // limpo tem que passar no portao relaxado 1e-3*sc; senao a
-        // combinacao e rejeitada como antes.
-        // (parte 43b) Portao de entrada 2e-2 -> 5e-2: as mudancas da
-        // parte 43 no DK (avaliacao em long double, polimento de
-        // Newton de 60 passos) elevaram o ruido das grades 2D das
-        // fatias — os fatores nonicos passam a carregar coeficientes
-        // espurios ~1e-3 absolutos (antes ~1e-5, parte 41), e a
-        // interpolacao em z os amplia para residuo do produto 0,032
-        // em (x^9+y^9+z^9)*(x+y+z+1) (medido) — acima do portao
-        // antigo, mas ainda 30x abaixo de O(1), que e o quanto uma
-        // combinacao errada de slots difere. A limpeza abaixo (que
-        // zera ate min(3*eta, 10% da escala)) remove esses espurios
-        // e o produto limpo continua tendo de passar no portao
-        // relaxado 1e-3*sc — o portao de entrada so decide tentar.
+        // Tier 2 (part 41): relaxed validation + cleanup of the noise
+        // inherited from the 2D slices. When the probe y0=-1 has nearly
+        // coincident roots, the 2D factor of each slice carries spurious
+        // coefficients ~1e-5 (measured: [x^0 y^1] = 1.57e-5 in the slice z=7 of the
+        // septic) and interpolation in z amplifies to ~1e-4..4e-4
+        // in the 3D factor — above the strict gate 1e-6*sc (product
+        // residual 6.4e-3 in (x^7+y^7+z^7)*(x+y+z+1), with dz=8 and 9
+        // slices). Tier 2 only tries when the pre-cleanup residual is
+        // <= 2e-2*sc (a wrong slot combination differs by O(1),
+        // not by 1e-2) and zeroes, in each factor, the coefficients up to the
+        // threshold min(3*eta, 10% of the factor scale), where eta = resL /
+        // scale of the product of the other factors estimates the noise in the
+        // coefficients of this factor: the threshold is the noise scale, not that of the
+        // magnitude — so it does not zero genuine coefficients 1 when
+        // the scale is large (the trap of the 1e-9 cleanup reverted in
+        // part 40). Measured in (x^7+y^7+z^7)*(x+y+z+1): largest spurious
+        // 5.3e-3 with eta = 3.2e-3, and the largest genuine error (y^7) is
+        // 3.7e-5 — there is a clean gap between noise and signal. The cleaned
+        // product must pass the relaxed gate 1e-3*sc; otherwise the
+        // combination is rejected as before.
+        // (part 43b) Entry gate 2e-2 -> 5e-2: the changes of
+        // part 43 in DK (evaluation in long double, Newton
+        // polishing of 60 steps) raised the noise of the 2D grids of the
+        // slices — the nonic factors now carry spurious coefficients
+        // ~1e-3 absolute (before ~1e-5, part 41), and
+        // interpolation in z widens them to a product residual of 0.032
+        // in (x^9+y^9+z^9)*(x+y+z+1) (measured) — above the old
+        // gate, but still 30x below O(1), which is how much a
+        // wrong slot combination differs. The cleanup below (which
+        // zeroes up to min(3*eta, 10% of the scale)) removes these spurious ones
+        // and the cleaned product still has to pass the relaxed
+        // gate 1e-3*sc — the entry gate only decides whether to try.
         if (resL > T(5e-2) * sc) return false;
         auto facS = facL;
         std::vector<T> mxF;
@@ -6534,10 +6729,10 @@ template <typename T> inline bool Engine::factorNonHom3T(const std::vector<std::
             T cof = T(1);
             for (std::size_t u = 0; u < facS.size(); ++u) if (u != t) cof *= std::max(T(1), mxF[u]);
             const T eta = resL / cof;
-            // Limiar = 3x a escala do ruido (o espurio maior medido
-            // foi 5,3e-3 com eta = 3,2e-3), limitado a 10% da escala
-            // do fator — um coeficiente acima de 10% do maximo e
-            // estrutural, nunca ruido.
+            // Threshold = 3x the noise scale (the largest spurious measured
+            // was 5.3e-3 with eta = 3.2e-3), capped at 10% of the factor
+            // scale — a coefficient above 10% of the maximum is
+            // structural, never noise.
             const T thr = std::min(T(3) * eta, T(0.1) * std::max(T(1), mxF[t]));
             thrs.push_back(thr);
             ptrimTol3T<T>(facS[t], thr);
@@ -6545,22 +6740,22 @@ template <typename T> inline bool Engine::factorNonHom3T(const std::vector<std::
         }
         T lcS = T(0), resS = T(0);
         const bool okS = checkProd(facS, T(1e-3), false, lcS, resS);
-        // (parte 47) Snap para inteiros próximos: a zeragem acima
-        // só remove coeficientes PEQUENOS, mas o ruído do 3D n=9
-        // mora num coeficiente ~1 — o y^9 do fator nonico sai
-        // 1,0005 em vez de 1, e a 2,1^9 ≈ 794 isso vira +0,41 no
-        // ponto (0.3,2.1,-0.7), erro relativo 5,2e-4 no produto,
-        // acima da meta 1e-4 do harness (o modo preciso dá o mesmo
-        // 794,65 — não é só ruído double). Os fatores verdadeiros
-        // aqui têm coeficientes inteiros, então arredonda cada
-        // coeficiente para o inteiro mais próximo quando a distância
-        // é <= thr (a mesma escala do ruído) — e só aceita a versão
-        // "snapped" se o resíduo do produto for MENOR que o da
-        // versão só-zerada (ou se só ela passar no portão 1e-3*sc):
-        // se o coeficiente verdadeiro não for inteiro, o resíduo
-        // cresce e a versão original é mantida. Nunca piora a
-        // aceitação — só troca o fator quando o produto fica mais
-        // exato.
+        // (part 47) Snap to nearby integers: the zeroing above
+        // only removes SMALL coefficients, but the noise of the 3D n=9
+        // lives in a coefficient ~1 — the y^9 of the nonic factor comes out
+        // 1.0005 instead of 1, and at 2.1^9 ≈ 794 that becomes +0.41 at the
+        // point (0.3,2.1,-0.7), relative error 5.2e-4 in the product,
+        // above the harness target 1e-4 (precise mode gives the same
+        // 794.65 — it is not just double noise). The true factors
+        // here have integer coefficients, so round each
+        // coefficient to the nearest integer when the distance
+        // is <= thr (the same noise scale) — and only accept the
+        // "snapped" version if the product residual is SMALLER than that of the
+        // zeroed-only version (or if only it passes the gate 1e-3*sc):
+        // if the true coefficient is not an integer, the residual
+        // grows and the original version is kept. It never worsens
+        // acceptance — it only swaps the factor when the product becomes more
+        // exact.
         auto facN = facS;
         bool snapOk = true;
         for (std::size_t t = 0; t < facN.size(); ++t) {
@@ -6581,7 +6776,7 @@ template <typename T> inline bool Engine::factorNonHom3T(const std::vector<std::
         if (okS) { outFac = std::move(facS); outLc = lcS; return true; }
         return false;
     };
-    // Itera as combinacoes de slots (odometro; a primeira e a preferida).
+    // Iterates the slot combinations (odometer; the first is the preferred one).
     std::vector<int> pick(static_cast<std::size_t>(nFac), 0);
     for (int combo = 0; combo < 256; ++combo) {
         std::vector<std::pair<int, int>> slots;
@@ -6597,9 +6792,29 @@ template <typename T> inline bool Engine::factorNonHom3T(const std::vector<std::
         if (t >= nFac) break;
     }
     return false;
+    };
+    if (attemptMatch(false)) return true;
+    bool zSorted = true;
+    for (std::size_t m = 1; m < good.size(); ++m)
+        if (good[m].z < good[m - 1].z) zSorted = false;
+    if (!zSorted) {
+        std::sort(good.begin(), good.end(),
+                  [](const Slice& u, const Slice& w) { return u.z < w.z; });
+        if (attemptMatch(false)) return true;
+    }
+    // (round 677) Predictive matching on the z-sorted slices, then
+    // descending: a crossing between the first two slices swaps the
+    // tracks before prediction has two slices to extrapolate from,
+    // but that crossing is late (and predicted) in the other
+    // direction.
+    if (attemptMatch(true)) return true;
+    std::sort(good.begin(), good.end(),
+              [](const Slice& u, const Slice& w) { return u.z > w.z; });
+    if (attemptMatch(true)) return true;
+    return false;
 }
-// Numero de fatores irredutiveis de um polinomio nao-homogeneo em
-// x, y, z (contando multiplicidade); -1 quando nao fatora por esta parte.
+// Number of irreducible factors of a non-homogeneous polynomial in
+// x, y, z (counting multiplicity); -1 when it does not factor by this part.
 template <typename T> inline int Engine::factorCountNonHom3T(Id f) const {
     std::vector<std::vector<std::vector<T>>> c;
     if (!polyCoef3T<T>(f, c)) return -1;
@@ -6607,4 +6822,269 @@ template <typename T> inline int Engine::factorCountNonHom3T(Id f) const {
     std::vector<std::vector<std::vector<std::vector<T>>>> fac;
     if (!factorNonHom3T<T>(c, lc, fac)) return -1;
     return static_cast<int>(fac.size());
+}
+// ======== item 3, part 37 (round 694): structural multivariate spine ========
+// Multivariate factor() refused cleanly past total degree ~20 for
+// power/product-shaped trees -- (x+y)^21, (x+y+z)^21, (x^2+y^2)^11,
+// (x-y)^11*(x+y)^11, (x+y+1)^21 -- even though each leaf factors
+// trivially at its own small degree: the grid routes cap out (the
+// non-homogeneous 3D route at total degree 20, the 2D probe paths
+// likewise) and the homogeneous quotient goes through the numeric
+// core alone, without the exact-tree route the univariate CLI has.
+// This is the multivariate analogue of the univariate structural
+// route (rounds 692-693): factor the Mul/PowI/Neg/Div-by-constant
+// spine recursively, each leaf polynomial by the existing grid
+// routes (separable, 2D, homogeneous 3D, non-homogeneous 3D), and
+// validate the assembled list against the expanded grid. It runs
+// only after every existing route has failed, so every case that
+// already factored stays byte-identical by construction. Total
+// degree is capped at 64, matching the univariate ceiling; anything
+// else refuses cleanly, never a wrong count.
+template <typename T> inline bool Engine::factorStructMulT(
+        Id f, T& lc, std::vector<std::vector<std::vector<std::vector<T>>>>& fac) const {
+    using Grid = std::vector<std::vector<std::vector<T>>>;
+    Grid c;
+    if (!polyCoef3T<T>(f, c, 0, 64)) return false;
+    ptrim3T<T>(c);
+    if (c.empty()) return false;
+    auto gridDeg = [](const Grid& g) {
+        int d = -1;
+        for (std::size_t i = 0; i < g.size(); ++i)
+            for (std::size_t j = 0; j < g[i].size(); ++j)
+                for (std::size_t k = 0; k < g[i][j].size(); ++k)
+                    if (g[i][j][k] != T(0)) d = std::max(d, static_cast<int>(i + j + k));
+        return d;
+    };
+    const int totDeg = gridDeg(c);
+    if (totDeg < 1 || totDeg > 64) return false;
+    // Spine qualification: a PowI(n>=2) over a variable-dependent
+    // base, or at least two variable-dependent multiplicative leaves.
+    // A single leaf would only retry the routes that just failed.
+    std::function<int(Id, int, bool&)> spine = [&](Id i, int depth, bool& hasPow) -> int {
+        if (depth > 200 || (!t[i].hasX && !t[i].hasY)) return 0;
+        const Node nd = t[i];
+        switch (nd.op) {
+            case Op::Mul: {
+                const int s = spine(nd.a, depth + 1, hasPow) + spine(nd.b, depth + 1, hasPow);
+                return s > 2 ? 2 : s;
+            }
+            case Op::PowI:
+                if (nd.n >= 2) hasPow = true;
+                return spine(nd.a, depth + 1, hasPow);
+            case Op::Div: return spine(nd.a, depth + 1, hasPow);
+            case Op::Neg: return spine(nd.a, depth + 1, hasPow);
+            default: return 1;
+        }
+    };
+    bool hasPow = false;
+    const int leaves = spine(f, 0, hasPow);
+    if (!hasPow && leaves < 2) return false;
+    std::function<bool(Id, int, T&, std::vector<Grid>&)> solve =
+        [&](Id i, int depth, T& lco, std::vector<Grid>& fo) -> bool {
+        if (depth > 200) return false;
+        const Node nd = t[i];
+        switch (nd.op) {
+            case Op::Const:
+                lco = static_cast<T>(nd.v);
+                fo.clear();
+                return lco != T(0) && std::isfinite(lco);
+            case Op::Neg:
+                if (!solve(nd.a, depth + 1, lco, fo)) return false;
+                lco = -lco;
+                return true;
+            case Op::Div: {
+                // hasY also covers z (VarZ sets it), as in polyCoef3T.
+                if (t[nd.b].hasX || t[nd.b].hasY) return false;
+                if (!solve(nd.a, depth + 1, lco, fo)) return false;
+                const T dv = static_cast<T>(t[nd.b].v);
+                if (dv == T(0)) return false;
+                lco /= dv;
+                return lco != T(0) && std::isfinite(lco);
+            }
+            case Op::Mul: {
+                T l1, l2;
+                std::vector<Grid> f1, f2;
+                if (!solve(nd.a, depth + 1, l1, f1) || !solve(nd.b, depth + 1, l2, f2))
+                    return false;
+                lco = l1 * l2;
+                fo = std::move(f1);
+                fo.insert(fo.end(), std::make_move_iterator(f2.begin()),
+                          std::make_move_iterator(f2.end()));
+                return lco != T(0) && std::isfinite(lco) && fo.size() <= 128;
+            }
+            case Op::PowI: {
+                if (nd.n < 1 || nd.n > 64) return false;
+                T lb;
+                std::vector<Grid> fb;
+                if (!solve(nd.a, depth + 1, lb, fb)) return false;
+                if (fb.size() * static_cast<std::size_t>(nd.n) > 128) return false;
+                lco = T(1);
+                for (int k = 0; k < nd.n; ++k) lco *= lb;
+                fo.clear();
+                for (int k = 0; k < nd.n; ++k) fo.insert(fo.end(), fb.begin(), fb.end());
+                return lco != T(0) && std::isfinite(lco);
+            }
+            default: break;
+        }
+        // Leaf polynomial: existing grid routes at its own degree.
+        Grid g;
+        if (!polyCoef3T<T>(i, g, 0, 64)) return false;
+        ptrim3T<T>(g);
+        if (g.empty()) return false;
+        if (gridDeg(g) == 0) {  // constant leaf, e.g. (2+3)*(x+y)^21
+            lco = g[0][0][0];
+            fo.clear();
+            return lco != T(0) && std::isfinite(lco);
+        }
+        std::vector<std::pair<int, std::vector<T>>> sepFac;
+        if (factorSep3T<T>(g, lco, sepFac)) {
+            fo.clear();
+            for (const auto& fv : sepFac) {
+                Grid gr(1, std::vector<std::vector<T>>(1, std::vector<T>(1, T(0))));
+                if (fv.first == 0) {
+                    gr.assign(fv.second.size(), std::vector<std::vector<T>>(1, std::vector<T>(1, T(0))));
+                    for (std::size_t k = 0; k < fv.second.size(); ++k) gr[k][0][0] = fv.second[k];
+                } else if (fv.first == 1) {
+                    gr.assign(1, std::vector<std::vector<T>>(fv.second.size(), std::vector<T>(1, T(0))));
+                    for (std::size_t k = 0; k < fv.second.size(); ++k) gr[0][k][0] = fv.second[k];
+                } else {
+                    gr.assign(1, std::vector<std::vector<T>>(1, fv.second));
+                }
+                fo.push_back(std::move(gr));
+            }
+            return !fo.empty();
+        }
+        if (factorMul2T<T>(g, lco, fo)) return true;
+        if (factorHom3T<T>(g, lco, fo)) return true;
+        if (factorNonHom3T<T>(g, lco, fo)) return true;
+        return false;
+    };
+    T lcTry;
+    std::vector<Grid> facTry;
+    if (!solve(f, 0, lcTry, facTry) || facTry.empty()) return false;
+    int degSum = 0;
+    for (const Grid& g : facTry) {
+        const int d = gridDeg(g);
+        if (d < 1) return false;
+        degSum += d;
+    }
+    if (degSum != totDeg) return false;
+    // Canonical order, as in factorMul2T's tryAccept: quantised key
+    // (1e-9 relative to a common scale) so the k-th factor does not
+    // flip between standard and precise modes on interpolation noise.
+    {
+        std::size_t mx = 0, my = 0, mz = 0;
+        T scAll = T(1);
+        for (const Grid& g : facTry) {
+            mx = std::max(mx, g.size());
+            for (const auto& pl : g) {
+                my = std::max(my, pl.size());
+                for (const auto& row : pl) {
+                    mz = std::max(mz, row.size());
+                    for (const T& v : row) scAll = std::max(scAll, std::abs(v));
+                }
+            }
+        }
+        auto coefAt = [](const Grid& g, std::size_t i, std::size_t j, std::size_t k) {
+            if (i >= g.size() || j >= g[i].size() || k >= g[i][j].size()) return T(0);
+            return g[i][j][k];
+        };
+        std::vector<std::vector<long long>> keys;
+        for (const Grid& g : facTry) {
+            std::vector<long long> key{gridDeg(g)};
+            for (std::size_t i = 0; i < mx; ++i)
+                for (std::size_t j = 0; j < my; ++j)
+                    for (std::size_t k = 0; k < mz; ++k) {
+                        const long double q = (long double)coefAt(g, i, j, k) /
+                                              (1e-9L * (long double)scAll);
+                        key.push_back(q > 4.0e18L ? (long long)4e18
+                                      : q < -4.0e18L ? -(long long)4e18 : llround(q));
+                    }
+            keys.push_back(std::move(key));
+        }
+        std::vector<std::size_t> idx(facTry.size());
+        for (std::size_t i = 0; i < idx.size(); ++i) idx[i] = i;
+        std::sort(idx.begin(), idx.end(), [&](std::size_t a, std::size_t b) {
+            if (keys[a] != keys[b]) return keys[a] < keys[b];
+            for (std::size_t i = 0; i < mx; ++i)
+                for (std::size_t j = 0; j < my; ++j)
+                    for (std::size_t k = 0; k < mz; ++k) {
+                        const T va = coefAt(facTry[a], i, j, k);
+                        const T vb = coefAt(facTry[b], i, j, k);
+                        if (va != vb) return va < vb;
+                    }
+            return false;
+        });
+        std::vector<Grid> sorted;
+        sorted.reserve(facTry.size());
+        for (std::size_t i : idx) sorted.push_back(std::move(facTry[i]));
+        facTry = std::move(sorted);
+    }
+    // Validation: lc * product of the factors == expanded grid.
+    // Balanced product first, sequential as fallback, then point
+    // evaluation above degree 20 -- the same ladder as factorMul2T's
+    // tryAccept, where the coefficient product itself is the
+    // ill-conditioned step at high degree.
+    const T sc = std::max(T(1), pnorm3T<T>(c));
+    auto prodMatches = [&](Grid prod) {
+        ptrim3T<T>(prod);
+        if (prod.size() != c.size()) return false;
+        for (std::size_t i = 0; i < c.size(); ++i) {
+            if (prod[i].size() != c[i].size()) return false;
+            for (std::size_t j = 0; j < c[i].size(); ++j) {
+                if (prod[i][j].size() != c[i][j].size()) return false;
+                for (std::size_t k = 0; k < c[i][j].size(); ++k)
+                    if (std::abs(lcTry * prod[i][j][k] - c[i][j][k]) > T(1e-6) * sc)
+                        return false;
+            }
+        }
+        return true;
+    };
+    bool ok = false;
+    {
+        std::vector<Grid> level = facTry;
+        bool mulOk = true;
+        while (mulOk && level.size() > 1) {
+            std::vector<Grid> next;
+            for (std::size_t i = 0; i + 1 < level.size(); i += 2) {
+                Grid tmp;
+                if (!pmulGrid3T<T>(level[i], level[i + 1], tmp, 64)) { mulOk = false; break; }
+                next.push_back(std::move(tmp));
+            }
+            if (mulOk && level.size() % 2 == 1) next.push_back(level.back());
+            level = std::move(next);
+        }
+        if (mulOk && !level.empty()) ok = prodMatches(level[0]);
+    }
+    if (!ok) {
+        Grid prod{{{T(1)}}}, tmp;
+        bool mulOk = true;
+        for (const Grid& g : facTry) {
+            if (!pmulGrid3T<T>(prod, g, tmp, 64)) { mulOk = false; break; }
+            prod = std::move(tmp);
+        }
+        if (mulOk) ok = prodMatches(prod);
+    }
+    if (!ok) {
+        if (totDeg <= 20) return false;
+        static const T pts[10][3] = {{T(0.3), T(1.7), T(-0.9)}, {T(1), T(2), T(3)}, {T(2), T(-1), T(0.5)},
+                                     {T(-1.5), T(0.25), T(2)}, {T(0), T(1), T(1)}, {T(3), T(3), T(3)},
+                                     {T(0.5), T(0.5), T(0.5)}, {T(2), T(2), T(-2)}, {T(-0.7), T(1.3), T(0.9)},
+                                     {T(1.1), T(-0.4), T(-1.9)}};
+        for (const auto& pt : pts) {
+            T sc0 = T(0);
+            const T v0 = eval3T<T>(c, pt[0], pt[1], pt[2], sc0);
+            T vp = lcTry;
+            for (const Grid& g : facTry) {
+                T scg = T(0);
+                vp *= eval3T<T>(g, pt[0], pt[1], pt[2], scg);
+            }
+            if (!std::isfinite(v0) || !std::isfinite(vp)) return false;
+            if (std::abs(v0 - vp) > T(1e-9) * std::max(T(1), std::max(sc0, std::abs(vp))))
+                return false;
+        }
+    }
+    lc = lcTry;
+    fac = std::move(facTry);
+    return true;
 }

@@ -3,7 +3,7 @@
 
 namespace {
 
-bool kSymbolicDefault = true;  // CALC_SYMBOLIC=0 desliga a integracao simbolica (so quadratura)
+thread_local bool kSymbolicDefault = true;  // CALC_SYMBOLIC=0 turns symbolic integration off (quadrature only)
 
 struct Engine : EngineBase {
     bool symbolic = kSymbolicDefault;
@@ -35,32 +35,67 @@ struct Engine : EngineBase {
     // exactly as on any NIL. CALC_ANTIDER_BUDGET / CALC_ANTIDER_ARENA
     // override the caps (positive values); CALC_ANTIDER_STATS=1
     // prints one line per session to stderr.
-    // The failure memo is exact-key only (id, depth, kind,
-    // paramForce, conds size at entry): a subproblem that failed
-    // under the same conditions is not retried within the session.
+    // The failure memo key is described at AntiderFailKey below
+    // (round 618: structural + context hash, persistent across
+    // sessions): a subproblem that failed under the same
+    // conditions is not retried.
     // Successes are not memoised (explicit conditions registered
     // along the way are a side effect a replay would skip), and
     // failures caused by the budget itself are not memoised.
     // Session helpers live at the top of integrate_base.hpp.
+    // Round 618 (heavy pass, item 4 part 56): the failure memo is
+    // keyed by a structural hash of the integrand tree plus a
+    // context hash (explicit conditions + bound parameter values),
+    // and it is NOT cleared between sessions. The id-keyed,
+    // per-session memo measured memo_hits = 0 on the dsolve
+    // refusal pools: every block rebuilds equal trees under fresh
+    // ids and opens a fresh session, so one dsolve2var refusal
+    // ran 650-790 antider sessions (millions of arena nodes,
+    // 1.6-7.8 s, some > 20 s) re-refusing the same subproblems.
+    // A structural key makes those repeats O(tree) hash lookups.
+    // Soundness: a memoised failure only ever loses a closing,
+    // never correctness (the caller falls back exactly as on any
+    // NIL); budget-caused failures are still not memoised, and
+    // the context hash keeps failures recorded under different
+    // conditions / parameter bindings apart. Side-table indices
+    // (Node::n of the symbolic special functions) are append-only,
+    // so hashing n can miss a repeat but never alias two different
+    // parameter sets. Domain/branch: unchanged -- conditions are
+    // part of the key, so a form refused under one sign regime is
+    // retried under another.
     struct AntiderFailKey {
-        Id id;
+        std::uint64_t tree;
+        std::uint64_t ctx;
         int depth;
         int kind;  // 0 = antider, 1 = antiderParam
         bool paramForce;
-        std::size_t conds;
         bool operator==(const AntiderFailKey&) const = default;
     };
     struct AntiderFailHash {
         std::size_t operator()(const AntiderFailKey& k) const noexcept {
-            std::size_t h = std::hash<Id>{}(k.id);
-            h = h * 1315423911u + std::hash<int>{}(k.depth * 4 + k.kind);
-            h = h * 1315423911u + std::hash<std::size_t>{}(k.conds);
-            if (k.paramForce) h ^= 0x9e3779b97f4a7c15ull;
-            return h;
+            std::uint64_t h = k.tree * 0x9e3779b97f4a7c15ull;
+            h ^= k.ctx + 0x9e3779b97f4a7c15ull + (h << 6) + (h >> 2);
+            h ^= static_cast<std::uint64_t>(k.depth * 4 + k.kind +
+                                            (k.paramForce ? 2 : 0));
+            h ^= h >> 29;
+            h *= 0xbf58476d1ce4e5b9ull;
+            h ^= h >> 32;
+            return static_cast<std::size_t>(h);
         }
     };
+    std::vector<std::uint64_t> structHashCache;  // per arena id, 0 = unknown
     static constexpr long long kAntiderCallBudget = 10000;
     static constexpr std::size_t kAntiderArenaBudget = 500000;
+    // Round 638: arena nodes one top-level dsolve1 route may
+    // grow before it refuses cheaply (measured: monomialGauge1
+    // successes grow ~0.58M in-route, pathological refusals
+    // grow 0.6M-2.7M in a single route; a global 300k dispatch
+    // cap lost 3 of 552 counted successes, the per-route cap
+    // preserves them). CALC_DSOLVE_ARENA overrides.
+    static constexpr std::size_t kDsolveArenaBudget = 400000;
+    // Round 638: simplify/lean node visits per top-level route.
+    // CALC_DSOLVE_WORK overrides.
+    static constexpr long long kDsolveWorkBudget = 1000000;
     long long antiderCalls = 0;
     long long antiderCallCap = kAntiderCallBudget;
     std::size_t antiderArenaCap = kAntiderArenaBudget;
@@ -69,9 +104,9 @@ struct Engine : EngineBase {
     bool antiderBudgetHit = false;
     long long antiderMemoHits = 0;
     std::unordered_set<AntiderFailKey, AntiderFailHash> antiderFailMemo;
-    bool loDefault = false;  // int(f)/int(f,n) sem limite inferior explicito (o parser liga antes de chamar integral)
-    std::unordered_map<Id, std::pair<Id, int>> dmap;  // r -> (g,k): r = g^(k)
-    std::map<std::pair<Id, int>, Id> dnode;           // (g,k) -> no de g^(k)
+    bool loDefault = false;  // int(f)/int(f,n) with no explicit lower limit (the parser sets it before calling integral)
+    // dmap/dnode live in EngineBase since round 1212 (the evaluators
+    // route registered derivative nodes through derivValue).
     // Symbolic.hpp split: phase 1 (round 509) cut the file into modules
     // included inside the class body in the original order; phase 2
     // (round 510+) moves one module at a time to declarations here plus
@@ -147,14 +182,45 @@ struct Engine : EngineBase {
     bool ratCoefL(Id i, std::vector<long double>& N, std::vector<long double>& D, int depth = 0) const;
     template <typename T> Id simplifyRatParamT(Id f, bool cancelOnly = false);
     template <typename T> Id cancelSubRatT(Id f);
+    Id paritySimplify(Id f);  // round 708: odd/even parity in simplify()
+    Id inverseSimplify(Id f);  // round 712: inverse-function pairs in simplify()
+    Id powerSimplify(Id f);  // round 715: power/abs identities in simplify()
+    Id identicalTermSimplify(Id f);  // round 1023: identical-term cancel in simplify()
+    Id identicalThenFold(Id f);      // rounds 1026/1028: identical-term cancel + refold at entries
+    Id pythagSimplify(Id f);  // round 705: sin^2+cos^2 / cosh^2-sinh^2 in simplify()
+    Id expProdSimplify(Id f, bool fuseAll = false);  // rounds 706/707/710
     template <typename T> Id simplifyRatT(Id f, bool cancelOnly = false);
+    Id exactRadicalConst(Id f);  // round 694: exact multiquadratic constant equality
+    Id foldConstTree(Id f);      // round 694: refold a noFoldConst parse
     Id simplifyRat(Id f);
     Id simplifyRatL(Id f);
+    // maxDeg (item 3, part 32): the univariate CLI factor passes 64;
+    // integration and multivariate slice callers keep the default 40,
+    // so their dispatch is unchanged.
     template <typename T> static bool factorPolyT(const std::vector<T>& P, T& lc,
-                                                  std::vector<std::vector<T>>& fac);
-    template <typename T> int factorCountT(Id f) const;
-    int factorCount(Id f) const;
-    int factorCountL(Id f) const;
+                                                  std::vector<std::vector<T>>& fac,
+                                                  int maxDeg = 40);
+    template <typename T> static bool factorPolyCoreT(const std::vector<T>& P, T& lc,
+                                                      std::vector<std::vector<T>>& fac,
+                                                      int maxDeg = 40);
+    template <typename T> static bool factorExactYunT(const std::vector<T>& P, T& lc,
+                                                      std::vector<std::vector<T>>& fac,
+                                                      int maxDeg = 40);
+    template <typename T> bool factorExactTreeT(Id f, const std::vector<T>& P, T& lc,
+                                                std::vector<std::vector<T>>& fac) const;
+    template <typename T> bool factorStructTreeT(Id f, const std::vector<T>& P, T& lc,
+                                                 std::vector<std::vector<T>>& fac,
+                                                 bool requirePow = true) const;
+    template <typename T> Id factorParamT(Id f, int k);  // round 699
+    template <typename T> Id factorCommonT(Id f, int k);  // round 716
+    template <typename T> Id factorQuad4T(Id f, int k);   // round 718
+    template <typename T> Id factorLin4T(Id f, int k);    // round 719
+    template <typename T> Id factorQuadQuadT(Id f, int k);  // round 725
+    template <typename T> Id factorGroupT(Id f, int k);   // round 720
+    bool factorLinearProduct(Id r) const;                 // round 718
+    template <typename T> int factorCountT(Id f);
+    int factorCount(Id f);
+    int factorCountL(Id f);
     template <typename T> Id factorRatT(Id f, int k);
     Id factorRat(Id f, int k);
     Id factorRatL(Id f, int k);
@@ -166,6 +232,12 @@ struct Engine : EngineBase {
     bool hasZeroBoundDenom(Id i, std::unordered_map<Id, char>& seen);
     Id simplifyTree(Id i, std::unordered_map<Id, Id>& memo);
     Id simplifyTree(Id i);
+    // Round 557 (grade-A hunt): lean final forms -- collect like
+    // terms, cancel exact pairs, drop residue coefficients.
+    bool sameLean(Id a, Id b, int depth = 0) const;
+    Id leanSum(Id i, bool pairs);
+    Id leanTree(Id i, std::unordered_map<Id, Id>& memo, bool pairs);
+    Id leanTree(Id i);
     bool scanOp(Id root, Op want) const;
     bool hasVarY(Id root) const;
     bool splitLinearY(Id f, Id& A, Id& g, int depth = 0);
@@ -173,15 +245,160 @@ struct Engine : EngineBase {
     double boundVal(Id i);
     Id substAt(Id f, Id x0);
     Id particular1(Id A, Id g);
+    // Round 563 (heavy pass, item 4 part 1): elementary forcing
+    // in dsolve2 -- closed antiderivative, first-order particular
+    // with the full integrator as fallback, residual verification
+    // (generic parameter bindings), second-order particular by
+    // operator factorisation / variation of parameters.
+    Id antiderClosed(Id f);
+    Id particular1General(Id A, Id g);
+    // Round 634: piecewise/Dirac forcing in y' = A*y + g, A x-free.
+    Id particular1Pw(Id A, Id g);
+    bool verifyParticular2(Id a, Id b, Id g, Id yp);
+    Id particular2UC(Id a, Id b, Id g);
+    void homogBasis2(Id a, Id b, Id& phi1, Id& phi2);
+    Id particular2Pw(Id a, Id b, Id g);
+    bool diracCoeff(Id term, Id& coeff, Id& th);
+    Id diracAntider(Id f, int depth, bool param);
+    Id particular2(Id a, Id b, Id g);
+    // Round 569 (heavy pass, item 4 part 7): first-order nonlinear
+    // opening -- variable-coefficient linear y' = A(x)*y + g(x) and
+    // Bernoulli y' = P(x)*y + Q(x)*y^n (n numeric, n != 0, 1) via
+    // v = y^(1-n), both residual-verified before acceptance.
+    bool verifyDsolve1(Id f, Id sol);
+    bool linear1Var(Id A, Id g, Id& homog, Id& yp);
+    Id bernoulli1(Id f, bool hasIC, Id x0, Id y0);
+    // Round 571 (heavy pass, item 4 part 9): general separable
+    // y' = g(x)*h(y) by base-point separation + explicit inversion
+    // of Phi(y) = int dy/h(y), and homogeneous y' = F(y/x) reduced
+    // to separable in v = y/x; both residual-verified.
+    Id invertPhi(Id phi, Id R, int depth);
+    // Round 997: Lambert W branch selector for invertPhi's
+    // W inversions: 0 = principal as before (s > 0, W_0),
+    // 1 = (s < 0, W_0), 2 = (s > 0, W_{-1}), 3 = (s < 0,
+    // W_{-1}) -- at most three are real for a given sign of
+    // the W coefficient. separable1 retries 1..3 only when
+    // the principal candidate fails residual verification
+    // or misses the initial condition, so every earlier
+    // form stays byte-identical.
+    int wBranchMode = 0;
+    Id separable1(Id f, bool hasIC, Id x0, Id y0);
+    Id homogeneous1(Id f, bool hasIC, Id x0, Id y0);
+    // Round 573 (heavy pass, item 4 part 11): exact first-order
+    // M + N*y' = 0 with integrating factors mu(x) / mu(y),
+    // potential inverted for y, residual-verified. Round 583
+    // (part 21): muZOnly restricts to integrating factors
+    // mu(z), z in {x*y, y/x, x+y, x-y}, tried last in dsolve1.
+    Id exact1(Id f, bool hasIC, Id x0, Id y0, bool muZOnly = false);
+    // Round 575 (heavy pass, item 4 part 13): Riccati
+    // y' = a(x)*y^2 + b(x)*y + c(x) with a guessable particular
+    // solution, linearised by y = yp + 1/v, residual-verified.
+    Id riccati1(Id f, bool hasIC, Id x0, Id y0);
+    // Round 577 (heavy pass, item 4 part 15): affine argument
+    // y' = F(a*x + b*y + c) via v = y + (a/b)*x, autonomous in
+    // v, residual-verified.
+    Id affineArg1(Id f, bool hasIC, Id x0, Id y0);
+    // Round 579 (heavy pass, item 4 part 17): weighted-
+    // homogeneous y' = x^(k-1)*F(y/x^k) via v = y/x^k,
+    // k from Euler's theorem, residual-verified.
+    Id weightedHomog1(Id f, bool hasIC, Id x0, Id y0);
+    // Round 581 (heavy pass, item 4 part 19): Riccati without a
+    // guessable particular, linearised by y = -u'/(a*u) into a
+    // second-order linear equation for u (dsolve2Var),
+    // residual-verified.
+    Id riccatiLin1(Id f, bool hasIC, Id x0, Id y0);
+    // Round 585 (heavy pass, item 4 part 23): inverse
+    // equation dx/dy = 1/f(x,y) linear / Bernoulli / Riccati
+    // in x as a function of y, inverted explicitly when
+    // x = Phi(y) is elementarily invertible, residual-
+    // verified against f.
+    Id inverse1(Id f, bool hasIC, Id x0, Id y0);
+    // Round 587 (heavy pass, item 4 part 25): exponential
+    // substitution u = exp(y) for f depending on y only
+    // through exp(a*y+b), numeric a; u' = u*f(x,ln u) goes
+    // through the dsolve1 dispatch, y = ln(u(x)) with
+    // u(x) > 0 stated, residual-verified against f.
+    Id expSubst1(Id f, bool hasIC, Id x0, Id y0);
+    // Round 595 (heavy pass, item 4 part 33): monomial gauge
+    // v = x^k*y, k in {1,2,-2,-1}; v' = k*v/x + x^k*f(x,v/x^k)
+    // goes through the dsolve1 dispatch (recursion-guarded),
+    // y = v(x)/x^k with x != 0 stated, residual-verified.
+    Id monomialGauge1(Id f, bool hasIC, Id x0, Id y0);
+    // Round 597 (heavy pass, item 4 part 35): shifted
+    // homogeneous linear-fractional y' = (a*x+b*y+e)/(c*x+d*y+f)
+    // with x/y-free coefficients and det = a*d-b*c != 0, by
+    // translation to the intersection point of the two lines
+    // and homogeneous1 on (a*X+b*Y)/(c*X+d*Y); the explicit
+    // cases are those whose separable Phi in v = Y/X inverts,
+    // including the integer-weighted log-sum Phi of this round.
+    Id shiftedHomog1(Id f, bool hasIC, Id x0, Id y0);
     Id dsolve1(Id f, bool hasIC, Id x0, Id y0);
+    // Round 629 (heavy pass, item 4 part 64): implicit first-order
+    // F(x, y, z) = 0 with z = y', affine (degree 1) in z:
+    // F = A(x,y)*z + B(x,y), A != 0 stated, isolated to
+    // y' = -B/A and solved by the dsolve1 dispatch, residual-
+    // verified against both the explicit form and F itself.
+    // Degree >= 2 in z refuses (next slice).
+    Id dsolveImp1(Id F, int branch = 0);
     Id dsolve2(Id a, Id b, Id g, bool hasIC, Id x0, Id y0, Id dy0);
+    // Round 570 (heavy pass, item 4 part 8): Euler equation
+    // a*x^2*y'' + b*x*y' + c*y = g(x), numeric a,b,c (a != 0),
+    // indicial basis on x > 0 + variation of parameters,
+    // residual-verified. Extraction opening: Abbasi sections
+    // 4.26/4.29 (variable-coefficient 2nd order, not extracted
+    // before) are 671/3,997 Euler-shaped.
+    Id dsolve2Euler(Id a, Id b, Id c, Id g);
+    // Round 572 (heavy pass, item 4 part 10): general interface
+    // A(x)*y'' + B(x)*y' + C(x)*y = g(x) for the variable-
+    // coefficient sections extracted in round 570; closes the
+    // reducible C = 0 family (p = y' is first-order linear),
+    // constant-coefficient and Euler shapes by delegation.
+    Id dsolve2Var(Id A, Id B, Id C, Id g);
+    // Round 576 (heavy pass, item 4 part 14): second-order
+    // non-linear y'' = f(x, y, z), z = y' (Abbasi section 4.6
+    // extraction); reducible missing-y and autonomous families
+    // through dsolve1, residual-verified.
+    Id dsolve2Nl(Id f);
+    // Round 582 (heavy pass, item 4 part 20): third-order
+    // non-linear y''' = f(x, y, z, w), z = y', w = y'' (Abbasi
+    // section 4.13 extraction); affine delegation to dsolve3var,
+    // missing-y / missing-(y,z) / autonomous reductions through
+    // dsolve2Nl/dsolve1, residual-verified.
+    Id dsolve3Nl(Id f);
+    // Round 584 (heavy pass, item 4 part 22): fourth-order
+    // non-linear y'''' = f(x, y, z, w, v), z = y', w = y'',
+    // v = y''' (Abbasi 4.13/4.22/4.28 order-4 extraction);
+    // affine delegation to dsolve4var, missing-y / missing-(y,z)
+    // / missing-(y,z,w) / autonomous reductions through
+    // dsolve3Nl/dsolve2Nl/dsolve1, residual-verified.
+    Id dsolve4Nl(Id f);
+    // Round 567 (heavy pass, item 4 part 5): symbolic linear
+    // systems y' = A*y + g(x), A numeric n x n (n = 2..4), g
+    // elementary; component k (1-based) of the general solution.
+    Id dsolveSys(const std::vector<Id>& A, const std::vector<Id>& g,
+                 int n, int k);
+    // Round 568 (heavy pass, item 4 part 6): order 3/4 linear CC
+    // y^(n) + c[n-1] y^(n-1) + ... + c[0] y = g(x), numeric
+    // coefficients, via the companion system in dsolveSys.
+    Id dsolveN(const std::vector<Id>& c, Id g, int n);
+    // Round 578 (heavy pass, item 4 part 16): order 3/4 linear
+    // variable-coefficient c[n] y^(n) + ... + c[0] y = g(x)
+    // (Abbasi 4.22/4.28/4.13 extraction); Euler indicial basis,
+    // reducible c[0] = 0 and CC delegation, residual-verified.
+    Id dsolveNVar(const std::vector<Id>& c, Id g, int n);
     Id swapVarX(Id root, int var);
+    bool definiteInteriorSuspect(Id f, Id lo, Id hi, double& cOut);
+    void registerParamPoleConds(Id f, Id lo, Id hi);
     Id partialIntegral(Id f, int var, Id lo, Id hi);
+    bool centreLobeOk(Id f, Id F, int var, long double lo, long double hi,
+                      bool allowSignFlip = false);
     Id antiderParamFallback(Id g);
     Id integral(Id f, int n, Id lo, Id hi);
     // integrate_base module (split phase 2, round 520): declarations
     // here, inline definitions in integrate_base.hpp, included after
     // the class.
+    std::uint64_t structHash(Id i);
+    std::uint64_t antiderCtxHash();
     bool antiderEnter(Id i, int depth, int kind, bool& top,
                       AntiderFailKey& key);
     void antiderLeave(bool top, bool entered, const AntiderFailKey& key,
@@ -190,7 +407,7 @@ struct Engine : EngineBase {
     Id quadFrac(double r1, double r0, double b, double c);
     Id quadFracL(long double r1, long double r0, long double b, long double c);
     template <typename T> Id ratIntegrateBaseT(std::vector<T> N, std::vector<T> D);
-    template <typename T> static bool polyRootsDKT(const std::vector<T>& D, std::vector<std::complex<T>>& roots);
+    template <typename T> static bool polyRootsDKT(const std::vector<T>& D, std::vector<std::complex<T>>& roots, int maxDeg = 20);
     template <typename T> Id ratIntegratePFT(std::vector<T> N, std::vector<T> D);
     template <typename T> Id ratIntegrateT(std::vector<T> N, std::vector<T> D);
     Id ratIntegrate(std::vector<double> N, std::vector<double> D);
@@ -243,11 +460,18 @@ struct Engine : EngineBase {
                                                   T& s, std::vector<T>& ax, std::vector<T>& ay, std::vector<T>& az);
     template <typename T> static std::vector<std::vector<std::vector<T>>> outer3T(T s, const std::vector<T>& ax,
                                                                                    const std::vector<T>& ay, const std::vector<T>& az);
+    // maxDeg (item 3, part 37): per-variable degree cap of the 3D
+    // grid; the multivariate CLI factor passes 64 (matching the
+    // univariate ceiling of part 32), every other caller keeps 20.
     template <typename T> static bool pmulGrid3T(
             const std::vector<std::vector<std::vector<T>>>& a, const std::vector<std::vector<std::vector<T>>>& b,
-            std::vector<std::vector<std::vector<T>>>& c);
+            std::vector<std::vector<std::vector<T>>>& c, int maxDeg = 20);
+    // maxDeg (r697): per-variable extraction cap; simplifyRat2T/3T
+    // pass 32 to match the raised multivariate GCD caps, every
+    // other caller keeps the old 20.
     template <typename T> bool ratCoef3T(Id i, std::vector<std::vector<std::vector<T>>>& N,
-                                         std::vector<std::vector<std::vector<T>>>& D, int depth = 0) const;
+                                         std::vector<std::vector<std::vector<T>>>& D, int depth = 0,
+                                         int maxDeg = 20) const;
     template <typename T> Id fromCoefVar3T(int var, const std::vector<T>& coef);
     template <typename T> static bool factorSep3T(const std::vector<std::vector<std::vector<T>>>& c,
                                                   T& lc, std::vector<std::pair<int, std::vector<T>>>& fac);
@@ -367,6 +591,8 @@ struct Engine : EngineBase {
     template <typename T> int factorCountMul2T(Id f) const;
     template <typename T> Id factorRatMulT(Id f, int k);
     template <typename T> int factorCountMulT(Id f) const;
+    template <typename T> bool factorStructMulT(Id f, T& lc,
+        std::vector<std::vector<std::vector<std::vector<T>>>>& fac) const;
     template <typename T> static bool factorHom3T(const std::vector<std::vector<std::vector<T>>>& c3,
                                                   T& lc, std::vector<std::vector<std::vector<std::vector<T>>>>& fac);
     template <typename T> int factorCountHom3T(Id f) const;
@@ -416,7 +642,7 @@ struct Engine : EngineBase {
                                                                       const std::vector<std::vector<T>>& g);
     template <typename T> static bool reduce2T(std::vector<std::vector<T>> h,
                                                const std::vector<std::vector<std::vector<T>>>& G,
-                                               std::vector<std::vector<T>>& r);
+                                               std::vector<std::vector<T>>& r, T* peak = nullptr);
     template <typename T> static void ptrim3T(std::vector<std::vector<std::vector<T>>>& p);
     template <typename T> static T pnorm3T(const std::vector<std::vector<std::vector<T>>>& p);
     template <typename T> static void ptrimTol3T(std::vector<std::vector<std::vector<T>>>& p, T tol);
@@ -431,24 +657,29 @@ struct Engine : EngineBase {
                                                                                    const std::vector<std::vector<std::vector<T>>>& g);
     template <typename T> static bool reduce3T(std::vector<std::vector<std::vector<T>>> h,
                                                const std::vector<std::vector<std::vector<std::vector<T>>>>& G,
-                                               std::vector<std::vector<std::vector<T>>>& r);
+                                               std::vector<std::vector<std::vector<T>>>& r, T* peak = nullptr);
     template <typename T> static bool groebnerBasis3T(const std::vector<std::vector<std::vector<std::vector<T>>>>& gensIn,
-                                                      std::vector<std::vector<std::vector<std::vector<T>>>>& G);
+                                                      std::vector<std::vector<std::vector<std::vector<T>>>>& G,
+                                                      int maxTotalDeg = 20, int maxBasis = 16);
     template <typename T> static bool groebnerBasisT(const std::vector<std::vector<std::vector<T>>>& gensIn,
-                                                     std::vector<std::vector<std::vector<T>>>& G);
-    template <typename T> bool polyCoef2T(Id i, std::vector<std::vector<T>>& c, int depth = 0) const;
+                                                     std::vector<std::vector<std::vector<T>>>& G,
+                                                     int maxTotalDeg = 20, int maxBasis = 16);
+    template <typename T> bool polyCoef2T(Id i, std::vector<std::vector<T>>& c, int depth = 0, int maxDeg = 18) const;
     bool polyCoef2(Id i, std::vector<std::vector<double>>& c, int depth = 0) const;
     bool polyCoef2L(Id i, std::vector<std::vector<long double>>& c, int depth = 0) const;
     template <typename T> Id fromCoef2T(const std::vector<std::vector<T>>& c);
-    template <typename T> bool polyCoef3T(Id i, std::vector<std::vector<std::vector<T>>>& c, int depth = 0) const;
+    template <typename T> bool polyCoef3T(Id i, std::vector<std::vector<std::vector<T>>>& c, int depth = 0, int maxDeg = 20) const;
     template <typename T> Id fromCoef3T(const std::vector<std::vector<std::vector<T>>>& c);
     bool hasVarZ(Id i, int depth = 0) const;
-    template <typename T> int groebnerCountT(const std::vector<Id>& fs) const;
+    template <typename T> int groebnerCountT(const std::vector<Id>& fs);
+    template <typename T> Id groebnerParamT(const std::vector<Id>& fs, int k);  // round 700
+    template <typename T> Id groebner4T(const std::vector<Id>& fs, int k,
+                                        const std::vector<int>& keys, const std::vector<Id>& ids);  // round 717
     template <typename T> int groebnerCount3T(const std::vector<Id>& fs) const;
-    int groebnerCount(Id f1, Id f2) const;
-    int groebnerCountL(Id f1, Id f2) const;
-    int groebnerCountV(const std::vector<Id>& fs) const;
-    int groebnerCountVL(const std::vector<Id>& fs) const;
+    int groebnerCount(Id f1, Id f2);
+    int groebnerCountL(Id f1, Id f2);
+    int groebnerCountV(const std::vector<Id>& fs);
+    int groebnerCountVL(const std::vector<Id>& fs);
     template <typename T> Id groebnerRatT(const std::vector<Id>& fs, int k);
     template <typename T> Id groebnerRat3T(const std::vector<Id>& fs, int k);
     Id groebnerRat(Id f1, Id f2, int k);
@@ -467,6 +698,13 @@ struct Engine : EngineBase {
     Id gsolveRatL(Id f1, Id f2, int s, int c);
     Id gsolveRatV(const std::vector<Id>& fs, int s, int c);
     Id gsolveRatVL(const std::vector<Id>& fs, int s, int c);
+    // r744: all real solutions in x,y at once (box extrema must
+    // enumerate every face candidate); false = outside the gsolve
+    // guards / not zero-dimensional. VL = long double path.
+    bool gsolveSols2V(const std::vector<Id>& fs,
+                      std::vector<std::pair<long double, long double>>& sols) const;
+    bool gsolveSols2VL(const std::vector<Id>& fs,
+                       std::vector<std::pair<long double, long double>>& sols) const;
     template <typename T> static bool polyComplexRootsT(const std::vector<T>& pin, std::vector<std::complex<T>>& roots);
     template <typename T> bool gcsolveSolT(const std::vector<Id>& fs, std::vector<std::pair<std::complex<T>, std::complex<T>>>& sols) const;
     template <typename T> int gcsolveCountT(const std::vector<Id>& fs) const;
@@ -480,18 +718,35 @@ struct Engine : EngineBase {
     template <typename T> static bool groebnerBasis3TLastT(
             const std::vector<std::vector<std::vector<std::vector<T>>>>& ps,
             int p0, int p1, int p2,
-            std::vector<std::vector<std::vector<std::vector<T>>>>& G);
+            std::vector<std::vector<std::vector<std::vector<T>>>>& G,
+            int maxTotalDeg = 20, int maxBasis = 16);
     template <typename T> static bool groebnerBasis3TAnyT(
             const std::vector<std::vector<std::vector<std::vector<T>>>>& ps,
-            std::vector<std::vector<std::vector<std::vector<T>>>>& G);
+            std::vector<std::vector<std::vector<std::vector<T>>>>& G,
+            int maxTotalDeg = 20, int maxBasis = 16);
     template <typename T> static int univarLast3T(const std::vector<std::vector<std::vector<std::vector<T>>>>& G,
                                                   std::vector<T>& uni);
     template <typename T> static T eval3T(const std::vector<std::vector<std::vector<T>>>& c, T x, T y, T z, T& sc);
     template <typename T> static std::complex<T> eval3CT(const std::vector<std::vector<std::vector<T>>>& c,
             std::complex<T> x, std::complex<T> y, std::complex<T> z, T& sc);
-    template <typename T> bool gsolveSol3T(const std::vector<Id>& fs, std::vector<std::array<T, 3>>& sols) const;
+    template <typename T> bool gsolveSol3T(const std::vector<Id>& fs, std::vector<std::array<T, 3>>& sols,
+            int maxTotalDeg = 36, int maxBasis = 24) const;
     template <typename T> int gsolveCount3T(const std::vector<Id>& fs) const;
     template <typename T> Id gsolveRat3T(const std::vector<Id>& fs, int s, int c);
+    // r732: all real solutions in x,y,z at once (for lagr in 3
+    // variables, which must filter the list); false = outside the
+    // gsolve guards / not zero-dimensional. VL = long double path.
+    bool gsolveSols3V(const std::vector<Id>& fs,
+                      std::vector<std::array<long double, 3>>& sols) const;
+    bool gsolveSols3VL(const std::vector<Id>& fs,
+                       std::vector<std::array<long double, 3>>& sols) const;
+    // r807: same enumeration with raised Buchberger caps
+    // (total degree 54, basis 80), long double only; for the
+    // crit fallback on dense 3-variable gradients whose lex
+    // basis passes the standard basis <= 24 guard. Callers
+    // must still scan-guard the list (numeric Buchberger).
+    bool gsolveSols3VBigL(const std::vector<Id>& fs,
+                          std::vector<std::array<long double, 3>>& sols) const;
     template <typename T> bool gcsolveSol3T(const std::vector<Id>& fs,
             std::vector<std::array<std::complex<T>, 3>>& sols) const;
     template <typename T> int gcsolveCount3T(const std::vector<Id>& fs) const;
@@ -580,6 +835,38 @@ struct Engine : EngineBase {
     Id polyExpTrigAntiderL(Id i, int depth);
     template <typename TT> Id expLnEiAntiderT(Id i);
     template <typename TT> Id affineOddTrigPowAntiderT(Id i);
+    template <typename TT> Id trigPolyFourierAntiderT(Id i);
+    template <typename TT> Id trigMonomialRatAntiderT(Id i);
+    template <typename TT> Id trigRatDecompAntiderT(Id i, int depth);
+    template <typename TT> Id trigEvenRatAntiderT(Id i, bool wOnly);
+    template <typename TT> Id fracPowSubstAntiderT(Id i, int depth);
+    template <typename TT> Id lateSubstAntiderT(Id i, int depth);
+    template <typename TT> Id specialComposeAntiderT(Id i, int depth);
+    template <typename TT> Id rischExpAntiderT(Id i, int depth);
+    template <typename TT> Id exactBasisAntiderT(Id i, int depth);
+    template <typename TT> Id gammaPowAntiderT(Id i, int depth);
+    template <typename TT> Id lnRootAntiderT(Id i, int depth);
+    template <typename TT> Id lnAsinhNormAntiderT(Id i, int depth);
+    template <typename TT> Id sqrtSpellDistAntiderT(Id i, int depth, bool top);
+    template <typename TT> Id expAtanHalfPowAntiderT(Id i, int depth);
+    template <typename TT> Id asinAcosLnPropAntiderT(Id i, int depth);
+    template <typename TT> Id expAsinAcosPolyAntiderT(Id i, int depth);
+    template <typename TT> Id invTrigHalfQuadAntiderT(Id i, int depth);
+    template <typename TT> Id lnQuadInvSqAntiderT(Id i, int depth);
+    template <typename TT> Id atanQuadAntiderT(Id i, int depth);
+    template <typename TT> Id atanRootDiffAntiderT(Id i, int depth);
+    template <typename TT> Id invTrigRatioQuadAntiderT(Id i, int depth);
+    template <typename TT> Id lnRootQuadAntiderT(Id i, int depth);
+    template <typename TT> Id lnProdRootQuadAntiderT(Id i, int depth);
+    template <typename TT> Id lnRootQuadHalfPowAntiderT(Id i, int depth);
+    template <typename TT> Id asinAcosRootDiffAntiderT(Id i, int depth);
+    template <typename TT> Id invTrigPolyOverAntiderT(Id i, int depth);
+    template <typename TT> Id lnTrigOverOnePlusTrigAntiderT(Id i, int depth);
+    long long exactBasisAttempts = 0;
+    // Round 534: stack of integrand ids currently being rewritten
+    // by lateSubstAntiderT (cycle guard) + its attempt budget.
+    std::vector<Id> lateSubstStack;
+    long long lateSubstAttempts = 0;
     template <typename TT> Id shiftedPowRootAntiderT(Id i);
     template <typename TT> Id chebyshevBinomAntiderT(Id i);
     template <typename TT> Id atanPowRatAntiderT(Id i);
@@ -642,6 +929,8 @@ struct Engine : EngineBase {
                                     Id A, Id B, Id C, Id den);
     Id antiderParamAffineOverSqrtQuad(Id num, Id den);
     Id antiderParamSqrtQuad(Id den);
+    Id antiderParamExpQuad(Id f);
+    Id antiderParamTrigQuad(Id f);
     Id polyFromCoeffs(const std::vector<Id>& r);
     Id antiderParamPolyTimesConst(const std::vector<Id>& pc, int pdeg, Id k);
     Id antiderParamPolyExpTrig(Id f);

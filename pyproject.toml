@@ -1,0 +1,43 @@
+[build-system]
+# setuptools>=77 for the PEP 639 licence metadata below (SPDX
+# expression + project.license-files); older setuptools rejects it.
+requires = ["setuptools>=77", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sapya"
+# Debut release version, cut with the owner present (29/12/2026
+# rehearsal); the engine reports the same "0.1.0".
+version = "0.1.0"
+description = "Sapya — a fast, dependency-free computer algebra engine"
+readme = "python/README.md"
+# PEP 639: SPDX expression, licence text shipped via license-files.
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+requires-python = ">=3.9"
+keywords = ["computer-algebra", "symbolic-mathematics", "cas", "integration"]
+# No License :: classifier: deprecated in favour of the SPDX
+# expression above (PEP 639).
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Science/Research",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: C++",
+    "Programming Language :: Python :: 3",
+    "Topic :: Scientific/Engineering :: Mathematics",
+]
+
+[project.urls]
+Homepage = "https://github.com/sapya-cas/sapya"
+
+# The package lives in python/; setup.py compiles the C++ engine into
+# sapya/libsapya.so (loaded through ctypes, standard library only) and
+# forces a platform wheel, since the .so is architecture-specific even
+# though no CPython extension module is built.
+[tool.setuptools]
+package-dir = { "" = "python" }
+packages = ["sapya"]
+
+# Ship the type stubs and the PEP 561 marker with the package.
+[tool.setuptools.package-data]
+sapya = ["*.pyi", "py.typed"]
