@@ -9,57 +9,46 @@
 # Sapya
 
 **Sapya** (pronounced *sah-PEE-ah*, from Tupi-Guarani *sapy'a* —
-"suddenly, in an instant") is a fast, dependency-free computer algebra
-engine written in C++23. It evaluates expressions numerically at
-bytecode speed and, when it can, finds closed-form antiderivatives,
-solutions and simplifications symbolically — falling back to
-high-accuracy quadrature when it cannot, and saying so honestly.
+"suddenly, in an instant") is a fast, dependency-free computer
+algebra engine written in C++23. It evaluates expressions
+numerically at bytecode speed and, when it can, finds closed-form
+antiderivatives, solutions and simplifications symbolically —
+falling back to high-accuracy quadrature when it cannot, and saying
+so honestly. Side conditions travel with every symbolic result as
+separate data, never buried in the printed form.
 
 Two design pillars:
 
 1. **Completeness** — one engine for everyday calculation, research
    integrals, ODEs, linear algebra, transforms and statistics.
-2. **Speed** — a single ~6 MB binary, no external dependencies, only
-   the C++ standard library.
+2. **Speed** — a single binary, no external dependencies, only the
+   C++ standard library; portable by design (no per-architecture
+   SIMD intrinsics — the compiler vectorises).
 
 ## Status
 
-Pre-release. The integration core currently solves **705/705** of the
-Timofeev test set (the 705 indefinite integrals from the Rubi test
-suite) in closed form, both with numeric parameters and with the
-original symbolic parameters kept. Work is ongoing: algebraic core,
-nonlinear ODEs, statistics and product polish are still in progress.
+First public release: **0.1.0**. Measured coverage as of
+31/12/2026 (methods and caveats in [BENCHMARKS.md](BENCHMARKS.md)):
 
-## Benchmark: Timofeev integrals vs. free CAS
+- **Integration:** 705/705 closed forms on the Timofeev test set
+  (the 705 indefinite integrals from the Rubi test suite), both
+  with parameters fixed numerically and with the original symbolic
+  parameters kept; 637/705 (90.4%) at grade A under a lean-form
+  proxy for the Abbasi grading (a proxy, not the official grade);
+  1,688/1,827 (92.4%) across twelve independent integral suites.
+- **ODEs:** 18,799/28,076 (66.9%) symbolic coverage on the Abbasi
+  ODE suite, counting only residual-verified explicit solutions —
+  implicit or parametric forms are not counted as solved. This
+  front returns after the debut, aiming at 80%.
+- **Elsewhere:** algebraic core (factorisation, Groebner bases,
+  polynomial systems), multivariable calculus with exact critical
+  points, LAPACK-grade eigenvalues and matrix functions,
+  transforms, and numeric statistics are in; statistics and the
+  full Rubi suite are the known thin fronts.
 
-All 705 Timofeev integrals (numeric parameters), same machine
-(~1.5 shared vCPU), 10 s timeout per integral, structural criterion
-(closed form = no unevaluated integral in the result), December 2026.
-Competitors ran as persistent processes (pure evaluation time, no
-per-case startup — generous to them); Sapya's time is the full table
-run. Timeout cases count as 10 s, so competitor totals are floors.
-Parallel load during measurement inflates absolute times; the
-closed-form counts are unaffected except possibly borderline timeouts.
-
-| CAS | Closed | Timeouts (10 s) | Total time |
-|---|---|---|---|
-| **Sapya** | **705/705** | 0 | **3.8 s** |
-| FriCAS 1.3.10 | 659/705 | 20 | 328 s |
-| Giac 1.9.0 | 606/705 | 8 | 181 s |
-| Maxima 5.46.0 | 586/705 | 10 | 192 s |
-| SymPy 1.12 | 438/705 | 137 | 2,267 s |
-
-Caveats, honestly: this is one test set, with numeric parameters;
-competitors also solve the general symbolic case when they close, and
-with a larger timeout some of their timeouts would close at the cost
-of minutes. Sapya also closes 705/705 with symbolic parameters kept.
-On a separate 200-case suite built around two families that used to
-hang Sapya (a deliberately unfavourable-to-us selection), Sapya
-closed 131 cases in 2.0 s with no timeouts, vs. Maxima 79, FriCAS 62,
-Giac 51 and SymPy 48.
-
-Full dated measurements (grade-A proxy, independent suites, ODE suite,
-full-Rubi sampling): see [BENCHMARKS.md](BENCHMARKS.md).
+Every closed form is verified before it is accepted (derivative
+checks against the integrand, residual checks for ODE solutions),
+and a clean error is always preferred to a plausible wrong answer.
 
 ## Build
 
@@ -68,31 +57,96 @@ Requires a C++23 compiler (g++ or clang++). No dependencies.
 ```sh
 sh build.sh        # produces ./calc
 ./calc --selftest  # symbolic vs numeric sanity checks
+./calc --help      # full function list
 ```
 
-## Usage
+## Command line
 
 ```sh
-./calc "2+3*4"                       # 14
-./calc "int(x^2,1)" 2                # integral of x^2 from 0 to 2 = 2.666...
-./calc "int(exp(x)/(1-cos(x)),1)" 1  # closed form via hypergeometric 2F1
-./calc "int(x^2*sin(x),1)" 1 200000  # also benchmarks ns/eval
-./calc --help                        # full function list
+./calc "2+3*4"                    # 14
+./calc "int(x^2,0,1)"             # 0.333333333333333
+./calc "int(x^2*sin(x),1)" 1      # integral from 0 to x, at x=1
+./calc "solve(a*x+b,-inf,inf)"    # -(b/a), conditions: a != 0
+./calc "dsolve(a*y+b)"            # C1*exp(a*x)-b/a, conditions: a != 0
+./calc --assume "a>0" "simplify(abs(a))"   # a
 ```
 
 Expressions are evaluated at `x` (default 0). `int(f,1)` is the
-antiderivative/integral from 0 to `x`; unknown identifiers become
-symbolic parameters, and results print in symbolic form with their
-validity conditions when needed (`--assume a>0` declares signs).
+antiderivative/integral from 0 to `x`; `int(f,1,a,b)` is the
+definite integral. Unknown identifiers become symbolic parameters,
+and results print in symbolic form with their validity conditions
+when needed (`--set a=2` binds a parameter, `--assume "a>0"`
+declares its sign).
+
+## Python
+
+The same engine ships as a Python package over a small C ABI,
+loaded through `ctypes` — standard library only, no Python
+dependencies. Symbolic results keep their free parameters and
+carry their side conditions as separate data:
+
+```python
+import sapya
+
+r = sapya.eval("solve(a*x+b,-inf,inf)")
+r.text        # '-(b/a)'
+r.conditions  # ('a != 0',)
+
+sapya.eval("sin(x)", x=1).value               # 0.8414709848078965
+list(sapya.eval_many("sin(x)", [0.0, 1.0]))   # [0.0, 0.8414709848078965]
+```
+
+Packaging: a Linux x86_64 wheel (generic `x86-64-v2`,
+manylinux_2_39 as built — glibc 2.39 or newer) carrying the
+compiled engine, and a source distribution that compiles the
+C++23 engine at install time. Python 3.9 or newer. See
+`python/README.md` for the full API.
+
+## Expression limits (0.1.0)
+
+To keep the engine safe to embed — a hostile or accidental input must
+never crash the host process, including a Python interpreter with a
+small stack — the parser enforces a few size limits. Exceeding one is
+a clean error naming the limit, never a crash or a wrong answer:
+
+- **Nesting: 64 levels** of parentheses or function calls. This is
+  the limit with real teeth: a high-degree polynomial in Horner form
+  nests one level per degree, so degree 80 in Horner form is refused
+  (degree 64 works), and so are deep continued fractions and nested
+  radicals. Grouping does not help here, because grouping does not
+  reduce depth. Raising this ceiling safely is queued for after the
+  debut release.
+- **Expression tree depth: 256 levels.** This is what a long flat,
+  ungrouped chain hits first: a sum or product of 256 terms/factors
+  evaluates, 257 is refused. Here grouping *is* the workaround — a
+  balanced grouping keeps the tree shallow, and a grouped sum of
+  16,384 terms evaluates fine. Long sign chains hit the same depth
+  limit (255 signs evaluate, 256 are refused).
+- Parser-level backstops behind those two: a single flat chain is
+  capped at **4,096 terms/factors** and sign/exponent recursion at
+  **512 levels**, so pathological or generated input is refused
+  before it can endanger the host stack.
+
+Ordinary expressions are unaffected: speed and results on everyday
+input are exactly what the benchmarks measure, and breadth is fine
+as long as long chains are grouped.
+
+Branch conventions: where a real-valued function has a complex
+principal value, the numeric result is its real part — for
+example `dilog(2)` returns Re Li2(2) = 2.46740110027234, with
+the imaginary part (−π·ln 2) not reported. Symbolic results
+keep their side conditions, so the domain where a form is
+valid is always stated.
 
 ## AI assistance
 
-This project was developed with substantial AI assistance: the engine
-was designed, implemented and tested in pair-programming sessions
-between the author and an AI assistant, with every result verified
-against independent references (mpmath at 30–40 digits, derivative
-checks, full-table regression gates). The author directs the project,
-sets the targets and approves every change that lands.
+This project was developed with substantial AI assistance: the
+engine was designed, implemented and tested in pair-programming
+sessions between the author and an AI assistant, with every result
+verified against independent references (mpmath at 30–40 digits,
+derivative checks, full-table regression gates). The author
+directs the project, sets the targets and approves every change
+that lands.
 
 ## Licence
 

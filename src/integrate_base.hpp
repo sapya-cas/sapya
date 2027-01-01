@@ -7,6 +7,104 @@
 // the state comment in symbolic.hpp. antiderEnter returns
 // false when the call must refuse outright (budget exhausted
 // or memoised failure); antiderLeave must run on every path.
+// Round 618: structural-hash failure memo, persistent across
+// sessions (see AntiderFailKey in symbolic.hpp).
+inline std::uint64_t Engine::structHash(Id root) {
+    // Iterative post-order: integrand trees built by repeated
+    // transforms can be deep enough to overflow a recursive walk.
+    auto mix = [](std::uint64_t h, std::uint64_t v) {
+        h ^= v + 0x9e3779b97f4a7c15ull + (h << 6) + (h >> 2);
+        return h;
+    };
+    if (root >= structHashCache.size())
+        structHashCache.resize(t.size(), 0);
+    if (structHashCache[root]) return structHashCache[root];
+    std::vector<std::pair<Id, bool>> stack;
+    stack.emplace_back(root, false);
+    while (!stack.empty()) {
+        const auto [i, expanded] = stack.back();
+        stack.pop_back();
+        if (i >= structHashCache.size())
+            structHashCache.resize(t.size(), 0);
+        if (structHashCache[i]) continue;
+        const Node nd = t[i];
+        Id kids[3];
+        int nk = 0;
+        switch (nd.op) {
+            case Op::Const: case Op::Var: case Op::VarY: case Op::VarYp:
+            case Op::VarZ: case Op::VarU: case Op::Param:
+                break;  // leaves (child slots are dummy zeroes)
+            case Op::Add: case Op::Sub: case Op::Mul: case Op::Div:
+            case Op::Pow: case Op::Hypot: case Op::Atan2: case Op::Max:
+            case Op::Min: case Op::Hyp2F1: case Op::CDilog:
+            case Op::AppellF1: case Op::CGammaInc: case Op::SCHyp2F1:
+                kids[nk++] = nd.a; kids[nk++] = nd.b;
+                break;
+            case Op::Int: case Op::Pw:
+                kids[nk++] = nd.a; kids[nk++] = nd.b; kids[nk++] = nd.c;
+                break;
+            default:  // unary, child in a
+                kids[nk++] = nd.a;
+                break;
+        }
+        if (!expanded) {
+            stack.emplace_back(i, true);
+            for (int k = 0; k < nk; ++k) {
+                const Id c = kids[k];
+                if (c >= structHashCache.size())
+                    structHashCache.resize(t.size(), 0);
+                if (!structHashCache[c]) stack.emplace_back(c, false);
+            }
+            continue;
+        }
+        std::uint64_t h = 0xcbf29ce484222325ull;
+        h = mix(h, static_cast<std::uint64_t>(nd.op) + 1);
+        h = mix(h, static_cast<std::uint64_t>(
+                       static_cast<std::int64_t>(nd.n)));
+        // Node::v carries the Const value and the special-function
+        // kind (bessely vs besselj etc.); hash it as double +
+        // residual so long-double values beyond double precision
+        // stay apart.
+        const double vd = static_cast<double>(nd.v);
+        std::uint64_t vb;
+        std::memcpy(&vb, &vd, sizeof vb);
+        h = mix(h, vb);
+        const double vr =
+            static_cast<double>(nd.v - static_cast<long double>(vd));
+        std::memcpy(&vb, &vr, sizeof vb);
+        h = mix(h, vb);
+        static constexpr std::uint64_t kSalt[3] = {
+            0, 0x517cc1b727220a95ull, 0x2545f4914f6cdd1dull};
+        for (int k = 0; k < nk; ++k)
+            h = mix(h, structHashCache[kids[k]] ^ kSalt[k]);
+        if (h == 0) h = 1;
+        structHashCache[i] = h;
+    }
+    return structHashCache[root];
+}
+inline std::uint64_t Engine::antiderCtxHash() {
+    auto mix = [](std::uint64_t h, std::uint64_t v) {
+        h ^= v + 0x9e3779b97f4a7c15ull + (h << 6) + (h >> 2);
+        return h;
+    };
+    std::uint64_t h = 0x84222325cbf29ce4ull;
+    h = mix(h, conds.size());
+    for (const Cond& c : conds) {
+        h = mix(h, static_cast<std::uint64_t>(
+                       static_cast<std::int64_t>(c.kind)));
+        h = mix(h, structHash(c.e));
+        h = mix(h, structHash(c.lo) ^ 0x517cc1b727220a95ull);
+        h = mix(h, structHash(c.hi) ^ 0x2545f4914f6cdd1dull);
+    }
+    h = mix(h, paramVals.size() ^ 0xa5a5a5a5a5a5a5a5ull);
+    for (long double v : paramVals) {
+        const double vd = static_cast<double>(v);
+        std::uint64_t vb;
+        std::memcpy(&vb, &vd, sizeof vb);
+        h = mix(h, vb);  // NaN (unbound) hashes as its bit pattern
+    }
+    return h;
+}
 inline bool Engine::antiderEnter(Id i, int depth, int kind, bool& top,
                   Engine::AntiderFailKey& key) {
     top = antiderActive == 0;
@@ -15,7 +113,7 @@ inline bool Engine::antiderEnter(Id i, int depth, int kind, bool& top,
         antiderArena0 = t.size();
         antiderBudgetHit = false;
         antiderMemoHits = 0;
-        antiderFailMemo.clear();
+        // Round 618: antiderFailMemo intentionally not cleared.
         antiderCallCap = kAntiderCallBudget;
         antiderArenaCap = kAntiderArenaBudget;
         if (const char* e = std::getenv("CALC_ANTIDER_BUDGET")) {
@@ -29,12 +127,14 @@ inline bool Engine::antiderEnter(Id i, int depth, int kind, bool& top,
     }
     ++antiderActive;
     ++antiderCalls;
+    if (dsolveBudgetHit) antiderBudgetHit = true;  // round 638
     if (antiderBudgetHit || antiderCalls > antiderCallCap ||
         t.size() - antiderArena0 > antiderArenaCap) {
         antiderBudgetHit = true;
         return false;
     }
-    key = AntiderFailKey {i, depth, kind, paramForce, conds.size()};
+    key = AntiderFailKey {structHash(i), antiderCtxHash(), depth,
+                          kind, paramForce};
     if (antiderFailMemo.contains(key)) {
         ++antiderMemoHits;
         return false;
@@ -46,7 +146,7 @@ inline void Engine::antiderLeave(bool top, bool entered, const Engine::AntiderFa
     if (entered && r == NIL && !antiderBudgetHit)
         antiderFailMemo.insert(key);
     --antiderActive;
-    if (top && std::getenv("CALC_ANTIDER_STATS"))
+    if (top && envFlagOn("CALC_ANTIDER_STATS"))
         std::fprintf(stderr,
                      "antider stats: calls=%lld arena=%zu "
                      "memo_hits=%lld budget_hit=%d ok=%d\n",
@@ -55,11 +155,11 @@ inline void Engine::antiderLeave(bool top, bool entered, const Engine::AntiderFa
                      r != NIL ? 1 : 0);
 }
 
-// ∫ (r1 x + r0)/(x² + b x + c) dx. Template em T (item 9, parte 3):
-// a instanciação double reproduz exatamente o comportamento antigo
-// (no padrão, cst(k) com k double; a parte 2 já não é mais necessária
-// aqui — o modo preciso chama quadFracL com coeficientes long double
-// desde a origem, em vez de recalcular kL a partir de doubles).
+// ∫ (r1 x + r0)/(x² + b x + c) dx. Template on T (item 9, part 3):
+// the double instantiation reproduces exactly the old behaviour
+// (in standard mode, cst(k) with k double; part 2 is no longer needed
+// here — precise mode calls quadFracL with long double coefficients
+// from the start, instead of recomputing kL from doubles).
 template <typename T> inline Id Engine::quadFracT(T r1, T r0, T b, T c) {
     const T disc = b * b - T(4) * c, scale = b * b + std::abs(c) + T(1e-300);
     Id res = NIL;
@@ -83,10 +183,10 @@ template <typename T> inline Id Engine::quadFracT(T r1, T r0, T b, T c) {
 inline Id Engine::quadFrac(double r1, double r0, double b, double c) { return quadFracT<double>(r1, r0, b, c); }
 inline Id Engine::quadFracL(long double r1, long double r0, long double b, long double c) { return quadFracT<long double>(r1, r0, b, c); }
 
-// ∫ N/D dx para D de grau 1..3, ou (quadratica)^n com n <= 110 (grau ate 220).
-// Template em T (item 9, parte 3): a instanciação double reproduz
-// exatamente o comportamento antigo; a long double extrai e calcula os
-// coeficientes racionais em ~19 dígitos no modo preciso.
+// ∫ N/D dx for D of degree 1..3, or (quadratic)^n with n <= 110 (degree up to 220).
+// Template on T (item 9, part 3): the double instantiation reproduces
+// exactly the old behaviour; the long double one extracts and computes the
+// rational coefficients to ~19 digits in precise mode.
 template <typename T> inline Id Engine::ratIntegrateBaseT(std::vector<T> N, std::vector<T> D) {
     ptrim(N);
     ptrim(D);
@@ -117,7 +217,7 @@ template <typename T> inline Id Engine::ratIntegrateBaseT(std::vector<T> N, std:
         const T r = cubicRealRootT<T>(D[2], D[1], D[0]);
         const T q1 = D[2] + r, q0 = D[1] + r * q1;
         const T qr = r * r + q1 * r + q0;
-        if (std::abs(qr) < T(1e-9) * (T(1) + std::abs(r))) return NIL;  // raiz repetida: nao tratado
+        if (std::abs(qr) < T(1e-9) * (T(1) + std::abs(r))) return NIL;  // repeated root: not handled
         std::vector<T> Rr = R;
         Rr.resize(3, T(0));
         const T A = peval(Rr, r) / qr;
@@ -125,24 +225,24 @@ template <typename T> inline Id Engine::ratIntegrateBaseT(std::vector<T> N, std:
         const T B = S2, C = S1 + r * B;
         (void)S0;
         frac = plus(A != 0 ? mul(cst(A), lnAbs(linNodeT<T>(T(1), -r))) : NIL, quadFracT<T>(B, C, q1, q0));
-    } else if (dd % 2 == 0 && dd >= 4) {  // denominador = (x^2 + b x + c)^n, n = dd/2 (fracoes parciais + reducao)
-        // generaliza os ramos Q^2/Q^3/Q^4: I_n arbitrario via
+    } else if (dd % 2 == 0 && dd >= 4) {  // denominator = (x^2 + b x + c)^n, n = dd/2 (partial fractions + reduction)
+        // generalises the Q^2/Q^3/Q^4 branches: arbitrary I_n via
         // d/dx[(2x+b)/Q^(n-1)] = (6-4n)/Q^(n-1) + (n-1)Delta/Q^n, Delta = 4c-b^2
         const int n = dd / 2;
         const T b = D[static_cast<std::size_t>(dd - 1)] / T(n);
         T c = (D[static_cast<std::size_t>(dd - 2)] - T(n) * T(n - 1) / T(2) * b * b) / T(n);
-        // Item 11, parte 1 (MDC): D = Q^n tem fatores repetidos, logo
-        // MDC(D, D') e nao-constante. A formula de c acima sofre
-        // cancelamento catastrofico quando o c verdadeiro e 0 (ex.:
-        // D = x^2(5-6x)^2: c sai -5,55e-17 em vez de 0) e o Q(0) != 0
-        // espurio faz F(0) sair finito e enorme (~1e14) em vez de
-        // singular — o integral() subtrai essa constante espuria da
-        // primitiva (bug #162 do Timofeev: int(1/(x^2*(5-6*x)^2),1)
-        // devolvia a constante ~7,72e14). Se |c| ja esta no nivel do
-        // ruido de arredondamento, o MDC confirma os fatores repetidos
-        // e c e zerado; a verificacao Q^n == D abaixo valida o valor
-        // zerado. O MDC so roda nesse caso-limite (c saudavel nao paga
-        // o custo e nao muda de comportamento).
+        // Item 11, part 1 (GCD): D = Q^n has repeated factors, so
+        // GCD(D, D') is non-constant. The formula for c above suffers
+        // catastrophic cancellation when the true c is 0 (e.g.:
+        // D = x^2(5-6x)^2: c comes out -5.55e-17 instead of 0) and the spurious
+        // Q(0) != 0 makes F(0) finite and huge (~1e14) instead of
+        // singular — integral() subtracts that spurious constant from the
+        // antiderivative (Timofeev bug #162: int(1/(x^2*(5-6*x)^2),1)
+        // returned the constant ~7.72e14). If |c| is already at the level of
+        // rounding noise, the GCD confirms the repeated factors
+        // and c is zeroed; the Q^n == D check below validates the zeroed
+        // value. The GCD only runs in this borderline case (a healthy c does not pay
+        // the cost and does not change behaviour).
         {
             const T csc = b * b + std::abs(D[static_cast<std::size_t>(dd - 2)]) + T(1);
             if (std::abs(c) <= T(1e-12) * csc) {
@@ -151,7 +251,7 @@ template <typename T> inline Id Engine::ratIntegrateBaseT(std::vector<T> N, std:
                 if (!G.empty() && G.size() >= 2) c = T(0);
             }
         }
-        // verifica D == Q^n por multiplicacao polinomial
+        // check D == Q^n by polynomial multiplication
         std::vector<T> qn {T(1)};
         const std::vector<T> qv {c, b, T(1)};
         for (int k = 0; k < n; ++k) qn = pmul(qn, qv);
@@ -161,15 +261,15 @@ template <typename T> inline Id Engine::ratIntegrateBaseT(std::vector<T> N, std:
             if (std::abs(qn[k] - D[k]) > T(1e-9) * sc) ok = false;
         if (!ok) return NIL;
         const T disc = b * b - T(4) * c;
-        if (std::abs(disc) < T(1e-12) * (b * b + std::abs(c) + T(1e-300))) return NIL;  // Q com raiz dupla: nao tratado
-        // discriminador (rodada 102): se Q > 0 em [0,1] e Qmin^n > 1e12,
-        // a integral em [0,1] e <= 1/Qmin^n < 1e-12 e fica abaixo do piso
-        // absoluto da forma fechada (termos O(1) cancelando): recusar o
-        // ramo Q^n e deixar a quadratura, mais rapida e mais precisa
-        // nessa familia (ex.: x^2+2x+2, Qmin=2: em n=48 o valor ~7,4e-17
-        // saia 0 em x=1 e com sinal trocado em x=1,3; a soma do lote
-        // marcava ~1,9e-12 de ruido). Q com raiz em [0,1] (Qmin <= 0)
-        // mantem o comportamento anterior.
+        if (std::abs(disc) < T(1e-12) * (b * b + std::abs(c) + T(1e-300))) return NIL;  // Q with a double root: not handled
+        // discriminator (round 102): if Q > 0 on [0,1] and Qmin^n > 1e12,
+        // the integral on [0,1] is <= 1/Qmin^n < 1e-12 and lies below the
+        // absolute floor of the closed form (O(1) terms cancelling): refuse the
+        // Q^n branch and leave it to quadrature, faster and more accurate
+        // in this family (e.g.: x^2+2x+2, Qmin=2: at n=48 the value ~7.4e-17
+        // came out 0 at x=1 and with flipped sign at x=1.3; the batch sum
+        // showed ~1.9e-12 of noise). Q with a root in [0,1] (Qmin <= 0)
+        // keeps the previous behaviour.
         {
             T qmin = std::min(c, T(1) + b + c);
             const T xv = -b / T(2);
@@ -181,7 +281,7 @@ template <typename T> inline Id Engine::ratIntegrateBaseT(std::vector<T> N, std:
         }
         const T dl = T(4) * c - b * b;  // = -disc
         const Id Qn = add(add(ipw(X, 2), mul(cst(b), X)), cst(c));
-        // potencias Q^0..Q^(n-1) como nos e como coeficientes
+        // powers Q^0..Q^(n-1) as nodes and as coefficients
         std::vector<Id> qpow(static_cast<std::size_t>(n));
         qpow[0] = cst(1.0);
         for (int k = 1; k < n; ++k) qpow[static_cast<std::size_t>(k)] = mul(qpow[static_cast<std::size_t>(k - 1)], Qn);
@@ -197,7 +297,7 @@ template <typename T> inline Id Engine::ratIntegrateBaseT(std::vector<T> N, std:
                 mul(mul(linNodeT<T>(T(2), b), cst(T(1) / ((p - 1) * dl))), invQ),
                 mul(cst((T(4) * p - T(6)) / ((p - 1) * dl)), Ip[static_cast<std::size_t>(p - 1)]));
         }
-        // fracoes parciais: R = Σ (A_m x + B_m) Q^m, de m = n-1 ate 0 (triangular)
+        // partial fractions: R = Σ (A_m x + B_m) Q^m, from m = n-1 down to 0 (triangular)
         std::vector<T> res = R;
         res.resize(static_cast<std::size_t>(dd), T(0));
         frac = NIL;
@@ -220,35 +320,35 @@ template <typename T> inline Id Engine::ratIntegrateBaseT(std::vector<T> N, std:
             }
         }
     } else {
-        return NIL;  // grau 5, 7 ou outro denominador nao tratado
+        return NIL;  // degree 5, 7 or another unhandled denominator
     }
     return plus(polyPart, frac);
 }
-// ======== item 11 (nucleo algebrico), parte 3: fracoes parciais gerais ========
-// Raizes (complexas) de um polinomio monico por Durand-Kerner, com
-// polimento de Newton e verificacao do residuo. false se nao convergir
-// (o chamador volta para a quadratura). Nao e a regra de partes
-// polinomial proibida (rodadas 7/8) — e algebra de polinomios, sem
-// expansao que cancele.
-template <typename T> inline bool Engine::polyRootsDKT(const std::vector<T>& D, std::vector<std::complex<T>>& roots) {
+// ======== item 11 (algebraic core), part 3: general partial fractions ========
+// Roots (complex) of a monic polynomial by Durand-Kerner, with
+// Newton polishing and residual check. false if it does not converge
+// (the caller falls back to quadrature). This is not the forbidden
+// polynomial by-parts rule (rounds 7/8) — it is polynomial algebra, with no
+// expansion that cancels.
+template <typename T> inline bool Engine::polyRootsDKT(const std::vector<T>& D, std::vector<std::complex<T>>& roots, int maxDeg) {
     const int d = static_cast<int>(D.size()) - 1;
-    if (d < 2 || d > 20) return false;
+    if (d < 2 || d > maxDeg) return false;  // (item 3, part 16) cap is a parameter: integration keeps 20, factor passes 40
     T mx = T(0);
     for (int i = 0; i < d; ++i) mx = std::max(mx, std::abs(D[static_cast<std::size_t>(i)]));
-    const T R = T(1) + mx;  // raio de Cauchy: todas as raizes tem |z| < R
-    // (parte 55) Raio inicial apertado: o raio de Cauchy 1+max|coef|
-    // explode quando o termo constante domina — ex.: (x^10+C)(x^9+C)
-    // com C=4e6 tem R ~ 1,6e13 para raizes de raio ~5 — e o DK,
-    // espiralando de longe, colapsa duas iteradas na mesma raiz
-    // (medido: (0, 4,57i) duas vezes; falta (-0,94, +5,33i)) — o
-    // factorPolyT falha em TODAS as sondas e o 2D/3D vai a erro
-    // (C=2e6 passa; C=4e6 falha em 17/17 sondas). O raio
-    // 2*max_k |a_ {d-k}|^ {1/k} tambem contem todas as raizes
-    // (|z| >= 2M -> |z|^d > soma |a||z|^ {d-k}, pois cada termo e
-    // <= (|z|/2)^k |z|^ {d-k} e soma 2^-k < 1) e fica ~2x o maior
-    // modulo de raiz. So o chute inicial muda (o criterio de parada
-    // e o polimento seguem com R); se M for 0 ou nao-finito, cai
-    // para o raio antigo.
+    const T R = T(1) + mx;  // Cauchy radius: all roots have |z| < R
+    // (part 55) Tight initial radius: the Cauchy radius 1+max|coef|
+    // explodes when the constant term dominates — e.g.: (x^10+C)(x^9+C)
+    // with C=4e6 has R ~ 1.6e13 for roots of radius ~5 — and DK,
+    // spiralling in from far away, collapses two iterates onto the same root
+    // (measured: (0, 4.57i) twice; (-0.94, +5.33i) missing) —
+    // factorPolyT fails on ALL probes and 2D/3D goes to error
+    // (C=2e6 passes; C=4e6 fails on 17/17 probes). The radius
+    // 2*max_k |a_ {d-k}|^ {1/k} also contains all roots
+    // (|z| >= 2M -> |z|^d > sum |a||z|^ {d-k}, since each term is
+    // <= (|z|/2)^k |z|^ {d-k} and sum 2^-k < 1) and stays ~2x the largest
+    // root modulus. Only the initial guess changes (the stopping criterion
+    // and polishing still use R); if M is 0 or non-finite, fall back
+    // to the old radius.
     T Rinit = R;
     {
         long double M = 0;
@@ -262,17 +362,17 @@ template <typename T> inline bool Engine::polyRootsDKT(const std::vector<T>& D, 
     roots.assign(static_cast<std::size_t>(d), std::complex<T>(0, 0));
     std::complex<T> w(T(0.4), T(0.9)), pw(1, 0);
     for (int k = 0; k < d; ++k) { roots[static_cast<std::size_t>(k)] = Rinit * pw; pw *= w; }
-    // (parte 43) Avaliacao em long double: com T == double, o Horner
-    // sobre os coeficientes expandidos (escala ~1e8, ex.: x^10 + 7x^9
-    // + 40353606x + 282475242) tem ruido absoluto ~1e-7, e duas raizes
-    // reais separadas por ~2e-8 (ex.: -7 e -6,99999998 em
-    // (x^9+40353606)(x+7)) saem da bissecao de separacao com erro
-    // ~2e-7 — o bastante para a cadeia nonica falhar (o erro amplifica
-    // por 7^8 no coeficiente j e ~120x na interpolacao nonica, acima
-    // do tolOf). Em long double o ruido cai para ~1e-10 e a bissecao
-    // localiza as raizes a ~1e-10. So a avaliacao muda de precisao
-    // (o resto da iteracao DK/Newton segue em T); com T == long double
-    // e a mesma aritmetica de antes.
+    // (part 43) Evaluation in long double: with T == double, Horner
+    // over the expanded coefficients (scale ~1e8, e.g.: x^10 + 7x^9
+    // + 40353606x + 282475242) has absolute noise ~1e-7, and two real roots
+    // separated by ~2e-8 (e.g.: -7 and -6.99999998 in
+    // (x^9+40353606)(x+7)) come out of the separation bisection with error
+    // ~2e-7 — enough for the nonic chain to fail (the error amplifies
+    // by 7^8 in coefficient j and ~120x in the nonic interpolation, above
+    // tolOf). In long double the noise drops to ~1e-10 and bisection
+    // locates the roots to ~1e-10. Only the evaluation precision changes
+    // (the rest of the DK/Newton iteration stays in T); with T == long double
+    // it is the same arithmetic as before.
     std::vector<long double> DL(D.size());
     for (std::size_t i = 0; i < D.size(); ++i) DL[i] = static_cast<long double>(D[i]);
     auto pevalCL = [&](std::complex<long double> z) {
@@ -284,26 +384,26 @@ template <typename T> inline bool Engine::polyRootsDKT(const std::vector<T>& D, 
         const std::complex<long double> r = pevalCL(std::complex<long double>(static_cast<long double>(z.real()), static_cast<long double>(z.imag())));
         return std::complex<T>(static_cast<T>(r.real()), static_cast<T>(r.imag()));
     };
-    // (parte 55) Parada na escala das raizes: o criterio antigo
-    // 1e-13*(1+R) usa o raio de Cauchy, que explode com o termo
-    // constante (C=4e6 -> tol 1,6) e para o DK com as raizes so ~0,5
-    // exatas — o polimento de Newton diverge dai (medido: uma raiz
-    // vai para z~24, |P|~2e26, e o residuo reprova). A parada certa
-    // e 1e-13*(1+Rinit), com piso 1e-16*(1+R) para nao exigir abaixo
-    // do piso de ruido dos pares de raizes proximas (parte 43: as
-    // correcoes pairam em ~1e-9 e o piso 3e-5 mantem a parada de
-    // antes; sem o piso o DK bateria 400 iteracoes e voltaria false).
-    // (parte 58) Teto do piso na escala das raizes: o piso 1e-16*(1+R)
-    // usa a escala dos COEFICIENTES (R = 1+max|coef|); quando o termo
-    // constante domina (C=1e8 -> R~1e16) o piso vira 1,0 e o DK para
-    // com as raizes ~1 erradas — o Newton nao as recupera (residuo
-    // ~1e18, reprovado) e o factorPolyT falha em TODAS as sondas
-    // (decico x nonico 2D com C>=9e7 ia a erro limpo em 0,03 s).
-    // O piso existe para os pares de raizes quase coincidentes da
-    // parte 43 (correcoes pairam em ~1e-9); o teto 1e-9*(1+Rinit)
-    // mantem o DK acima desse patamar e abaixo do erro que o Newton
-    // nao conserta (~0,5).
-    const T dkTol55 = std::min(T(0.5), std::max(T(1e-13) * (T(1) + Rinit), std::min(T(1e-16) * (T(1) + R), T(1e-9) * (T(1) + Rinit))));  // (parte 68) teto 0,5: o teto 1e-9*(1+Rinit) da parte 58 vira 200 quando Rinit ~ 2e11 (uma raiz em -1e11) e o DK para com as raizes pequenas (~17) erradas em ~200 — o Newton nao as recupera e o factorPolyT falha em TODAS as sondas; o teto 0,5 e o proprio limite da parte 58 ("abaixo do erro que o Newton nao conserta (~0,5)") e so morde quando Rinit > 5e8
+    // (part 55) Stopping at the root scale: the old criterion
+    // 1e-13*(1+R) uses the Cauchy radius, which explodes with the constant
+    // term (C=4e6 -> tol 1.6) and stops DK with the roots only ~0.5
+    // accurate — Newton polishing diverges from there (measured: one root
+    // goes to z~24, |P|~2e26, and the residual rejects it). The right stop
+    // is 1e-13*(1+Rinit), with floor 1e-16*(1+R) so as not to demand below
+    // the noise floor of close root pairs (part 43: the
+    // corrections hover around ~1e-9 and the 3e-5 floor keeps the previous
+    // stopping; without the floor DK would hit 400 iterations and return false).
+    // (part 58) Cap on the floor at the root scale: the floor 1e-16*(1+R)
+    // uses the COEFFICIENT scale (R = 1+max|coef|); when the constant term
+    // dominates (C=1e8 -> R~1e16) the floor becomes 1.0 and DK stops
+    // with the roots ~1 off — Newton does not recover them (residual
+    // ~1e18, rejected) and factorPolyT fails on ALL probes
+    // (decic x nonic 2D with C>=9e7 went to clean refusal in 0.03 s).
+    // The floor exists for the near-coincident root pairs of
+    // part 43 (corrections hover around ~1e-9); the cap 1e-9*(1+Rinit)
+    // keeps DK above that plateau and below the error Newton
+    // cannot fix (~0.5).
+    const T dkTol55 = std::min(T(0.5), std::max(T(1e-13) * (T(1) + Rinit), std::min(T(1e-16) * (T(1) + R), T(1e-9) * (T(1) + Rinit))));  // (part 68) cap 0.5: the 1e-9*(1+Rinit) cap of part 58 becomes 200 when Rinit ~ 2e11 (one root at -1e11) and DK stops with the small roots (~17) off by ~200 — Newton does not recover them and factorPolyT fails on ALL probes; the 0.5 cap is part 58's own bound ("below the error Newton cannot fix (~0.5)") and only bites when Rinit > 5e8
     for (int it = 0; it < 400; ++it) {
         T worst = T(0);
         for (int i = 0; i < d; ++i) {
@@ -318,20 +418,20 @@ template <typename T> inline bool Engine::polyRootsDKT(const std::vector<T>& D, 
         if (worst <= dkTol55) break;
         if (it == 399) return false;
     }
-    for (int i = 0; i < d; ++i) {  // polimento de Newton (ate 60 passos)
-        // (parte 43) Eram 5 passos: bastam para raizes isoladas
-        // (convergencia quadratica), mas perto de um par de raizes
-        // reais separadas por ~2e-8 (ex.: -7 e -6,99999998 em
-        // (x^9+40353606)(x+7)) Newton converge so linearmente
-        // (fator ~1/2 por passo, como numa raiz dupla) — 5 passos
-        // deixam erro ~2e-7, que a cadeia nonica amplifica ate
-        // falhar. Com 60 passos o erro cai ate o piso de ruido da
-        // avaliacao em long double (~1e-10); raizes isoladas saem
-        // cedo pelo criterio de parada. A bissecao de separacao
-        // abaixo nao resgata este caso: a media m dos dois DK cai
-        // fora do par (erros assimetricos), logo nenhum [m-delta,m]
-        // ou [m,m+delta] contem uma so raiz e todos os delta sao
-        // pulados — o polimento longo e o mecanismo que resolve.
+    for (int i = 0; i < d; ++i) {  // Newton polishing (up to 60 steps)
+        // (part 43) It used to be 5 steps: enough for isolated roots
+        // (quadratic convergence), but near a pair of real roots
+        // separated by ~2e-8 (e.g.: -7 and -6.99999998 in
+        // (x^9+40353606)(x+7)) Newton converges only linearly
+        // (factor ~1/2 per step, as for a double root) — 5 steps
+        // leave error ~2e-7, which the nonic chain amplifies until
+        // it fails. With 60 steps the error drops to the noise floor of
+        // long double evaluation (~1e-10); isolated roots exit
+        // early by the stopping criterion. The separation bisection
+        // below does not rescue this case: the mean m of the two DK values falls
+        // outside the pair (asymmetric errors), so no [m-delta,m]
+        // or [m,m+delta] contains a single root and every delta is
+        // skipped — the long polishing is the mechanism that resolves it.
         for (int s = 0; s < 60; ++s) {
             std::complex<T> dp(0, 0);
             for (int k = d; k >= 1; --k) dp = dp * roots[static_cast<std::size_t>(i)] + D[static_cast<std::size_t>(k)] * T(k);
@@ -341,26 +441,26 @@ template <typename T> inline bool Engine::polyRootsDKT(const std::vector<T>& D, 
             if (std::abs(corr) <= T(1e-15) * (T(1) + std::abs(roots[static_cast<std::size_t>(i)]))) break;
         }
     }
-    // Separacao de raizes duplicadas pelo DK (parte 37): o DK colapsa
-    // duas raizes reais simples muito proximas (ex.: -4 e -3,99996512,
-    // separadas por 3,5e-5) na media das duas, devolvida duas vezes —
-    // Newton a partir de m+-delta nao as separa (o passo atravessa a
-    // raiz de cima e desliza para a de baixo, pois p' ~ 0 entre elas),
-    // e o factorPolyT devolve dois lineares identicos; a geracao de
-    // candidatos 2D perde o candidato verdadeiro e a fatoracao 2D/3D
-    // falha (ex.: (x^7+y^7+16384)*(x+y+5) em 2D e
-    // (x^7+y^7+z^7)*(x+y+z+1) em 3D). Para cada par (quase-)real com
-    // |zi-zj| <= 1e-7*(1+R), usa-se bissecao: m (a media) esta entre
-    // as duas raizes, logo p(m) tem o sinal "de dentro" e p(m+-delta)
-    // tem o sinal "de fora" quando delta ultrapassa a meia-separacao;
-    // bissecta-se [m-delta, m] e [m, m+delta] (delta na escada
-    // 1e-6..1e-3, do menor para o maior). Aceita-se quando as duas
-    // raizes sao distintas, com residuo pequeno e sem colidir com as
-    // demais raizes. Sem aceitacao, o par fica como esta (fail-soft).
-    // A verificacao do residuo abaixo revalida tudo.
+    // Separation of DK-duplicated roots (part 37): DK collapses
+    // two very close simple real roots (e.g.: -4 and -3.99996512,
+    // separated by 3.5e-5) onto their mean, returned twice —
+    // Newton from m+-delta does not separate them (the step crosses the
+    // upper root and slides to the lower one, since p' ~ 0 between them),
+    // and factorPolyT returns two identical linears; 2D candidate
+    // generation loses the true candidate and 2D/3D factorisation
+    // fails (e.g.: (x^7+y^7+16384)*(x+y+5) in 2D and
+    // (x^7+y^7+z^7)*(x+y+z+1) in 3D). For each (near-)real pair with
+    // |zi-zj| <= 1e-7*(1+R), use bisection: m (the mean) lies between
+    // the two roots, so p(m) has the "inside" sign and p(m+-delta)
+    // has the "outside" sign once delta exceeds the half-separation;
+    // bisect [m-delta, m] and [m, m+delta] (delta on the ladder
+    // 1e-6..1e-3, smallest to largest). Accept when the two
+    // roots are distinct, with small residual and no collision with the
+    // other roots. Without acceptance, the pair stays as is (fail-soft).
+    // The residual check below revalidates everything.
     {
         const T dupTol = T(1e-7) * (T(1) + R);
-        auto pevalR = [&](long double x) {  // (parte 43) long double: ver pevalCL acima
+        auto pevalR = [&](long double x) {  // (part 43) long double: see pevalCL above
             long double r = 0;
             for (int k = d; k >= 0; --k) r = r * x + DL[static_cast<std::size_t>(k)];
             return r;
@@ -415,7 +515,7 @@ template <typename T> inline bool Engine::polyRootsDKT(const std::vector<T>& D, 
             }
         }
     }
-    for (int i = 0; i < d; ++i) {  // verificacao do residuo
+    for (int i = 0; i < d; ++i) {  // residual check
         T sc = T(1), az = T(1);
         for (int k = 0; k <= d; ++k) { sc += std::abs(D[static_cast<std::size_t>(k)]) * az; az *= std::abs(roots[static_cast<std::size_t>(i)]); }
         if (std::abs(pevalC(roots[static_cast<std::size_t>(i)])) > T(1e-7) * sc) return false;
@@ -423,14 +523,14 @@ template <typename T> inline bool Engine::polyRootsDKT(const std::vector<T>& D, 
     return true;
 }
 
-// ∫ N/D dx por fracoes parciais gerais, para D livre de quadrados de
-// grau 4..16: raizes por Durand-Kerner -> fatores lineares (raiz real)
-// e quadraticos (par conjugado) -> coeficientes por sistema linear ->
-// cada termo cai no lnAbs/quadFrac existente. So roda quando o caminho
-// normal (dd <= 3 ou Q^n) e a Hermite ja recusaram; o MDC(D, D')
-// trivial garante D livre de quadrados (fatores repetidos sao da
-// Hermite). Cada passo e validado (produto dos fatores == D,
-// residuo do sistema linear); qualquer falha devolve NIL.
+// ∫ N/D dx by general partial fractions, for squarefree D of
+// degree 4..16: roots by Durand-Kerner -> linear factors (real root)
+// and quadratics (conjugate pair) -> coefficients by linear system ->
+// each term falls to the existing lnAbs/quadFrac. Only runs when the normal
+// path (dd <= 3 or Q^n) and Hermite have already refused; trivial GCD(D, D')
+// guarantees D squarefree (repeated factors belong to
+// Hermite). Every step is validated (product of factors == D,
+// linear-system residual); any failure returns NIL.
 template <typename T> inline Id Engine::ratIntegratePFT(std::vector<T> N, std::vector<T> D) {
     ptrim(N);
     ptrim(D);
@@ -451,16 +551,16 @@ template <typename T> inline Id Engine::ratIntegratePFT(std::vector<T> N, std::v
         R.resize(static_cast<std::size_t>(dd));
     }
     R.resize(static_cast<std::size_t>(dd), T(0));
-    {   // D tem que ser livre de quadrados (MDC com a derivada trivial)
+    {   // D must be squarefree (GCD with the derivative trivial)
         const std::vector<T> G = polyGCDT<T>(D, polyDerivT<T>(D));
         if (G.empty() || G.size() >= 2) return NIL;
     }
     std::vector<std::complex<T>> z;
     if (!polyRootsDKT<T>(D, z)) return NIL;
-    const T rtol = T(1e-8);  // tolerancia relativa p/ parte imaginaria
+    const T rtol = T(1e-8);  // relative tolerance for the imaginary part
     T rmax = T(1);
     for (const auto& zi : z) rmax = std::max(rmax, std::abs(zi));
-    for (int i = 0; i < dd; ++i)  // raizes quase coincidentes: mal condicionado
+    for (int i = 0; i < dd; ++i)  // near-coincident roots: ill-conditioned
         for (int j = i + 1; j < dd; ++j)
             if (std::abs(z[static_cast<std::size_t>(i)] - z[static_cast<std::size_t>(j)]) <= T(1e-6) * rmax) return NIL;
     struct Fac { bool lin; T r, p, q; };  // lin: (x - r); quad: x^2 + p x + q
@@ -480,14 +580,14 @@ template <typename T> inline Id Engine::ratIntegratePFT(std::vector<T> N, std::v
                 if (std::abs(zk.real() - zi.real()) <= rtol * (T(1) + std::abs(zi)) &&
                     std::abs(zk.imag() + zi.imag()) <= rtol * (T(1) + std::abs(zi))) { j = k; break; }
             }
-            if (j < 0) return NIL;  // raiz complexa sem conjugado: nao confiar
+            if (j < 0) return NIL;  // complex root without conjugate: do not trust
             const T a = zi.real(), b = std::abs(zi.imag());
             fac.push_back( {false, T(0), T(-2) * a, a * a + b * b});
             used[static_cast<std::size_t>(i)] = 1;
             used[static_cast<std::size_t>(j)] = 1;
         }
     }
-    {   // validacao: o produto dos fatores tem que reproduzir D
+    {   // validation: the product of factors must reproduce D
         std::vector<T> prod {T(1)};
         for (const Fac& f : fac)
             prod = pmul(prod, f.lin ? std::vector<T> {-f.r, T(1)} : std::vector<T> {f.q, f.p, T(1)});
@@ -496,8 +596,8 @@ template <typename T> inline Id Engine::ratIntegratePFT(std::vector<T> N, std::v
         for (std::size_t k = 0; k < D.size(); ++k)
             if (std::abs(prod[k] - D[k]) > T(1e-6) * sc) return NIL;
     }
-    // Sistema linear: R = soma dos termos (A_i ou B_j x + C_j) * (D / fator).
-    // Colunas: para fator linear, o cofator; para quadratico, x*cofator e cofator.
+    // Linear system: R = sum of terms (A_i or B_j x + C_j) * (D / factor).
+    // Columns: for a linear factor, the cofactor; for a quadratic, x*cofactor and cofactor.
     const int nu = dd;
     std::vector<std::vector<T>> M(static_cast<std::size_t>(dd), std::vector<T>(static_cast<std::size_t>(nu) + 1, T(0)));
     {
@@ -521,7 +621,7 @@ template <typename T> inline Id Engine::ratIntegratePFT(std::vector<T> N, std::v
         for (int k = 0; k < dd; ++k) M[static_cast<std::size_t>(k)][static_cast<std::size_t>(nu)] = R[static_cast<std::size_t>(k)];
     }
     std::vector<T> sol(static_cast<std::size_t>(nu), T(0));
-    {   // eliminacao de Gauss com pivoteamento parcial
+    {   // Gaussian elimination with partial pivoting
         for (int col = 0, row = 0; col < nu && row < dd; ++col, ++row) {
             int piv = row;
             for (int i = row + 1; i < dd; ++i)
@@ -541,12 +641,12 @@ template <typename T> inline Id Engine::ratIntegratePFT(std::vector<T> N, std::v
             sol[static_cast<std::size_t>(i)] = s / M[static_cast<std::size_t>(i)][static_cast<std::size_t>(i)];
         }
     }
-    {   // validacao do residuo: os coeficientes tem que reproduzir R
+    {   // residual validation: the coefficients must reproduce R
         const T sc = std::max(T(1), polyNormT<T>(R));
         for (int k = 0; k < dd; ++k) {
             T s = T(0);
-            // reconstroi a linha k a partir dos fatores (mesma base do sistema)
-            // usando os cofatores ja implicitos: soma direta por fator
+            // rebuild row k from the factors (same basis as the system)
+            // using the already-implicit cofactors: direct sum per factor
             int u = 0;
             for (const Fac& f : fac) {
                 const std::vector<T> fv = f.lin ? std::vector<T> {-f.r, T(1)} : std::vector<T> {f.q, f.p, T(1)};
@@ -580,10 +680,10 @@ template <typename T> inline Id Engine::ratIntegratePFT(std::vector<T> N, std::v
     Id polyPart = Q.empty() ? NIL : fromCoefT<T>(Q, 1);
     return plus(polyPart, frac);
 }
-// Caminho normal (dd <= 3 ou Q^n); se falhar, a reducao de Hermite
-// (item 11, parte 2) tenta denominadores com fatores repetidos gerais;
-// se falhar, as fracoes parciais gerais (parte 3) tentam D livre de
-// quadrados de grau 4..16.
+// Normal path (dd <= 3 or Q^n); if it fails, Hermite reduction
+// (item 11, part 2) tries denominators with general repeated factors;
+// if that fails, general partial fractions (part 3) try squarefree D of
+// degree 4..16.
 template <typename T> inline Id Engine::ratIntegrateT(std::vector<T> N, std::vector<T> D) {
     Id r = ratIntegrateBaseT<T>(N, D);
     if (r != NIL) return r;
@@ -594,11 +694,11 @@ template <typename T> inline Id Engine::ratIntegrateT(std::vector<T> N, std::vec
 inline Id Engine::ratIntegrate(std::vector<double> N, std::vector<double> D) { return ratIntegrateT<double>(std::move(N), std::move(D)); }
 inline Id Engine::ratIntegrateL(std::vector<long double> N, std::vector<long double> D) { return ratIntegrateT<long double>(std::move(N), std::move(D)); }
 
-// ∫ 1/sqrt(a x² + b x + c) dx, a != 0. Template em T (item 9, parte 8):
-// no modo preciso a, b, c e os coeficientes da primitiva saem em long
-// double; no padrão, a instanciação double reproduz exatamente o antigo
-// (a parte 2 já usava cstP/linNodeP aqui; o que faltava era a, b, c em
-// long double, que vinham de polyCoef em double via sqrtOfQuad/divSpecial).
+// ∫ 1/sqrt(a x² + b x + c) dx, a != 0. Template on T (item 9, part 8):
+// in precise mode a, b, c and the antiderivative coefficients come out in long
+// double; in standard mode, the double instantiation reproduces exactly the old
+// (part 2 already used cstP/linNodeP here; what was missing was a, b, c in
+// long double, which came from polyCoef in double via sqrtOfQuad/divSpecial).
 template <typename T> inline Id Engine::invSqrtQuadT(T a, T b, T c, Id P) {
     if (a > 0) {
         const T gam = c - b * b / (T(4) * a), sa = std::sqrt(a);
@@ -613,7 +713,7 @@ template <typename T> inline Id Engine::invSqrtQuadT(T a, T b, T c, Id P) {
 }
 inline Id Engine::invSqrtQuad(double a, double b, double c, Id P) { return invSqrtQuadT<double>(a, b, c, P); }
 inline Id Engine::invSqrtQuadL(long double a, long double b, long double c, Id P) { return invSqrtQuadT<long double>(a, b, c, P); }
-// ∫ sqrt(P), P de grau 2
+// ∫ sqrt(P), P of degree 2
 inline Id Engine::sqrtOfQuad(Id sq, Node nd) {
     if (kPrecise) {
         std::vector<long double> c;
@@ -634,7 +734,7 @@ inline Id Engine::sqrtOfQuad(Id sq, Node nd) {
     if (IS == NIL) return NIL;
     return add(dv(mul(linNode(2 * a, b), sq), cst(4 * a)), mul(cst((4 * a * c0 - b * b) / (8 * a)), IS));
 }
-// c / sqrt(P) e c / (1 + exp(L))
+// c / sqrt(P) and c / (1 + exp(L))
 inline Id Engine::divSpecial(Node nd) {
     if (!noX(nd.a)) return NIL;
     const Node dn = t[nd.b];
@@ -679,10 +779,10 @@ inline Id Engine::divSpecial(Node nd) {
     return NIL;
 }
 
-// ∫ sin^n, cos^n, tan^n (n>=2) de L = a x + b
-// Template em T (item 9, parte 10): a inclinação e os coeficientes
-// inteiros da recorrência em long double no modo preciso; no padrão,
-// a instanciação double reproduz o antigo (bit-idêntico).
+// ∫ sin^n, cos^n, tan^n (n>=2) of L = a x + b
+// Template on T (item 9, part 10): the slope and the integer
+// recurrence coefficients in long double in precise mode; in standard mode,
+// the double instantiation reproduces the old (bit-identical).
 template <typename T> inline Id Engine::trigPowT(Op op, Id L, T a, int n) {
     const Id sL = mk(Op::Sin, L), cL = mk(Op::Cos, L), tL = mk(Op::Tan, L);
     std::vector<Id> I(static_cast<std::size_t>(n) + 1);
@@ -705,15 +805,15 @@ template <typename T> inline Id Engine::trigPowT(Op op, Id L, T a, int n) {
 inline Id Engine::trigPow(Op op, Id L, double a, int n) { return trigPowT<double>(op, L, a, n); }
 inline Id Engine::trigPowL(Op op, Id L, long double a, int n) { return trigPowT<long double>(op, L, a, n); }
 
-// ∫ sin(L)^-n, cos(L)^-n, tan(L)^-n (n>=1) de L = a x + b
-// (integracao — madrugada 11/12, parte 7): reducao de potencias
-// negativas. csc: I_1 = ln|tan(L/2)|, I_2 = -cot L,
+// ∫ sin(L)^-n, cos(L)^-n, tan(L)^-n (n>=1) of L = a x + b
+// (integration — overnight 11/12, part 7): reduction of negative
+// powers. csc: I_1 = ln|tan(L/2)|, I_2 = -cot L,
 //   I_m = -cos L * sin(L)^(1-m)/(m-1) + (m-2)/(m-1) * I_ {m-2};
 // sec: I_1 = ln|tan(L/2+pi/4)|, I_2 = tan L,
 //   I_m = sin L * cos(L)^(1-m)/(m-1) + (m-2)/(m-1) * I_ {m-2};
 // cot: I_1 = ln|sin L|, I_2 = -cot L - L,
-//   I_m = -cot(L)^(m-1)/(m-1) - I_ {m-2}. (I_0 = L; divide por a.)
-// Template em T como trigPowT (item 9, parte 10).
+//   I_m = -cot(L)^(m-1)/(m-1) - I_ {m-2}. (I_0 = L; divide by a.)
+// Template on T as in trigPowT (item 9, part 10).
 template <typename T> inline Id Engine::trigPowNegT(Op op, Id L, T a, int n) {
     const Id sL = mk(Op::Sin, L), cL = mk(Op::Cos, L), tL = mk(Op::Tan, L);
     std::vector<Id> I(static_cast<std::size_t>(n) + 1);
@@ -740,17 +840,17 @@ template <typename T> inline Id Engine::trigPowNegT(Op op, Id L, T a, int n) {
 }
 inline Id Engine::trigPowNeg(Op op, Id L, double a, int n) { return trigPowNegT<double>(op, L, a, n); }
 inline Id Engine::trigPowNegL(Op op, Id L, long double a, int n) { return trigPowNegT<long double>(op, L, a, n); }
-// ∫ sin^m(L)/cos^n(L) e ∫ cos^m(L)/sin^n(L) (m impar >=1, n>=1, nao
-// ambos 1) de L = a x + b (integracao — madrugada 11/12, parte 14):
-// substituicao u = cos L (numerador sin) ou u = sin L (numerador cos):
-// sin^m(L) = sin(L)*(1-u^2)^k, k=(m-1)/2; expande (1-u^2)^k * u^-n e
-// integra termo a termo (ln|u| se o expoente for -1). Sinal: -1/a no
-// caso sin (du = -a sin dx), +1/a no caso cos. Template em T.
+// ∫ sin^m(L)/cos^n(L) and ∫ cos^m(L)/sin^n(L) (m odd >=1, n>=1, not
+// both 1) of L = a x + b (integration — overnight 11/12, part 14):
+// substitution u = cos L (sin numerator) or u = sin L (cos numerator):
+// sin^m(L) = sin(L)*(1-u^2)^k, k=(m-1)/2; expand (1-u^2)^k * u^-n and
+// integrate term by term (ln|u| if the exponent is -1). Sign: -1/a in the
+// sin case (du = -a sin dx), +1/a in the cos case. Template on T.
 template <typename T> inline Id Engine::trigMixDivT(Op numOp, Id L, T a, int m, int n) {
     const Id u = mk(numOp == Op::Sin ? Op::Cos : Op::Sin, L);
     const int k = (m - 1) / 2;
     Id sum = NIL;
-    long long bin = 1;  // C(k,0); recursao inteira exata abaixo
+    long long bin = 1;  // C(k,0); exact integer recursion below
     for (int j = 0; j <= k; ++j) {
         if (j > 0) bin = bin * (k - j + 1) / j;
         const long double cf = (long double)bin * ((j % 2) ? -1.0L : 1.0L);
@@ -764,17 +864,17 @@ template <typename T> inline Id Engine::trigMixDivT(Op numOp, Id L, T a, int m, 
 }
 inline Id Engine::trigMixDiv(Op numOp, Id L, double a, int m, int n) { return trigMixDivT<double>(numOp, L, a, m, n); }
 inline Id Engine::trigMixDivL(Op numOp, Id L, long double a, int m, int n) { return trigMixDivT<long double>(numOp, L, a, m, n); }
-// ∫ cf·sin^S(L)·cos^C(L) dx com L linear, a partir de qualquer produto/
-// quociente/potencia de sin/cos/tan do MESMO L (integracao — rodada 345):
-// (1/cos)·tan, (1/sin)·(1/tan), (1/sin)^7, (1/tan)^3·(1/sin) etc. nao
-// casavam nas regras existentes (que esperam Div(sin^m, cos^n) ou
-// PowI(trig) puros). Normaliza os expoentes (tan = sin/cos; Div/PowI
-// somam/subtraem) e despacha: S ou C zero -> potencia pura
-// (trigPow/trigPowNeg); numerador impar e denominador -> trigMixDiv;
-// numerador par >= 2 e denominador -> expande sin^S=(1-cos^2)^(S/2)
-// (ou cos^C=(1-sin^2)^(C/2)) em potencias puras do outro trig.
-// Coeficientes binomiais inteiros pequenos — sem expansao polinomial
-// em x, nao e a regra de partes proibida (7/8).
+// ∫ cf·sin^S(L)·cos^C(L) dx with L linear, from any product/
+// quotient/power of sin/cos/tan of the SAME L (integration — round 345):
+// (1/cos)·tan, (1/sin)·(1/tan), (1/sin)^7, (1/tan)^3·(1/sin) etc. did not
+// match the existing rules (which expect Div(sin^m, cos^n) or
+// pure PowI(trig)). Normalise the exponents (tan = sin/cos; Div/PowI
+// add/subtract) and dispatch: S or C zero -> pure power
+// (trigPow/trigPowNeg); odd numerator and denominator -> trigMixDiv;
+// even numerator >= 2 and denominator -> expand sin^S=(1-cos^2)^(S/2)
+// (or cos^C=(1-sin^2)^(C/2)) into pure powers of the other trig.
+// Small integer binomial coefficients — no polynomial expansion
+// in x, this is not the forbidden by-parts rule (7/8).
 template <typename T> inline Id Engine::trigRatT(Id root) {
     long double cf = 1;
     int S = 0, C = 0;
@@ -851,10 +951,10 @@ template <typename T> inline Id Engine::lnPowT(Id L, T a, int n) {  // ∫ ln(L)
 inline Id Engine::lnPow(Id L, double a, int n) { return lnPowT<double>(L, a, n); }
 inline Id Engine::lnPowL(Id L, long double a, int n) { return lnPowT<long double>(L, a, n); }
 
-// sin/cos × sin/cos (produto -> soma)
-// Template em T (item 9, parte 10): coeficientes lineares e o fator
-// 1/2 em long double no modo preciso; no padrão, a instanciação
-// double reproduz o antigo (bit-idêntico).
+// sin/cos × sin/cos (product -> sum)
+// Template on T (item 9, part 10): linear coefficients and the factor
+// 1/2 in long double in precise mode; in standard mode, the double
+// instantiation reproduces the old (bit-identical).
 template <typename T> inline Id Engine::trigProductT(Node nd, int depth) {
     const Node A = t[nd.a], B = t[nd.b];
     T a1, b1, a2, b2;
@@ -870,9 +970,9 @@ template <typename T> inline Id Engine::trigProductT(Node nd, int depth) {
 }
 inline Id Engine::trigProduct(Node nd, int depth) { return trigProductT<double>(nd, depth); }
 inline Id Engine::trigProductL(Node nd, int depth) { return trigProductT<long double>(nd, depth); }
-// exp(L1) × sin/cos(L2) × sin/cos(L3) — produto -> soma; cada termo cai
-// no expTrig de um só fator trig (ou no exp sozinho). Sem expansão
-// polinomial — não é a regra de partes proibida (rodadas 7/8).
+// exp(L1) × sin/cos(L2) × sin/cos(L3) — product -> sum; each term falls to
+// expTrig with a single trig factor (or to exp alone). No polynomial
+// expansion — this is not the forbidden by-parts rule (rounds 7/8).
 template <typename T> inline Id Engine::expTrigProdT(Node nd, int depth) {
     std::vector<Id> fs;
     flatten(nd.a, fs);
@@ -901,20 +1001,20 @@ template <typename T> inline Id Engine::expTrigProdT(Node nd, int depth) {
 }
 inline Id Engine::expTrigProd(Node nd, int depth) { return expTrigProdT<double>(nd, depth); }
 inline Id Engine::expTrigProdL(Node nd, int depth) { return expTrigProdT<long double>(nd, depth); }
-// exp(L1) × sin/cos(L2) — e, com meio-ângulo, exp(L1) × sin²/cos²(L2):
-// sin²L = (1−cos 2L)/2, cos²L = (1+cos 2L)/2; os dois termos caem nas
-// regras existentes (exp sozinho e expTrig com cos 2L). Com n=3,
-// sin³L = (3 sin L − sin 3L)/4, cos³L = (3 cos L + cos 3L)/4; os dois
-// termos caem no expTrig de um só fator trig. Com n ≥ 4, redução
-// binomial/múltiplo-ângulo geral: n ímpar, sinⁿL = 2^(1−n)Σ(−1)^k·C(n,k)·
-// sin((n−2k)L) e cosⁿL = 2^(1−n)ΣC(n,k)·cos((n−2k)L); n par, sinⁿL e
-// cosⁿL = C(n,n/2)/2ⁿ + 2^(1−n)Σ(±)C(n,k)·cos((n−2k)L), com o sinal
-// (−1)^(n/2−k) só no seno. Cada termo cai no expTrig de um só fator
-// (ou no exp sozinho). Sem expansão polinomial — não é a regra de
-// partes proibida (rodadas 7/8).
+// exp(L1) × sin/cos(L2) — and, by half-angle, exp(L1) × sin²/cos²(L2):
+// sin²L = (1−cos 2L)/2, cos²L = (1+cos 2L)/2; both terms fall to the
+// existing rules (exp alone and expTrig with cos 2L). With n=3,
+// sin³L = (3 sin L − sin 3L)/4, cos³L = (3 cos L + cos 3L)/4; both
+// terms fall to expTrig with a single trig factor. With n ≥ 4, general
+// binomial/multiple-angle reduction: n odd, sinⁿL = 2^(1−n)Σ(−1)^k·C(n,k)·
+// sin((n−2k)L) and cosⁿL = 2^(1−n)ΣC(n,k)·cos((n−2k)L); n even, sinⁿL and
+// cosⁿL = C(n,n/2)/2ⁿ + 2^(1−n)Σ(±)C(n,k)·cos((n−2k)L), with the sign
+// (−1)^(n/2−k) only for sine. Each term falls to expTrig with a single factor
+// (or to exp alone). No polynomial expansion — this is not the forbidden
+// by-parts rule (rounds 7/8).
 template <typename TT> inline Id Engine::expTrigT(Node nd, int depth) {
     Id E, T;
-    int pw = 0;  // 0 = sin/cos simples, 2 = quadrado, 3 = cubo, 4..318 = geral
+    int pw = 0;  // 0 = plain sin/cos, 2 = square, 3 = cube, 4..318 = general
     if (t[nd.a].op == Op::Exp && (t[nd.b].op == Op::Sin || t[nd.b].op == Op::Cos)) { E = nd.a; T = nd.b; }
     else if (t[nd.b].op == Op::Exp && (t[nd.a].op == Op::Sin || t[nd.a].op == Op::Cos)) { E = nd.b; T = nd.a; }
     else if (t[nd.a].op == Op::Exp && t[nd.b].op == Op::PowI && t[nd.b].n >= 2 && t[nd.b].n <= 318 &&
@@ -953,7 +1053,7 @@ template <typename TT> inline Id Engine::expTrigT(Node nd, int depth) {
         const int n = pw;
         TT c[319] = {TT(1)};  // C(n,k), n <= 318
         for (int k = 1; k <= n; ++k) c[k] = c[k - 1] * TT(n - k + 1) / TT(k);
-        const TT sc = powiT<TT>(TT(2), 1 - n);  // 2^(1-n), exato
+        const TT sc = powiT<TT>(TT(2), 1 - n);  // 2^(1-n), exact
         Id res = NIL;
         auto addTerm = [&](TT cf, Id term) {
             const Id t2 = mul(cst((long double)cf), term);
@@ -971,10 +1071,10 @@ template <typename TT> inline Id Engine::expTrigT(Node nd, int depth) {
                 addTerm(sgn * sc * c[k], it);
             }
         } else {
-            // seno ímpar: sinⁿL = 2^(1−n)·(−1)^((n−1)/2)·Σ(−1)^k·C(n,k)·sin((n−2k)L);
-            // o fator (−1)^((n−1)/2) vem de i^(1−n) na expansão de
-            // ((e^ {iL}−e^ {−iL})/(2i))ⁿ — sem ele, n ≡ 3 (mod 4) (7, 11, ...)
-            // sai com o sinal trocado. Cosseno ímpar não tem esse fator.
+            // odd sine: sinⁿL = 2^(1−n)·(−1)^((n−1)/2)·Σ(−1)^k·C(n,k)·sin((n−2k)L);
+            // the factor (−1)^((n−1)/2) comes from i^(1−n) in the expansion of
+            // ((e^ {iL}−e^ {−iL})/(2i))ⁿ — without it, n ≡ 3 (mod 4) (7, 11, ...)
+            // comes out with flipped sign. Odd cosine has no such factor.
             const TT base = (((n - 1) / 2) % 2 != 0) ? TT(-1) : TT(1);
             for (int k = 0; k <= (n - 1) / 2; ++k) {
                 const int m = n - 2 * k;
@@ -997,16 +1097,16 @@ template <typename TT> inline Id Engine::expTrigT(Node nd, int depth) {
 inline Id Engine::expTrig(Node nd, int depth) { return expTrigT<double>(nd, depth); }
 inline Id Engine::expTrigL(Node nd, int depth) { return expTrigT<long double>(nd, depth); }
 
-// sin^m(L1) * cos^n(L2) (m,n >= 1) de L1 = a1 x + b1, L2 = a2 x + b2
-// (integracao — madrugada 11/12, parte 8: L1 == L2, m,n >= 2;
-// parte 9: L1 != L2 e expoente 1 admitido — o fator nu sin/cos conta
-// como potencia 1; o caso mesmo-op/mesmo-L segue NIL porque o
-// trigPow cobre sin^(m+n)/cos^(m+n) num so no PowI, nao o produto).
-// Cada potencia vira soma de multiplo-angulo (binomial, como no
-// expTrig n >= 4) e cada par de termos cai no trigProduct (produto ->
-// soma) ou na regra basica de sin/cos; o termo constante integra para
-// c*x. Sem expansao polinomial — nao e a regra de partes proibida
-// (rodadas 7/8).
+// sin^m(L1) * cos^n(L2) (m,n >= 1) of L1 = a1 x + b1, L2 = a2 x + b2
+// (integration — overnight 11/12, part 8: L1 == L2, m,n >= 2;
+// part 9: L1 != L2 and exponent 1 allowed — the bare sin/cos factor counts
+// as power 1; the same-op/same-L case stays NIL because
+// trigPow covers sin^(m+n)/cos^(m+n) in a single PowI node, not the product).
+// Each power becomes a multiple-angle sum (binomial, as in
+// expTrig n >= 4) and each pair of terms falls to trigProduct (product ->
+// sum) or to the basic sin/cos rule; the constant term integrates to
+// c*x. No polynomial expansion — this is not the forbidden by-parts rule
+// (rounds 7/8).
 template <typename T> inline Id Engine::trigPowMixT(Node nd, int depth) {
     auto powInfo = [&](Id f, Op& op, int& pw, Id& L) -> bool {
         const Node fn = t[f];
@@ -1020,9 +1120,9 @@ template <typename T> inline Id Engine::trigPowMixT(Node nd, int depth) {
     if (!powInfo(nd.a, op1, m, L1) || !powInfo(nd.b, op2, n, L2)) return NIL;
     T a1, b1, a2, b2;
     if (!linT<T>(L1, a1, b1) || !linT<T>(L2, a2, b2) || a1 == 0 || a2 == 0) return NIL;
-    if (op1 == op2 && a1 == a2 && b1 == b2) return NIL;  // mesmo-op, mesmo L: trigPow ja cobre
-    if (m == 1 && n == 1) return NIL;  // sin(L1)*cos(L2): trigProduct ja cobre
-    // mesmo L, ops diferentes, um expoente 1: substituicao u = sin/cos L
+    if (op1 == op2 && a1 == a2 && b1 == b2) return NIL;  // same-op, same L: trigPow already covers it
+    if (m == 1 && n == 1) return NIL;  // sin(L1)*cos(L2): trigProduct already covers it
+    // same L, different ops, one exponent 1: substitution u = sin/cos L
     // ∫ sin^p(L)*cos(L) dx = sin^(p+1)(L)/((p+1)*a); ∫ cos^p(L)*sin(L) dx = -cos^(p+1)(L)/((p+1)*a)
     if (op1 != op2 && a1 == a2 && b1 == b2 && (m == 1 || n == 1)) {
         const int p = m == 1 ? n : m;
@@ -1030,12 +1130,12 @@ template <typename T> inline Id Engine::trigPowMixT(Node nd, int depth) {
         const Id r = dv(ipw(mk(pwOp, L1), p + 1), cst((long double)(p + 1) * (long double)a1));
         return pwOp == Op::Sin ? r : ng(r);
     }
-    struct Tm { T cf; Op op; int k; };  // op == Op::Const -> termo constante
+    struct Tm { T cf; Op op; int k; };  // op == Op::Const -> constant term
     auto expand = [&](Op op, int p) {
         std::vector<Tm> v;
         T c[9] = {T(1)};
         for (int k = 1; k <= p; ++k) c[k] = c[k - 1] * T(p - k + 1) / T(k);
-        const T sc = powiT<T>(T(2), 1 - p);  // 2^(1-p), exato
+        const T sc = powiT<T>(T(2), 1 - p);  // 2^(1-p), exact
         if (p % 2 == 0) {
             v.push_back( {c[p / 2] * powiT<T>(T(2), -p), Op::Const, 0});
             for (int k = 0; k < p / 2; ++k) {
@@ -1061,7 +1161,7 @@ template <typename T> inline Id Engine::trigPowMixT(Node nd, int depth) {
         if (cf == 0) continue;
         if (s.op == Op::Const && c.op == Op::Const) { addRes(mul(cst((long double)cf), X)); continue; }
         if (s.op == Op::Const || c.op == Op::Const) {
-            // o termo nao-constante usa a inclinacao do seu proprio lado
+            // the non-constant term uses the slope of its own side
             const Tm& u = s.op == Op::Const ? c : s;
             const T ua = s.op == Op::Const ? a2 : a1, ub = s.op == Op::Const ? b2 : b1;
             const Id it = antider(mul(cst((long double)cf), mk(u.op, linNodeT<T>(T(u.k) * ua, T(u.k) * ub))), depth + 1);
@@ -1079,7 +1179,7 @@ template <typename T> inline Id Engine::trigPowMixT(Node nd, int depth) {
 inline Id Engine::trigPowMix(Node nd, int depth) { return trigPowMixT<double>(nd, depth); }
 inline Id Engine::trigPowMixL(Node nd, int depth) { return trigPowMixT<long double>(nd, depth); }
 
-// substituição: produto = H(g(x)) * k * g'(x)  ->  k * G(g(x)),  G' = H
+// substitution: product = H(g(x)) * k * g'(x)  ->  k * G(g(x)),  G' = H
 inline void Engine::flatten(Id i, std::vector<Id>& out) const {
     const Node n = t[i];
     if (n.op == Op::Mul) { flatten(n.a, out); flatten(n.b, out); }
@@ -1109,7 +1209,7 @@ inline Id Engine::substX(Id f, Id g, std::unordered_map<Id, Id>& memo) {
         case Op::CGammaInc:
             r = cgammaincNode(substX(n.a, g, memo),
                               substX(n.b, g, memo),
-                              n.v == 2.0L ? 2 : 1);
+                              static_cast<int>(n.v));
             break;
         case Op::AppellF1:
             r = appellNode(appellParams[static_cast<std::size_t>(n.n)],
@@ -1118,6 +1218,16 @@ inline Id Engine::substX(Id f, Id g, std::unordered_map<Id, Id>& memo) {
         case Op::SHyp2F1: {
             const auto p = symHypParams[static_cast<std::size_t>(n.n)];
             r = shypNode(p[0], p[1], p[2], substX(n.a, g, memo));
+            break;
+        }
+        case Op::SBessel:
+            r = sbesselNode(static_cast<int>(n.v),
+                            symBesselParams[static_cast<std::size_t>(n.n)],
+                            substX(n.a, g, memo));
+            break;
+        case Op::SHyp1F1: {
+            const auto p = symHyp1Params[static_cast<std::size_t>(n.n)];
+            r = shyp1Node(p[0], p[1], substX(n.a, g, memo));
             break;
         }
         case Op::SCHyp2F1: {
@@ -1167,11 +1277,11 @@ inline Id Engine::substRule(Node nd, int depth) {
         Id rest = cst(1.0);
         for (std::size_t m = 0; m < fs.size(); ++m)
             if (m != j) rest = mul(rest, fs[m]);
-        // Fator constante k da substituição, medido numericamente em
-        // 4 pontos (rest/dg deve ser constante). Modo preciso (item 9,
-        // parte 3): a sonda é em long double (evalAtL) — sem isso, k
-        // saía double (ex.: 1/3) e limitava a primitiva a ~1e-16; no
-        // padrão, a sonda double é idêntica à antiga.
+        // Constant factor k of the substitution, measured numerically at
+        // 4 points (rest/dg must be constant). Precise mode (item 9,
+        // part 3): the probe is in long double (evalAtL) — without this, k
+        // came out double (e.g.: 1/3) and limited the antiderivative to ~1e-16; in
+        // standard mode, the double probe is identical to the old one.
         long double kL = 0;
         double k = 0;
         int ok = 0;
@@ -1204,7 +1314,7 @@ inline Id Engine::substRule(Node nd, int depth) {
     return NIL;
 }
 
-// ∫ x^m exp(-s x^2) dx por recorrência (E = nó exp(-s x^2))
+// ∫ x^m exp(-s x^2) dx by recurrence (E = exp(-s x^2) node)
 inline Id Engine::gaussMono(int m, double s, Id E) {
     std::vector<Id> I(static_cast<std::size_t>(m) + 1);
     const double rs = std::sqrt(s);
@@ -1217,9 +1327,9 @@ inline Id Engine::gaussMono(int m, double s, Id E) {
     return I[static_cast<std::size_t>(m)];
 }
 
-// (a x + b)^r com r fracionário ? (Pow de expoente não-inteiro, Sqrt, Cbrt)
-// Template em T (item 9, parte 8): r e os coeficientes lineares em long
-// double no modo preciso; no padrão, a instanciação double reproduz o antigo.
+// (a x + b)^r with fractional r? (Pow with non-integer exponent, Sqrt, Cbrt)
+// Template on T (item 9, part 8): r and the linear coefficients in long
+// double in precise mode; in standard mode, the double instantiation reproduces the old.
 template <typename T> inline bool Engine::linPowT(Id i, T& a, T& b, T& r) const {
     const Node nd = t[i];
     if (nd.op == Op::Pow) {
@@ -1232,7 +1342,7 @@ template <typename T> inline bool Engine::linPowT(Id i, T& a, T& b, T& r) const 
     return false;
 }
 inline bool Engine::linPow(Id i, double& a, double& b, double& r) const { return linPowT<double>(i, a, b, r); }
-// ∫ P(x)·(a x+b)^r dx, r fracionário, por u = a x + b (rsgn = -1: P/(a x+b)^r)
+// ∫ P(x)·(a x+b)^r dx, r fractional, via u = a x + b (rsgn = -1: P/(a x+b)^r)
 template <typename T> inline T Engine::powiT(T x, int n) {
     if (n < 0) return T(1) / powiT<T>(x, -n);
     T r = T(1);
@@ -1248,7 +1358,7 @@ template <typename T> inline Id Engine::linPowPolyT(Id f, Id g, T rsgn ) {
     ptrim(c);
     if (c.size() > 24) return NIL;
     const int deg = static_cast<int>(c.size()) - 1;
-    std::vector<T> q(static_cast<std::size_t>(deg) + 1, T(0));  // P em u
+    std::vector<T> q(static_cast<std::size_t>(deg) + 1, T(0));  // P in u
     for (int k = 0; k <= deg; ++k) {
         if (c[static_cast<std::size_t>(k)] == 0) continue;
         const T ak = powiT<T>(a, k);

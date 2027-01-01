@@ -5,7 +5,7 @@
 // not a standalone header.
 
 inline Id Engine::antiderMul(Node nd, int depth) {
-    {   // constantes aninhadas: c1 * (c2 * f) * g ...  ->  (c1 c2) * ∫(f g)
+    {   // nested constants: c1 * (c2 * f) * g ...  ->  (c1 c2) * ∫(f g)
         std::vector<Id> fs;
         flatten(nd.a, fs);
         flatten(nd.b, fs);
@@ -21,7 +21,7 @@ inline Id Engine::antiderMul(Node nd, int depth) {
     }
     if (!t[nd.a].hasX) { Id r = antider(nd.b, depth + 1); return r == NIL ? NIL : mul(nd.a, r); }
     if (!t[nd.b].hasX) { Id r = antider(nd.a, depth + 1); return r == NIL ? NIL : mul(r, nd.b); }
-    // distribui sobre soma/subtração; expande produtos polinomiais (tentativa: se falhar, segue para as outras regras)
+    // distributes over sum/subtraction; expands polynomial products (attempt: if it fails, falls through to the other rules)
     for (int side = 0; side < 2; ++side) {
         const Id s = side == 0 ? nd.a : nd.b, o = side == 0 ? nd.b : nd.a;
         const Node sn = t[s];
@@ -32,9 +32,9 @@ inline Id Engine::antiderMul(Node nd, int depth) {
                 if (r != NIL) return sn.op == Op::Add ? add(l, r) : sub(l, r);
             }
         } else if (sn.op == Op::Mul || sn.op == Op::PowI) {
-            // Modo preciso (item 9, parte 8): a expansão polinomial em
-            // long double (monoL/polyCoefL/fromCoefL); no padrão, o
-            // caminho double reproduz exatamente o antigo.
+            // Precise mode (item 9, part 8): the polynomial expansion in
+            // long double (monoL/polyCoefL/fromCoefL); by default, the
+            // double path reproduces the old one exactly.
             if (kPrecise) {
                 std::vector<long double> co;
                 long double cc;
@@ -56,29 +56,29 @@ inline Id Engine::antiderMul(Node nd, int depth) {
             }
         }
     }
-    // Modo preciso (item 9, parte 10): as regras trigonométricas
-    // usam coeficientes em long double; no padrão, o caminho double
-    // reproduz exatamente o antigo (bit-idêntico).
+    // Precise mode (item 9, part 10): the trigonometric rules
+    // use long double coefficients; by default, the double path
+    // reproduces the old one exactly (bit-identical).
     if (Id r = kPrecise ? trigProductL(nd, depth) : trigProduct(nd, depth); r != NIL) return r;
     if (Id r = kPrecise ? expTrigProdL(nd, depth) : expTrigProd(nd, depth); r != NIL) return r;
     if (Id r = kPrecise ? expTrigL(nd, depth) : expTrig(nd, depth); r != NIL) return r;
     if (Id r = kPrecise ? trigPowMixL(nd, depth) : trigPowMix(nd, depth); r != NIL) return r;
-    // ∫ k·L·atan(L) dx, L = a·x+b linear: forma compacta
-    // k·((L²+1)·atan(L) − L)/(2a). Destrava a 3ª primitiva de ln(P₃)
-    // (o termo L·atan(L) de ∫atan(L) dx, L = (2x−1)/√3): o nó Div de L
-    // bloqueava a distribuição sobre soma e a regra de partes só casa
-    // P = c·x^k. Guarda numérica: a forma tem termos O(L²) que cancelam
-    // com os demais termos da primitiva; para |L| grande (ex.: L = x+9
-    // em int(ln(1+(x+9)^2),4)) o erro relativo chega a ~1e-12 (rodadas
-    // 7/8/12/14). Só usar com |a|,|b| ≤ 2, onde o cancelamento fica em
-    // ~1 dígito; senão, mantém-se a quadratura, que é mais precisa.
-    // Não é a regra de partes polinomial proibida (rodadas 7/8): um só
-    // termo, sem expansão polinomial.
+    // ∫ k·L·atan(L) dx, L = a·x+b linear: compact form
+    // k·((L²+1)·atan(L) − L)/(2a). Unlocks the 3rd antiderivative of ln(P₃)
+    // (the L·atan(L) term of ∫atan(L) dx, L = (2x−1)/√3): the Div node of L
+    // blocked distribution over sums and the by-parts rule only matches
+    // P = c·x^k. Numeric guard: the form has O(L²) terms that cancel
+    // with the other antiderivative terms; for large |L| (e.g. L = x+9
+    // in int(ln(1+(x+9)^2),4)) the relative error reaches ~1e-12 (rounds
+    // 7/8/12/14). Only use with |a|,|b| ≤ 2, where cancellation stays at
+    // ~1 digit; otherwise keep quadrature, which is more accurate.
+    // Not the forbidden polynomial by-parts rule (rounds 7/8): a single
+    // term, no polynomial expansion.
     for (int side = 0; side < 2; ++side) {
         const Id f = side == 0 ? nd.a : nd.b, g = side == 0 ? nd.b : nd.a;
         const Node gn = t[g];
-        // Modo preciso (item 9, parte 8): k e a em long double (linL);
-        // se a tentativa precisa falhar, cai no caminho double abaixo.
+        // Precise mode (item 9, part 8): k and a in long double (linL);
+        // if the precise attempt fails, fall to the double path below.
         if (kPrecise && gn.op == Op::Atan) {
             long double aL, bL, afL, bfL;
             if (linL(gn.a, aL, bL) && aL != 0 && linL(f, afL, bfL) && afL != 0) {
@@ -103,17 +103,17 @@ inline Id Engine::antiderMul(Node nd, int depth) {
             }
         }
     }
-    // ∫ k·L·tan(L) dx e ∫ k·L·tanh(L) dx, L = a·x+b linear, f = k·L:
-    // ∫L·tan L dL = -L·ln|cos L| + (1/2)Cl2(pi-2L) - L·ln 2 (destrava
-    // int(x*tan(x),1), linha da tabela) e ∫L·tanh L dL = -L²/2 +
-    // L·ln(1+e^{2L}) + (1/2)Li2(-e^{2L}) (destrava int(x*tanh(x),1)).
-    // Um so termo cada, sem expansao polinomial — nao e a regra de
-    // partes polinomial proibida (rodadas 7/8).
+    // ∫ k·L·tan(L) dx and ∫ k·L·tanh(L) dx, L = a·x+b linear, f = k·L:
+    // ∫L·tan L dL = -L·ln|cos L| + (1/2)Cl2(pi-2L) - L·ln 2 (unlocks
+    // int(x*tan(x),1), table line) and ∫L·tanh L dL = -L²/2 +
+    // L·ln(1+e^{2L}) + (1/2)Li2(-e^{2L}) (unlocks int(x*tanh(x),1)).
+    // A single term each, no polynomial expansion — not the forbidden
+    // polynomial by-parts rule (rounds 7/8).
     for (int side = 0; side < 2; ++side) {
         const Id f = side == 0 ? nd.a : nd.b, g = side == 0 ? nd.b : nd.a;
         const Node gn = t[g];
-        // Modo preciso (item 9, parte 8): k e a em long double (linL);
-        // se a tentativa precisa falhar, cai no caminho double abaixo.
+        // Precise mode (item 9, part 8): k and a in long double (linL);
+        // if the precise attempt fails, fall to the double path below.
         if (kPrecise && (gn.op == Op::Tan || gn.op == Op::Tanh)) {
             long double aL, bL, afL, bfL;
             if (linL(gn.a, aL, bL) && aL != 0 && linL(f, afL, bfL) && afL != 0) {
@@ -154,9 +154,9 @@ inline Id Engine::antiderMul(Node nd, int depth) {
             }
         }
     }
-    // por partes: P = c x^k (k>=1). Modo preciso (item 9, parte 3):
-    // o coeficiente do monomio vem em long double (monoL); c (double)
-    // continua para os ramos que usam coeficientes double (gaussMono).
+    // by parts: P = c x^k (k>=1). Precise mode (item 9, part 3):
+    // the monomial coefficient comes in long double (monoL); c (double)
+    // remains for branches using double coefficients (gaussMono).
     double c;
     long double cL = 0;
     int k;
@@ -184,13 +184,13 @@ inline Id Engine::antiderMul(Node nd, int depth) {
             int ke;
             if (mono(qn.a, ce, ke) && ke == 2 && ce < 0) return mul(cst(c), gaussMono(k, -ce, Q));
         }
-        // ln|a x+b|: desembrulhar o Abs (d/dx ln|a x+b| = a/(a x+b));
-        // diff() devolveria (L/|L|·a)/|L|, que o integrador racional não trata.
+        // ln|a x+b|: unwrap the Abs (d/dx ln|a x+b| = a/(a x+b));
+        // diff() would return (L/|L|·a)/|L|, which the rational integrator does not handle.
         Id linArg = qn.a;
         if (qn.op == Op::Ln && t[qn.a].op == Op::Abs) linArg = t[qn.a].a;
-        // Modo preciso (item 9, parte 8): o coeficiente do monômio
-        // (cL, da parte 3) e o a linear (linL) em long double; se a
-        // tentativa precisa falhar, cai no caminho double abaixo.
+        // Precise mode (item 9, part 8): the monomial coefficient
+        // (cL, from part 3) and the linear a (linL) in long double; if the
+        // precise attempt fails, fall to the double path below.
         if (kPrecise && (qn.op == Op::Ln || qn.op == Op::Atan || qn.op == Op::Erf)) {
             long double aL, bL;
             if (linL(linArg, aL, bL) && aL != 0) {
@@ -206,24 +206,24 @@ inline Id Engine::antiderMul(Node nd, int depth) {
             const Id rest = antider(mul(G, dQ), depth + 1);
             if (rest != NIL) return sub(mul(G, Q), rest);
         }
-        // ln|P|, P polinômio de grau 2–3: d/dx ln|P| = P'/P (racional,
-        // denominador de grau ≤ 3, tratável pelo ratIntegrate). Cobre
-        // ∫x^k·ln|P₃| dx, que a 2ª primitiva de ln(P₃) exige.
-        // Modo preciso (item 9, parte 3): P' em long double.
+        // ln|P|, P a degree 2–3 polynomial: d/dx ln|P| = P'/P (rational,
+        // denominator of degree ≤ 3, handled by ratIntegrate). Covers
+        // ∫x^k·ln|P₃| dx, which the 2nd antiderivative of ln(P₃) requires.
+        // Precise mode (item 9, part 3): P' in long double.
         if (qn.op == Op::Ln) {
             Id arg = t[qn.a].op == Op::Abs ? t[qn.a].a : qn.a;
             if (kPrecise) {
                 std::vector<long double> pc;
                 if (polyCoefL(arg, pc)) {
                     ptrim(pc);
-                    if (pc.size() == 3 || pc.size() == 4) {  // grau 2 ou 3
+                    if (pc.size() == 3 || pc.size() == 4) {  // degree 2 or 3
                         std::vector<long double> dp(pc.size() - 1);
                         for (std::size_t j = 0; j < dp.size(); ++j) dp[j] = pc[j + 1] * (j + 1);
                         int nz = 0, nzj = -1;
                         for (std::size_t j = 0; j < dp.size(); ++j)
                             if (dp[j] != 0) { ++nz; nzj = static_cast<int>(j); }
-                        // P' ∝ x^k: a substituição (substRule, abaixo) dá a forma
-                        // mais compacta ((P·ln P − P)/a, um só ln); não sombreá-la.
+                        // P' ∝ x^k: substitution (substRule, below) gives the more
+                        // compact form ((P·ln P − P)/a, a single ln); do not shadow it.
                         if (nz != 1 || nzj != k) {
                             const Id dQ = dv(fromCoefL(dp, 0), arg);
                             const Id G = mul(cst(cL / (k + 1)), ipw(X, k + 1));
@@ -236,14 +236,14 @@ inline Id Engine::antiderMul(Node nd, int depth) {
             std::vector<double> pc;
             if (polyCoef(arg, pc)) {
                 ptrim(pc);
-                if (pc.size() == 3 || pc.size() == 4) {  // grau 2 ou 3
+                if (pc.size() == 3 || pc.size() == 4) {  // degree 2 or 3
                     std::vector<double> dp(pc.size() - 1);
                     for (std::size_t j = 0; j < dp.size(); ++j) dp[j] = pc[j + 1] * (j + 1);
                     int nz = 0, nzj = -1;
                     for (std::size_t j = 0; j < dp.size(); ++j)
                         if (dp[j] != 0) { ++nz; nzj = static_cast<int>(j); }
-                    // P' ∝ x^k: a substituição (substRule, abaixo) dá a forma
-                    // mais compacta ((P·ln P − P)/a, um só ln); não sombreá-la.
+                    // P' ∝ x^k: substitution (substRule, below) gives the more
+                    // compact form ((P·ln P − P)/a, a single ln); do not shadow it.
                     if (nz != 1 || nzj != k) {
                         const Id dQ = dv(fromCoef(dp, 0), arg);
                         const Id G = mul(cst(c / (k + 1)), ipw(X, k + 1));
@@ -254,8 +254,8 @@ inline Id Engine::antiderMul(Node nd, int depth) {
             }
         }
     }
-    // Modo preciso (item 9, parte 8): expansão binomial e coeficientes
-    // em long double (linPowPolyL); no padrão, o caminho double.
+    // Precise mode (item 9, part 8): binomial expansion and coefficients
+    // in long double (linPowPolyL); by default, the double path.
     if (kPrecise) {
         if (Id r = linPowPolyL(nd.a, nd.b); r != NIL) return r;
         if (Id r = linPowPolyL(nd.b, nd.a); r != NIL) return r;
@@ -263,9 +263,9 @@ inline Id Engine::antiderMul(Node nd, int depth) {
         if (Id r = linPowPoly(nd.a, nd.b); r != NIL) return r;
         if (Id r = linPowPoly(nd.b, nd.a); r != NIL) return r;
     }
-    // cf·x^m·ln(w)^k, w = d·x (rodada 343, parte 6): no fim do
-    // antiderMul, depois de todas as regras antigas e antes do
-    // substRule — nao sombreia partes existentes (k=1 incluso).
+    // cf·x^m·ln(w)^k, w = d·x (round 343, part 6): at the end of
+    // antiderMul, after all the old rules and before
+    // substRule — does not shadow existing parts (k=1 included).
     if (kPrecise) { if (Id r = monoLnPowMulT<long double>(nd); r != NIL) return r; }
     else { if (Id r = monoLnPowMulT<double>(nd); r != NIL) return r; }
     return substRule(nd, depth);
@@ -386,12 +386,12 @@ template <typename TT> inline Id Engine::expDivAntiderT(Id i) {
     }
     return NIL;
 }
-// Rodada 342 (rank 3, integracao geral, parte 5): substituicao
-// U = ln(w), w = c*x (c constante != 0), em cf / (x * G):
-// dU/dx = 1/x, logo a integral vira cf * integral dU/G(U).
-// Moldes: G = (a + b*U)^k (k>=1 inteiro; k=1 -> log, k>=2 -> potencia)
-// e G = a + b*U^2 (atan se b/a > 0, atanh se b/a < 0). Inclui
-// 1/(x*ln(x)), 1/(x*(1+ln(x)^2)), 1/(x*(2+3*ln(x))^3) do Timofeev.
+// Round 342 (rank 3, general integration, part 5): substitution
+// U = ln(w), w = c*x (c constant != 0), in cf / (x * G):
+// dU/dx = 1/x, so the integral becomes cf * integral dU/G(U).
+// Molds: G = (a + b*U)^k (k>=1 integer; k=1 -> log, k>=2 -> power)
+// and G = a + b*U^2 (atan if b/a > 0, atanh if b/a < 0). Includes
+// 1/(x*ln(x)), 1/(x*(1+ln(x)^2)), 1/(x*(2+3*ln(x))^3) from Timofeev.
 template <typename TT> inline Id Engine::lnDivAntider(Id den, TT cf) {
     const Node dn = t[den];
     Id G = NIL;
@@ -400,7 +400,7 @@ template <typename TT> inline Id Engine::lnDivAntider(Id den, TT cf) {
         else if (t[dn.b].op == Op::Var) G = dn.a;
     }
     if (G == NIL) return NIL;
-    // localiza o primeiro no Ln (U) dentro de G
+    // locate the first Ln node (U) inside G
     std::function<Id(Id)> findLn = [&](Id i) -> Id {
         const Node n = t[i];
         if (n.op == Op::Ln) return i;
@@ -413,7 +413,7 @@ template <typename TT> inline Id Engine::lnDivAntider(Id den, TT cf) {
     };
     const Id U = findLn(G);
     if (U == NIL) return NIL;
-    // w = c*x (c constante != 0) garante dU/dx = 1/x
+    // w = c*x (c constant != 0) ensures dU/dx = 1/x
     {
         const Id w = t[U].a;
         const Node wn = t[w];
@@ -425,7 +425,7 @@ template <typename TT> inline Id Engine::lnDivAntider(Id den, TT cf) {
             ok = t[wn.a].op == Op::Var && !t[wn.b].hasX && t[wn.b].v != 0;
         if (!ok) return NIL;
     }
-    TT c1, c0;  // affineInT: var = c1*var + c0 (c1 = coeficiente de U)
+    TT c1, c0;  // affineInT: var = c1*var + c0 (c1 = coefficient of U)
     // G = (c0 + c1*U)^k, k >= 2
     if (t[G].op == Op::PowI && t[G].n >= 2) {
         const Id base = t[G].a;
@@ -435,10 +435,10 @@ template <typename TT> inline Id Engine::lnDivAntider(Id den, TT cf) {
         }
         return NIL;
     }
-    // G = c0 + c1*U (inclui G = U e G = ln(c*x) puro)
+    // G = c0 + c1*U (includes G = U and G = ln(c*x) pure)
     if (affineInT<TT>(G, U, c1, c0) && c1 != 0)
         return mul(cst(cf / c1), lnAbs(G));
-    // G = a + b*U^2, com o no U^2 localizado em G
+    // G = a + b*U^2, with the U^2 node located in G
     Id U2 = NIL;
     {
         std::function<void(Id)> findU2 = [&](Id i) {
@@ -450,7 +450,7 @@ template <typename TT> inline Id Engine::lnDivAntider(Id den, TT cf) {
         };
         findU2(G);
     }
-    // G = c0 + c1*U^2 (affineInT em U2: c1 = coeficiente de U^2)
+    // G = c0 + c1*U^2 (affineInT in U2: c1 = coefficient of U^2)
     if (U2 == NIL || !affineInT<TT>(G, U2, c1, c0) || c0 == 0 || c1 == 0) return NIL;
     const TT s2 = c1 / c0;
     if (s2 > 0) {
@@ -583,20 +583,20 @@ template <typename TT> inline Id Engine::sin2DivAntider(Id num, Id den) {
     if (!affineInT<TT>(den, S, c1, c0) || c1 == TT(0)) return NIL;
     return mul(cst(cf * TT(sgn) / (aL * c1)), lnAbs(den));
 }
-// Rodada 343 (rank 3, integracao geral, parte 6): ∫ cf·x^m·ln(w)^k dx
-// e ∫ P(ln w)/(c·x) dx, w = d·x (d constante != 0), U = ln(w).
-// Com x = w/d: ∫ cf·x^m·U^k dx = cf·d^{-(m+1)}·∫w^m·U^k dw e
+// Round 343 (rank 3, general integration, part 6): ∫ cf·x^m·ln(w)^k dx
+// and ∫ P(ln w)/(c·x) dx, w = d·x (d constant != 0), U = ln(w).
+// With x = w/d: ∫ cf·x^m·U^k dx = cf·d^{-(m+1)}·∫w^m·U^k dw and
 // ∫w^m·(ln w)^k dw = w^{m+1}·Σ_{j=0}^k (−1)^j·(k)_j·(ln w)^{k−j}/(m+1)^{j+1}
 // (m != −1); m = −1: ∫U^k/x dx = U^{k+1}/(k+1) (dx/x = dU).
-// Destrava x·ln²x, x²·ln²x, ln³x/x, ln²x/x^{5/2}, (2+3lnx)³/x do
-// Timofeev e — via substRule com a regra lnPow existente — os
-// ln(ln x)^k/x. Domínio/ramo: usa ln(w) como está (sem lnAbs), logo
-// vale onde ln(w) e real e x != 0 (w > 0 para m fracionario); nos
-// polos a forma devolve a diferenca da primitiva, como nas demais
-// regras. Guarda |m+1| >= 1/4 contra cancelamento da soma alternada
-// quando m se aproxima de −1. So e chamado no fim do antiderMul e do
-// caso Div: nao sombreia nenhuma regra existente (ln^1 segue nas
-// partes antigas; ∫ln(L)^k dx sozinho ja e o lnPow).
+// Unlocks x·ln²x, x²·ln²x, ln³x/x, ln²x/x^{5/2}, (2+3lnx)³/x from
+// Timofeev and — via substRule with the existing lnPow rule — the
+// ln(ln x)^k/x. Domain/branch: uses ln(w) as is (no lnAbs), so
+// valid where ln(w) is real and x != 0 (w > 0 for fractional m); at
+// poles the form returns the antiderivative difference, as in the other
+// rules. Guard |m+1| >= 1/4 against alternating-sum cancellation
+// as m approaches −1. Only called at the end of antiderMul and the
+// Div case: shadows no existing rule (ln^1 stays in the old
+// parts; ∫ln(L)^k dx alone is already lnPow).
 template <typename TT> inline bool Engine::cxOfT(Id w, TT& d) const {
     const Node wn = t[w];
     if (wn.op == Op::Var) { d = TT(1); return true; }
@@ -5338,7 +5338,7 @@ template <typename TT> inline Id Engine::expRatAntiderT(Id i) {
 // (partial-fraction conditioning, as in rounds 366/367); any
 // other function or a second, non-proportional linear base
 // rejects the rule (quadrature fallback).
-// Round 375 (integration, madrugada 12/12, part 38): rational in
+// Round 375 (integration, overnight 12/12, part 38): rational in
 // x and fractional powers of two linear forms L1=a1*x+b1,
 // L2=a2*x+b2 (non-proportional), i.e. rational in x and
 // ((a1*x+b1)/(a2*x+b2))^(1/q) up to a leftover L2^beta class.
@@ -5826,7 +5826,7 @@ template <typename TT> inline Id Engine::mobiusFracPowAntiderT(Id i) {
 }
 
 
-// Round 376 (integration, madrugada 12/12, part 39): rational in
+// Round 376 (integration, overnight 12/12, part 39): rational in
 // x and sqrt(Q), Q = a*x^2+b*x+c with a > 0 (all sqrt atoms must
 // be positive multiples of the same Q; Q^(h/2), h odd, counts as
 // sqrt(Q)^h). Euler substitution t = sqrt(Q) + sqrt(a)*x:
