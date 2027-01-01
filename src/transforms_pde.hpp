@@ -1100,6 +1100,206 @@ inline long double Engine::pdePoint(int kind, Id f, Id g, long double L, long do
     if (kind == 3 && y0 == 0) return 0;
     if ((kind == 0 || kind == 2 || kind == 3) && (x0 == 0 || x0 == L))
         return kind == 0 ? (x0 == 0 ? u0 : u1) : 0;
+    // Kernel route (round 1220): when the eigenfunction decay per
+    // mode is slow -- alpha*t << L^2 for heat, H << L or y close to
+    // H for laprect -- the coefficient-by-coefficient sum above
+    // costs O(N^2) quadrature panels (hangs measured in probe
+    // r1204: heat alpha=1e-6 and laprect H=0.01 past 15 s) and a
+    // narrow initial/top datum exhausts a coefficient budget
+    // (false "f non-finite" refusal).  The same solution is the
+    // integral of f against the heat kernel resp. the strip
+    // Poisson kernel, summed over the odd/even 2L-periodic images
+    // that enforce the side walls; that integral is one adaptive
+    // Gauss-Kronrod pass over panels seeded geometrically around
+    // x0, the walls and sampled peaks of f, so the narrow kernel
+    // peak and narrow data are resolved instead of missed.
+    const bool kernelRoute =
+        (kind == 0 || kind == 1) ? (par * y0 < 5e-2L * L * L)
+        : kind == 3 ? (par < 0.05L * L || par - y0 < 0.05L * L)
+                    : false;
+    if (kernelRoute) {
+        // Sample f for scale and peak seeds (also the finiteness
+        // check: a non-finite sample is a clean refusal).
+        const int NS = 8192;
+        std::vector<long double> fv(NS + 1);
+        long double M = 0;
+        for (int i = 0; i <= NS; ++i) {
+            fv[i] = pdeEval(f, L * i / NS);
+            if (!std::isfinite(fv[i])) { ok = false; return 0; }
+            M = std::max(M, std::fabs(fv[i]));
+        }
+        // Written centres join the scale: a datum narrower than
+        // the sample grid still sets M (else tolU collapses and
+        // every panel bisects to the budget).
+        const std::vector<long double> ctrs = quadCentres(f, 0, 0, L);
+        for (long double c : ctrs) {
+            if (c <= 0 || c >= L) continue;
+            const long double v = pdeEval(f, c);
+            if (!std::isfinite(v)) { ok = false; return 0; }
+            M = std::max(M, std::fabs(v));
+        }
+        const long double scale =
+            std::max({M, std::fabs(u0), std::fabs(u1), 1e-300L});
+        const long double tolU = 5e-14L * scale;
+        bool bad = false;
+        long long budget = 2000000;
+        // Kernel K(xi): heat (kind 0 Dirichlet / 1 Neumann) or
+        // laprect strip Poisson kernel with Dirichlet side walls.
+        const long double a2 = par * y0;               // alpha*t
+        const long double g0 = kind == 3 ? 0
+            : 1.0L / std::sqrt(4.0L * pi * a2);
+        const long double sqA2 = kind == 3 ? 0 : std::sqrt(a2);
+        const long double theta = kind == 3 ? pi * y0 / par : 0;
+        const long double sinT = kind == 3 ? std::sin(theta) : 0;
+        const long double cosT = kind == 3 ? std::cos(theta) : 0;
+        const long double imgR =
+            kind == 3 ? std::exp(-2.0L * pi * L / par) : 0;
+        auto stripImages = [&](long double s0) -> long double {
+            // sum_m P(s0 + 2 m L), P(s) = (sinT/par) e^{-u} /
+            // (1 + 2 cosT e^{-u} + e^{-2u}), u = pi|s|/par
+            // (stable form of (1/(2H)) sinT/(cosh u + cosT)).
+            // Only used for par <= 8L, where the image ratio
+            // exp(-2 pi L/par) <= e^{-pi/4} and direct iteration
+            // converges in ~60 steps.
+            long double base = std::fmod(s0, 2.0L * L);
+            if (base < 0) base += 2.0L * L;
+            long double sum = 0;
+            const long double C = sinT / par;
+            for (int side = 0; side < 2; ++side) {
+                const long double dist0 = side ? 2.0L * L - base : base;
+                long double q = std::exp(-pi * dist0 / par);
+                for (int it = 0; q > 1e-21L && it < 100; ++it) {
+                    sum += C * q / (1.0L + 2.0L * cosT * q + q * q);
+                    q *= imgR;
+                }
+            }
+            return sum;
+        };
+        auto kernel = [&](long double xi) -> long double {
+            if (kind == 3) {
+                if (par > 8.0L * L) {
+                    // Semi-infinite strip Poisson kernel (top data
+                    // at distance d = par-y0 < 0.05L, bottom wall
+                    // correction ~exp(-2 pi y0/L), negligible here):
+                    // (1/(2L)) sinh(a)/(cosh a - cos b),
+                    // a = pi d/L, b = pi s/L, written stably.
+                    const long double a = pi * (par - y0) / L;
+                    const long double sh = std::sinh(a);
+                    const long double sh2 = std::sinh(0.5L * a);
+                    auto term = [&](long double ss) -> long double {
+                        const long double sn =
+                            std::sin(0.5L * pi * ss / L);
+                        return sh / (4.0L * L * (sh2 * sh2 + sn * sn));
+                    };
+                    return term(x0 - xi) - term(x0 + xi);
+                }
+                return stripImages(x0 - xi) - stripImages(x0 + xi);
+            }
+            auto gauss = [&](long double s) -> long double {
+                const long double z = s / (2.0L * sqA2);
+                return std::fabs(z) > 30 ? 0 : g0 * std::exp(-z * z);
+            };
+            const long double sgn = kind == 1 ? 1.0L : -1.0L;
+            long double sum = 0;
+            for (int m = -2; m <= 2; ++m)
+                sum += gauss(x0 - xi + 2.0L * m * L) +
+                       sgn * gauss(x0 + xi + 2.0L * m * L);
+            return sum;
+        };
+        auto integrand = [&](long double xi) -> long double {
+            if (--budget < 0) { bad = true; return 0; }
+            long double v = pdeEval(f, xi);
+            if (!std::isfinite(v)) { bad = true; return 0; }
+            if (kind == 0) v -= u0 + (u1 - u0) * xi / L;
+            return v * kernel(xi);
+        };
+        // Seeded breakpoints: uniform coarse mesh, geometric
+        // ladders around x0 and both walls at the kernel width,
+        // and around sampled peaks of f.
+        const long double s0 = kind == 3
+            ? std::min(par, par - y0)
+            : std::sqrt(2.0L * a2);
+        std::vector<long double> bp{0, L};
+        for (int i = 1; i < 64; ++i) bp.push_back(L * i / 64.0L);
+        auto ladder = [&](long double c, long double w,
+                          int kMin = -4, int kMax = 40) {
+            for (int k = kMin; k < kMax; ++k) {
+                const long double d = w * std::ldexp(1.0L, k);
+                if (d > 2.0L * L) break;
+                if (c - d > 0 && c - d < L) bp.push_back(c - d);
+                if (c + d > 0 && c + d < L) bp.push_back(c + d);
+            }
+        };
+        ladder(x0, s0);
+        ladder(0, s0);
+        ladder(L, s0);
+        int peaks = 0;
+        for (int i = 1; i < NS && peaks < 32; ++i) {
+            if (std::fabs(fv[i]) > 1e-3L * M &&
+                std::fabs(fv[i]) >= std::fabs(fv[i - 1]) &&
+                std::fabs(fv[i]) >= std::fabs(fv[i + 1])) {
+                ladder(L * i / NS, L / NS, -10, 14);
+                ++peaks;
+            }
+        }
+        // Written centres of f (a narrow datum between samples
+        // still gets a geometric ladder down to ~1e-19 L).
+        int nCtr = 0;
+        for (long double c : ctrs) {
+            if (c > 0 && c < L && ++nCtr <= 16) ladder(c, s0, -64, 40);
+        }
+        std::sort(bp.begin(), bp.end());
+        bp.erase(std::unique(bp.begin(), bp.end()), bp.end());
+        struct Panel { long double a, b, tol; int depth; };
+        std::vector<Panel> stack;
+        const long double nPan = static_cast<long double>(bp.size() - 1);
+        for (std::size_t i = 0; i + 1 < bp.size(); ++i)
+            stack.push_back({bp[i], bp[i + 1],
+                             tolU * (0.5L * (bp[i + 1] - bp[i]) / L +
+                                     0.5L / nPan),
+                             50});
+        long double sum = 0;
+        while (!stack.empty() && !bad) {
+            const Panel p = stack.back();
+            stack.pop_back();
+            const long double m = 0.5L * (p.a + p.b);
+            const long double h = 0.5L * (p.b - p.a);
+            const long double fc = integrand(m);
+            long double resg = fc * WG[3], resk = fc * WGK[7];
+            for (int j = 0; j < 3; ++j) {
+                const int qq = 2 * j + 1;
+                const long double d = h * XGK[qq];
+                const long double s = integrand(m - d) +
+                                      integrand(m + d);
+                resg += WG[j] * s;
+                resk += WGK[qq] * s;
+            }
+            for (int j = 0; j < 4; ++j) {
+                const int qq = 2 * j;
+                const long double d = h * XGK[qq];
+                resk += WGK[qq] * (integrand(m - d) +
+                                   integrand(m + d));
+            }
+            const long double err =
+                std::fabs(resk - resg) * std::fabs(h);
+            // Accept at the rounding floor too: err/tol stays
+            // constant under bisection when the integrand peak is
+            // tall (err ~ eps*|panel integral|), so tol alone
+            // would bisect to the depth cap and exhaust the budget.
+            const long double floorErr =
+                200.0L * std::numeric_limits<long double>::epsilon() *
+                std::fabs(resk * h);
+            if (bad || p.depth <= 0 || err <= std::max(p.tol, floorErr)) {
+                sum += resk * h;
+            } else {
+                stack.push_back({p.a, m, 0.5L * p.tol, p.depth - 1});
+                stack.push_back({m, p.b, 0.5L * p.tol, p.depth - 1});
+            }
+        }
+        if (bad || !std::isfinite(sum)) { ok = false; return 0; }
+        if (kind == 0) sum += u0 + (u1 - u0) * x0 / L;
+        return sum;
+    }
     long double Sf, Sg = 0;
     if (!pdeScale(f, L, Sf)) { ok = false; return 0; }
     if (kind == 2 && !pdeScale(g, L, Sg)) { ok = false; return 0; }

@@ -3,7 +3,7 @@
 
 namespace {
 
-// ---------------- gerador de expressões aleatórias ----------------
+// ---------------- random expression generator ----------------
 struct Rng {
     std::uint64_t s;
     std::uint64_t next() {  // splitmix64
@@ -16,9 +16,9 @@ struct Rng {
     double unit() { return static_cast<double>(next() >> 11) * (1.0 / 9007199254740992.0); }
 };
 
-// Encadeia `terms` estágios, cada um embrulhando o anterior. Sempre bem-definida:
-// divisões só por constantes >= 2; ln/sqrt só de (1+u^2); potências e integrais limitadas.
-// ext=1 acrescenta estágios (tanh, erf, *x, +x); ext=0 reproduz a distribuição da v2.
+// Chains `terms` stages, each wrapping the previous one. Always well-defined:
+// divisions only by constants >= 2; ln/sqrt only of (1+u^2); bounded powers and integrals.
+// ext=1 adds stages (tanh, erf, *x, +x); ext=0 reproduces the v2 distribution.
 std::string genExpr(Rng& r, int terms = 10, int maxInt = 2, int ext = 1) {
     std::string u = r.range(0, 1) ? "x" : "x+" + std::to_string(r.range(1, 9));
     int ints = 0, ds = 0, sq = 0;

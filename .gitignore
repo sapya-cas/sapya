@@ -1,7 +1,26 @@
+# Build products (CLI, fast/rescue builds, shared library)
 calc
+calc_fast
+calc_new*
 calc_*
-calc_test
+libsapya*.so
+*.so
+*.o
+build/
+
+# Python packaging
+dist/
+*.egg-info/
+__pycache__/
+.venv/
+venv/
+
+# Round backups, archives and build logs (working-tree only)
 *.pre*
+*.wip*
+*.arch*
+*.bak
 *.err
 *.log
 *.out
+test_r[0-9]*.py

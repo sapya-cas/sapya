@@ -13,6 +13,163 @@ inline Id Engine::antider(Id i, int depth) {
     if (entered) {
         try {
             r = antiderImpl(i, depth);
+            // Late atan(sqrt(L+1)-sqrt(L)) angle identity
+            // (round 549): only on NIL, first among late rules.
+            if (r == NIL && !antiderBudgetHit)
+                r = kPrecise ? atanRootDiffAntiderT<long double>(i, depth)
+                             : atanRootDiffAntiderT<double>(i, depth);
+            // Late asin/acos/atan(u/sqrt(A+B*u^2)), u affine,
+            // by parts (round 550): only on NIL.
+            if (r == NIL && !antiderBudgetHit)
+                r = kPrecise ? invTrigRatioQuadAntiderT<long double>(i, depth)
+                             : invTrigRatioQuadAntiderT<double>(i, depth);
+            // Late cf*u*ln(p*u+q*w)/w, w = sqrt(A+B*u^2), u affine,
+            // by parts (round 551): only on NIL.
+            if (r == NIL && !antiderBudgetHit)
+                r = kPrecise ? lnRootQuadAntiderT<long double>(i, depth)
+                             : lnRootQuadAntiderT<double>(i, depth);
+            // Late cf*ln(a+b*u*w), w = sqrt(A+B*u^2), u affine,
+            // by parts + two rational quartics (round 552):
+            // only on NIL.
+            if (r == NIL && !antiderBudgetHit)
+                r = kPrecise ? lnProdRootQuadAntiderT<long double>(i, depth)
+                             : lnProdRootQuadAntiderT<double>(i, depth);
+            // Late cf*(a1*ln(p*u+q*w)+a0)/(C+D*u^2)^(3/2),
+            // p^2 = q^2*B, by parts (round 553): only on NIL.
+            if (r == NIL && !antiderBudgetHit)
+                r = kPrecise ? lnRootQuadHalfPowAntiderT<long double>(i, depth)
+                             : lnRootQuadHalfPowAntiderT<double>(i, depth);
+            // Late cf*(a1*asin/acos(k*(sqrt(L+c)-sqrt(L)))+a0),
+            // L affine, c > 0, by parts in t=(sqrt(L+c)+
+            // sqrt(L))/sqrt(c) (round 554): only on NIL.
+            if (r == NIL && !antiderBudgetHit)
+                r = kPrecise ? asinAcosRootDiffAntiderT<long double>(i, depth)
+                             : asinAcosRootDiffAntiderT<double>(i, depth);
+            // Late cf*P(x)/(asin/acos(u)) and cf*P(x)/(asin/acos(u)*
+            // sqrt(A*(1-u^2))), u affine, P polynomial (round 555):
+            // v = asin/acos(u) turns both into a trig polynomial
+            // over v (Si/Ci/ln). Only on NIL.
+            if (r == NIL && !antiderBudgetHit)
+                r = kPrecise ? invTrigPolyOverAntiderT<long double>(i, depth)
+                             : invTrigPolyOverAntiderT<double>(i, depth);
+            // Late cf*(a1*ln(k*T(L))+a0)/(1+s*T(L)), T = sin/cos,
+            // s = +/-1, L affine, k > 0, by half-angle substitution
+            // (round 556): only on NIL.
+            if (r == NIL && !antiderBudgetHit)
+                r = kPrecise ? lnTrigOverOnePlusTrigAntiderT<long double>(i, depth)
+                             : lnTrigOverOnePlusTrigAntiderT<double>(i, depth);
+            // Late rationalizing substitution u = L^(1/n) for
+            // fractional powers of one affine base (round 533):
+            // only on NIL, so no lean form is ever shadowed.
+            if (r == NIL && !antiderBudgetHit)
+                r = kPrecise ? fracPowSubstAntiderT<long double>(i, depth)
+                             : fracPowSubstAntiderT<double>(i, depth);
+            // Late special-node composition (round 535): partial
+            // fractions times exp, trig/x^n reduction, exp*ln
+            // parts, x^n*e^(a*x^2) reduction, dilog form for
+            // (alpha*x+beta)/(1+s*e^L).  Only on NIL; before the
+            // general substitution so direct forms stay lean
+            // (no ln(exp(x)) back-substitution nesting), while
+            // substituted transforms still reach it recursively.
+            if (r == NIL && !antiderBudgetHit)
+                r = kPrecise ? specialComposeAntiderT<long double>(i, depth)
+                             : specialComposeAntiderT<double>(i, depth);
+            // Late Risch exponential exact-derivative step
+            // (round 536): f = R*exp(G), solve h' + h*G' + c*G'/G
+            // = R for h in a finite basis, F = h*exp(G) + c*Ei(G).
+            // Only on NIL; before the general substitution so the
+            // direct form stays lean.
+            if (r == NIL && !antiderBudgetHit)
+                r = kPrecise ? rischExpAntiderT<long double>(i, depth)
+                             : rischExpAntiderT<double>(i, depth);
+            // Late exact-derivative basis step (round 537):
+            // antiderivative in the span of atom/subexpression-
+            // derived basis functions, coefficients solved from
+            // F' = f sampled.  Only on NIL; before the general
+            // substitution so direct forms stay lean.
+            if (r == NIL && !antiderBudgetHit)
+                r = kPrecise ? exactBasisAntiderT<long double>(i, depth)
+                             : exactBasisAntiderT<double>(i, depth);
+            // Late monomial x trig/exp of a*x^n+b via incomplete
+            // gamma, and x*ln(k*x)/sqrt(A*x^2+c) (round 538):
+            // only on NIL; before the general substitution so the
+            // direct shallow form wins over a nested back-
+            // substitution through ln x layers.
+            if (r == NIL && !antiderBudgetHit)
+                r = kPrecise ? gammaPowAntiderT<long double>(i, depth)
+                             : gammaPowAntiderT<double>(i, depth);
+            if (r == NIL && !antiderBudgetHit)
+                r = kPrecise ? lnRootAntiderT<long double>(i, depth)
+                             : lnRootAntiderT<double>(i, depth);
+            // Late ln(L +- sqrt(L^2+c)) -> asinh/acosh
+            // normalisation (round 539): only on NIL.
+            if (r == NIL && !antiderBudgetHit)
+                r = kPrecise ? lnAsinhNormAntiderT<long double>(i, depth)
+                             : lnAsinhNormAntiderT<double>(i, depth);
+            // Late (l1*ln(u)+l0)*k/(u^2*sqrt(A+B*u^2)), u the
+            // affine log argument (round 546): only on NIL, and
+            // before the general substitution so the direct
+            // shallow form wins over a nested back-substitution
+            // through ln x layers (measured: ~40 exp(ln(...))
+            // layers when this ran after lateSubst, cf. round
+            // 538).  Distributed pieces still reach it through
+            // the recursive antider calls.
+            if (r == NIL && !antiderBudgetHit)
+                r = kPrecise ? lnQuadInvSqAntiderT<long double>(i, depth)
+                             : lnQuadInvSqAntiderT<double>(i, depth);
+            // Late general substitution u = g(x) + normalisation /
+            // expansion rewrites (round 534): only on NIL, so no
+            // lean form is ever shadowed.
+            if (r == NIL && !antiderBudgetHit)
+                r = kPrecise ? lateSubstAntiderT<long double>(i, depth)
+                             : lateSubstAntiderT<double>(i, depth);
+            // Late exp(c*atan(u))*P(u)/(1+u^2)^((2m+1)/2),
+            // u affine, deg P <= 2m-1 (round 541): only on NIL,
+            // after lateSubst; before sqrtSpellDist so pieces
+            // distributed by it reach this rule recursively.
+            if (r == NIL && !antiderBudgetHit)
+                r = kPrecise ? expAtanHalfPowAntiderT<long double>(i, depth)
+                             : expAtanHalfPowAntiderT<double>(i, depth);
+            // Late asin/acos(u)*ln(alpha*u), u affine (round
+            // 542): only on NIL, after the round 541 rule and
+            // before sqrtSpellDist so distributed pieces reach
+            // it recursively.
+            if (r == NIL && !antiderBudgetHit)
+                r = kPrecise ? asinAcosLnPropAntiderT<long double>(i, depth)
+                             : asinAcosLnPropAntiderT<double>(i, depth);
+            // Late P(u)*exp(c*asin/acos(u))/sqrt(1-u^2), u
+            // affine, deg P <= 8 (round 544): only on NIL,
+            // after the round 542 rule and before sqrtSpellDist
+            // so distributed pieces reach it recursively.
+            if (r == NIL && !antiderBudgetHit)
+                r = kPrecise ? expAsinAcosPolyAntiderT<long double>(i, depth)
+                             : expAsinAcosPolyAntiderT<double>(i, depth);
+            // Late inverse-trig x polynomial over the matching
+            // quadratic half-power (round 545): asin/acos(u) *
+            // P(u)/(1+u^2)^(3/2) with P even, atan(u) * P(u)/
+            // sqrt(1-u^2) with P odd, u affine.  Only on NIL,
+            // after the round 544 rule and before sqrtSpellDist
+            // so distributed pieces reach it recursively.
+            if (r == NIL && !antiderBudgetHit)
+                r = kPrecise ? invTrigHalfQuadAntiderT<long double>(i, depth)
+                             : invTrigHalfQuadAntiderT<double>(i, depth);
+            // Late (a1*atan(u)+a0)*k/(u^2*sqrt(A+B*u^2)) and
+            // (a1*atan(u)+a0)*k*u/sqrt(A+B*u^2), u the affine
+            // atan argument (round 547): only on NIL, after
+            // the round 545 rule (whose x*atan(u)/sqrt(1-u^2)
+            // form is leaner) and before sqrtSpellDist.
+            if (r == NIL && !antiderBudgetHit)
+                r = kPrecise ? atanQuadAntiderT<long double>(i, depth)
+                             : atanQuadAntiderT<double>(i, depth);
+            // Last: half-integer-power sqrt spelling + sum
+            // distribution over a common denominator/factor
+            // (round 540).  After lateSubst so it never shadows
+            // a form the substitution already closes (measured:
+            // one Timofeev case got a worse Appell form when this
+            // ran before lateSubst).
+            if (r == NIL && !antiderBudgetHit)
+                r = kPrecise ? sqrtSpellDistAntiderT<long double>(i, depth, top)
+                             : sqrtSpellDistAntiderT<double>(i, depth, top);
         } catch (const std::exception&) {
             r = NIL;
         }
@@ -23,6 +180,11 @@ inline Id Engine::antider(Id i, int depth) {
 inline Id Engine::antiderImpl(Id i, int depth) {
     const Node nd = t[i];
     if (!nd.hasX) return mul(i, X);
+    // Round 566: delta terms integrate to steps (diracAntider);
+    // a top piecewise delegates so branch deltas are reached
+    // through the branch antiderivative below.
+    if (nd.op != Op::Pw && scanOp(i, Op::Dirac))
+        return diracAntider(i, depth, false);
     if (auto it = dmap.find(i); it != dmap.end()) {
         auto [g, k] = it->second;
         if (k == 1) return g;
@@ -48,9 +210,113 @@ inline Id Engine::antiderImpl(Id i, int depth) {
         if (hasNonFiniteConst(C, seen) || boundNonFinite(C)) return NIL;
         return piecewiseNode(F, nd.b, add(G, C));
     }
-    // Rodada 352: Pow(c, L) com c>0 constante e L linear vira
-    // Exp(ln(c)*L) e re-despacha (c^x, e^x, e^x*sin(x), sin(x)/e^x...);
-    // se NIL, segue com a arvore original (quadratura no chamador).
+    // Round 1172 (robustness sweep): narrow Lorentzian written as
+    // (alpha*x+beta)/((p*x+q)^2+d) with |d| tiny against the centre
+    // scale. Every expanded-coefficient path loses d against q^2
+    // (0.36+1e-24 folds to 0.36 in double and in long double), so
+    // the discriminant comes out as rounding noise and the closed
+    // form is silently wrong in both modes: int(1e-12/((x-0.6)^2
+    // +1e-24),1) at x=1 returned 6.766 std / 0.0396 precise for
+    // pi, non-monotone in between (round 1169 probe). Read d off
+    // the written tree instead and use the exact form with
+    // u = p*x+q, gamma = beta-alpha*q/p:
+    //   alpha/(2*s*p) ln|s*u^2+d|
+    //     + gamma/(p*sqrt(s*d)) atan(u*sqrt(s/d))      (d > 0)
+    //   log-ratio form with sqrt(-s*d)                 (d < 0)
+    // Only fires when sqrt(|d|/s) <= 1e-3*max(1,|centre|), where
+    // the expanded paths are already unreliable; wider Lorentzians
+    // keep their previous form byte-identical. Domain: Q != 0 on
+    // the interval, as in the integrand (d > 0: everywhere).
+    {
+        Id num = NIL, den = NIL;
+        if (nd.op == Op::Div) { num = nd.a; den = nd.b; }
+        else if (nd.op == Op::Mul && t[nd.a].op == Op::Const &&
+                 t[nd.b].op == Op::PowI && t[nd.b].n == -1) {
+            num = nd.a; den = t[nd.b].a;
+        } else if (nd.op == Op::Mul && t[nd.b].op == Op::Const &&
+                   t[nd.a].op == Op::PowI && t[nd.a].n == -1) {
+            num = nd.b; den = t[nd.a].a;
+        }
+        if (num != NIL && den != NIL) {
+            auto squareOf = [&](Id id, Id& aff, long double& sc) -> bool {
+                sc = 1.0L;
+                if (t[id].op == Op::Mul && t[t[id].a].op == Op::Const) {
+                    sc = t[t[id].a].v; id = t[id].b;
+                } else if (t[id].op == Op::Mul &&
+                           t[t[id].b].op == Op::Const) {
+                    sc = t[t[id].b].v; id = t[id].a;
+                }
+                if (t[id].op == Op::PowI && t[id].n == 2) {
+                    aff = t[id].a; return true;
+                }
+                if (t[id].op == Op::Pow && t[t[id].b].op == Op::Const &&
+                    t[t[id].b].v == 2.0L) {
+                    aff = t[id].a; return true;
+                }
+                if (t[id].op == Op::Mul && t[id].a == t[id].b) {
+                    aff = t[id].a; return true;
+                }
+                return false;
+            };
+            Id aff = NIL, rest = NIL;
+            long double sc = 1.0L, d = 0.0L;
+            bool haveD = false;
+            const Node dn = t[den];
+            if (dn.op == Op::Add || dn.op == Op::Sub) {
+                const long double sgn = dn.op == Op::Add ? 1.0L : -1.0L;
+                if (squareOf(dn.a, aff, sc) && !t[dn.b].hasX &&
+                    !hasUnboundParam(dn.b)) {
+                    try { d = sgn * evalL(dn.b); haveD = true; }
+                    catch (const std::exception&) {}
+                    rest = dn.b;
+                } else if (dn.op == Op::Add && squareOf(dn.b, aff, sc) &&
+                           !t[dn.a].hasX && !hasUnboundParam(dn.a)) {
+                    try { d = evalL(dn.a); haveD = true; }
+                    catch (const std::exception&) {}
+                    rest = dn.a;
+                }
+            }
+            long double alpha = 0, beta = 0, pp = 0, qq = 0;
+            if (haveD && rest != NIL && d != 0.0L && sc > 0.0L &&
+                std::isfinite(d) && std::isfinite(sc) &&
+                linL(num, alpha, beta) && linL(aff, pp, qq) &&
+                pp != 0.0L && std::isfinite(alpha) &&
+                std::isfinite(beta) && std::isfinite(pp) &&
+                std::isfinite(qq)) {
+                const long double centre = -qq / pp;
+                const long double w = std::sqrt(std::fabs(d) / sc);
+                if (w <= 1e-3L * std::max(1.0L, std::fabs(centre))) {
+                    const long double gamma = beta - alpha * qq / pp;
+                    Id res = NIL;
+                    if (alpha != 0.0L)
+                        res = plus(res, mul(cst(alpha / (2.0L * sc * pp)),
+                                            mk(Op::Ln, mk(Op::Abs, den))));
+                    if (gamma != 0.0L) {
+                        if (d > 0.0L) {
+                            const long double sd = std::sqrt(sc * d);
+                            res = plus(res, mul(
+                                cst(gamma / (pp * sd)),
+                                mk(Op::Atan, mul(cst(std::sqrt(sc / d)),
+                                                 aff))));
+                        } else {
+                            const long double e = -d;
+                            const long double se = std::sqrt(sc * e);
+                            const Id wu = mul(cst(std::sqrt(sc / e)), aff);
+                            res = plus(res, mul(
+                                cst(gamma / (2.0L * pp * se)),
+                                mk(Op::Ln, mk(Op::Abs, dv(
+                                    sub(wu, cst(1.0L)),
+                                    add(wu, cst(1.0L)))))));
+                        }
+                    }
+                    return res == NIL ? cst(0) : res;
+                }
+            }
+        }
+    }
+    // Round 352: Pow(c, L) with constant c>0 and linear L becomes
+    // Exp(ln(c)*L) and re-dispatches (c^x, e^x, e^x*sin(x), sin(x)/e^x...);
+    // if NIL, continues with the original tree (quadrature in the caller).
     if (hasExpBasePow(i, 0)) {
         bool ch = false;
         const Id ni = expBaseNorm(i, 0, ch);
@@ -58,10 +324,227 @@ inline Id Engine::antiderImpl(Id i, int depth) {
             if (Id r = antiderImpl(ni, depth + 1); r != NIL) return r;
         }
     }
-    // Modo preciso (item 9, parte 3): monomios, polinomios e racionais
-    // extraem os coeficientes em long double (monoL/polyCoefL/ratCoefL/
-    // ratIntegrateL); no padrão, os wrappers double reproduzem o antigo.
-    // (c/k ficam no escopo da função: são reusados nos ramos exp(±c x²).)
+    // Round 1017 (pre-debut robustness): c*(a*x+b)^k with integer
+    // k > 318. pw() only spells PowI up to |exponent| <= 318, so a
+    // larger integer power is Pow(base, k) and mono() below does
+    // not recognise it: int(x^40000) fell through the generic
+    // families, which pay dense-in-the-degree costs (3.6 s at
+    // k = 40000, over 20 s at k = 100000, scaling ~k^2; the Python
+    // host waits with it). The monomial rule is exact for every
+    // integer k != -1 and an affine base; restricting to k > 318
+    // keeps every previously reachable form byte-identical, and
+    // the acceptance scan still verifies F' against f. Domain:
+    // a polynomial, defined everywhere; no condition. The
+    // coefficient keeps the mono() precision split (double by
+    // default, long double in precise mode).
+    {
+        Id core = i;
+        long double coef = 1.0L;
+        if (nd.op == Op::Neg) { core = nd.a; coef = -1.0L; }
+        else if (nd.op == Op::Mul && t[nd.a].op == Op::Const) {
+            core = nd.b; coef = t[nd.a].v;
+        } else if (nd.op == Op::Mul && t[nd.b].op == Op::Const) {
+            core = nd.a; coef = t[nd.b].v;
+        } else if (nd.op == Op::Div && t[nd.b].op == Op::Const &&
+                   t[nd.b].v != 0.0L) {
+            core = nd.a; coef = 1.0L / t[nd.b].v;
+        }
+        const Node cn = t[core];
+        if (cn.op == Op::Pow && t[cn.b].op == Op::Const &&
+            std::isfinite(coef)) {
+            const long double kv = t[cn.b].v;
+            double la, lb;
+            if (kv > 318.0L && kv == std::floor(kv) &&
+                lin(cn.a, la, lb) && la != 0.0 &&
+                std::isfinite(la) && std::isfinite(lb)) {
+                const long double cf = kPrecise
+                    ? coef / (static_cast<long double>(la) * (kv + 1.0L))
+                    : static_cast<long double>(
+                          static_cast<double>(coef) /
+                          (la * static_cast<double>(kv + 1.0L)));
+                if (std::isfinite(cf) && cf != 0.0L)
+                    return mul(cst(cf), pw(cn.a, cst(kv + 1.0L)));
+            }
+        }
+    }
+    // Round 1021 (pre-debut, grade-A recovery): cf*sqrt(x*(a+b*u)),
+    // u = x^(1/3), a,b > 0 numeric -- also spelled
+    // cf*sqrt(a*x + b*x^(4/3)), which did not close at all (the
+    // Int node came back) while the factored spelling closed in
+    // 114 leaves as a sum of t/(t^2-1)^k, t = sqrt((a+b*u)/(b*u))
+    // (Timofeev #307, optimal 56).  With S = sqrt(x*(a+b*u)) the
+    // closed form factors S times a polynomial in u plus one
+    // atanh term (scaling of the a = b = 1 form; derivative
+    // checked numerically across a,b before coding):
+    //   F = S*(3/5*cf*x + 3a/(40b)*cf*u^2 - 7a^2/(80b^2)*cf*u
+    //          + 7a^3/(64b^3)*cf)
+    //       - 21a^4/(128b^4)*cf*sqrt(u*(a+b*u))
+    //       - 21a^5/(256*b^(9/2))*cf*ln|(w-1)/(w+1)|,
+    //         w = sqrt(b*u/(a+b*u))
+    // The 1/u term of the factored form is S/u; it is written
+    // as sqrt(u*(a+b*u))*(a+b*u)/|a+b*u|: on the second
+    // component x < -(a/b)^3 of the integrand domain both u
+    // and a+b*u are negative, so S/u is negative while the
+    // bare sqrt is positive (the unsigned spelling has the
+    // wrong derivative there and the acceptance scan, which
+    // samples that component, rejects it), and the sign
+    // factor (a+b*u)/|a+b*u| restores it while staying
+    // regular at x = 0 (F(0) = 0, no 0*inf / 0/0 there).
+    // The atanh term of the a = b = 1 form is written as the
+    // log above with w = sqrt(b*u/(a+b*u)) (= sqrt(b)*u^2/S
+    // for x > 0), real also where w > 1 on the second
+    // component, where a plain atanh(w) would be NaN.
+    // a <= 0, b <= 0 or parameter coefficients keep the previous
+    // path byte-identical.  The acceptance scan still verifies
+    // F' against f.
+    {
+        Id core = i;
+        long double cf = 1.0L;
+        if (nd.op == Op::Neg) { core = nd.a; cf = -1.0L; }
+        else if (nd.op == Op::Mul && t[nd.a].op == Op::Const) {
+            core = nd.b; cf = t[nd.a].v;
+        } else if (nd.op == Op::Mul && t[nd.b].op == Op::Const) {
+            core = nd.a; cf = t[nd.b].v;
+        } else if (nd.op == Op::Div && t[nd.b].op == Op::Const &&
+                   t[nd.b].v != 0.0L) {
+            core = nd.a; cf = 1.0L / t[nd.b].v;
+        }
+        // Term classifier: kind 0 const, 1 x, 2 u = x^(1/3),
+        // 3 x^(4/3); coefficient folded from Neg/Mul/Div by const.
+        auto termOf = [&](Id id, long double& coef) -> int {
+            coef = 1.0L;
+            for (;;) {
+                const Node n = t[id];
+                if (n.op == Op::Neg) { coef = -coef; id = n.a; }
+                else if (n.op == Op::Mul && t[n.a].op == Op::Const) {
+                    coef *= t[n.a].v; id = n.b;
+                } else if (n.op == Op::Mul && t[n.b].op == Op::Const) {
+                    coef *= t[n.b].v; id = n.a;
+                } else if (n.op == Op::Div && t[n.b].op == Op::Const &&
+                           t[n.b].v != 0.0L) {
+                    coef /= t[n.b].v; id = n.a;
+                } else break;
+            }
+            const Node n = t[id];
+            if (n.op == Op::Const) { coef *= n.v; return 0; }
+            if (n.op == Op::Var) return 1;
+            if (n.op == Op::Cbrt && t[n.a].op == Op::Var) return 2;
+            if (n.op == Op::Pow && t[n.a].op == Op::Var &&
+                t[n.b].op == Op::Const) {
+                if (std::fabs(t[n.b].v - 1.0L / 3.0L) < 1e-12L) return 2;
+                if (std::fabs(t[n.b].v - 4.0L / 3.0L) < 1e-12L) return 3;
+            }
+            return -1;
+        };
+        // a + b*u (either order, Add/Sub) from an affine node.
+        auto affineU = [&](Id id, long double& a, long double& b) -> bool {
+            const Node n = t[id];
+            if (n.op != Op::Add && n.op != Op::Sub) return false;
+            long double c1, c2;
+            const int k1 = termOf(n.a, c1);
+            int k2 = termOf(n.b, c2);
+            if (n.op == Op::Sub) c2 = -c2;
+            if (k1 == 0 && k2 == 2) { a = c1; b = c2; return true; }
+            if (k1 == 2 && k2 == 0) { a = c2; b = c1; return true; }
+            return false;
+        };
+        long double A = 0.0L, B = 0.0L;
+        bool match = false;
+        auto parseArg = [&](Id arg) -> bool {
+            long double scale = 1.0L;
+            for (;;) {
+                const Node n = t[arg];
+                if (n.op == Op::Neg) { scale = -scale; arg = n.a; }
+                else if (n.op == Op::Mul && t[n.a].op == Op::Const) {
+                    scale *= t[n.a].v; arg = n.b;
+                } else if (n.op == Op::Mul && t[n.b].op == Op::Const) {
+                    scale *= t[n.b].v; arg = n.a;
+                } else break;
+            }
+            if (!(scale > 0.0L) || !std::isfinite(scale)) return false;
+            const Node n = t[arg];
+            if (n.op == Op::Mul) {
+                long double cx;
+                if (termOf(n.a, cx) == 1 && affineU(n.b, A, B)) {
+                    A *= cx * scale; B *= cx * scale; return true;
+                }
+                if (termOf(n.b, cx) == 1 && affineU(n.a, A, B)) {
+                    A *= cx * scale; B *= cx * scale; return true;
+                }
+                return false;
+            }
+            if (n.op == Op::Add || n.op == Op::Sub) {
+                long double c1, c2;
+                const int k1 = termOf(n.a, c1);
+                int k2 = termOf(n.b, c2);
+                if (n.op == Op::Sub) c2 = -c2;
+                if (k1 == 1 && k2 == 3) { A = c1 * scale; B = c2 * scale; return true; }
+                if (k1 == 3 && k2 == 1) { A = c2 * scale; B = c1 * scale; return true; }
+            }
+            return false;
+        };
+        const Node cn = t[core];
+        if (cn.op == Op::Sqrt) match = parseArg(cn.a);
+        else if (cn.op == Op::Pow && t[cn.b].op == Op::Const &&
+                 t[cn.b].v == 0.5L)
+            match = parseArg(cn.a);
+        else if (cn.op == Op::Mul) {
+            // sqrt(x)*sqrt(a+b*u) spelling, either order.
+            auto isSqrtX = [&](Id id) {
+                const Node n = t[id];
+                return (n.op == Op::Sqrt && t[n.a].op == Op::Var) ||
+                       (n.op == Op::Pow && t[n.a].op == Op::Var &&
+                        t[n.b].op == Op::Const && t[n.b].v == 0.5L);
+            };
+            auto sqrtArg = [&](Id id, Id& arg) {
+                const Node n = t[id];
+                if (n.op == Op::Sqrt) { arg = n.a; return true; }
+                if (n.op == Op::Pow && t[n.b].op == Op::Const &&
+                    t[n.b].v == 0.5L) { arg = n.a; return true; }
+                return false;
+            };
+            Id arg;
+            if (isSqrtX(cn.a) && sqrtArg(cn.b, arg) && affineU(arg, A, B))
+                match = true;
+            else if (isSqrtX(cn.b) && sqrtArg(cn.a, arg) &&
+                     affineU(arg, A, B))
+                match = true;
+        }
+        if (match && std::isfinite(cf) && cf != 0.0L &&
+            A > 0.0L && B > 0.0L && std::isfinite(A) && std::isfinite(B)) {
+            auto cc = [&](long double v) {
+                return cst(kPrecise ? v
+                                    : static_cast<long double>(
+                                          static_cast<double>(v)));
+            };
+            const Id u = pw(X, cst(1.0L / 3.0L));
+            const Id linU = add(cc(A), mul(cc(B), u));
+            const Id S = mk(Op::Sqrt, mul(X, linU));
+            const long double a2 = A * A, a3 = a2 * A, a4 = a3 * A;
+            const long double b2 = B * B, b3 = b2 * B, b4 = b3 * B;
+            Id poly = mul(cc(cf * 3.0L / 5.0L), X);
+            poly = add(poly, mul(cc(cf * 3.0L * A / (40.0L * B)),
+                                 ipw(u, 2)));
+            poly = add(poly, mul(cc(-cf * 7.0L * a2 / (80.0L * b2)), u));
+            poly = add(poly, cc(cf * 7.0L * a3 / (64.0L * b3)));
+            Id F = mul(S, poly);
+            F = add(F, mul(cc(-cf * 21.0L * a4 / (128.0L * b4)),
+                           mul(mk(Op::Sqrt, mul(u, linU)),
+                               dv(linU, mk(Op::Abs, linU)))));
+            const long double kAt = cf * 21.0L * a4 * A /
+                                    (128.0L * b4 * std::sqrt(B));
+            const Id w = mk(Op::Sqrt, dv(mul(cc(B), u), linU));
+            F = add(F, mul(cc(-kAt / 2.0L),
+                           mk(Op::Ln, mk(Op::Abs,
+                                         dv(sub(w, cst(1.0L)),
+                                            add(w, cst(1.0L)))))));
+            return F;
+        }
+    }
+    // Precise mode (item 9, part 3): monomials, polynomials and rationals
+    // extract coefficients in long double (monoL/polyCoefL/ratCoefL/
+    // ratIntegrateL); by default, the double wrappers reproduce the old path.
+    // (c/k stay in function scope: reused in the exp(±c x²) branches.)
     double c;
     int k;
     if (kPrecise) {
@@ -75,10 +558,72 @@ inline Id Engine::antiderImpl(Id i, int depth) {
         if (polyCoef(i, co)) return fromCoef(co, 1);
     }
     if (nd.op == Op::Div || nd.op == Op::Mul || nd.op == Op::Add || nd.op == Op::Sub || nd.op == Op::Neg ||
-        nd.op == Op::PowI) {  // razão de polinômios: divisão + frações parciais
+        nd.op == Op::PowI) {  // polynomial ratio: division + partial fractions
+        // Round 1019 (pre-debut, grade-A recovery): a numeric
+        // rational of the form x^(n-1)*P(x^n)/Q(x^n), n >= 2,
+        // integrates in the reduced variable u = x^n first:
+        // int = (1/n) * G(x^n) with G' = P/Q.  Running partial
+        // fractions at the full degree instead spelled e.g.
+        // int(x^2/(13-6x^3+x^6)) as three numeric atan terms
+        // (19 leaves) where (1/6)*atan((x^3-3)/2) is 8 -- one
+        // of the two cases that took grade A from 636 to 634.
+        // n is the gcd of the denominator exponents and of
+        // (numerator exponent + 1), so the reduction is maximal
+        // and the reduced rational never re-enters this rule.
+        // Q(0) != 0 keeps the origin pole out: with Q(0) == 0
+        // the back-substituted ln(x^n) form would shrink the
+        // domain for odd n (ln|x| is the honest form there),
+        // so those keep the full-degree path.  Numeric
+        // coefficients only; parameter rationals keep their
+        // later rules and conditions untouched.  On NIL from
+        // the reduced integration the full-degree path below
+        // runs exactly as before.
+        auto powSubstRat = [&](auto N, auto D) -> Id {
+            using T = typename decltype(N)::value_type;
+            ptrim(N);
+            ptrim(D);
+            if (D.size() < 2 || D[0] == T(0)) return NIL;
+            int n = 0;
+            for (std::size_t e = 1; e < D.size(); ++e)
+                if (D[e] != T(0)) n = std::gcd(n, static_cast<int>(e));
+            bool numAny = false;
+            for (std::size_t e = 0; e < N.size(); ++e)
+                if (N[e] != T(0)) {
+                    numAny = true;
+                    n = std::gcd(n, static_cast<int>(e) + 1);
+                }
+            if (!numAny || n < 2) return NIL;
+            std::vector<T> Nu, Du;
+            for (std::size_t e = static_cast<std::size_t>(n) - 1;
+                 e < N.size(); e += static_cast<std::size_t>(n))
+                Nu.push_back(N[e]);
+            for (std::size_t e = 0; e < D.size();
+                 e += static_cast<std::size_t>(n))
+                Du.push_back(D[e]);
+            // Reduced degree <= 3 only, through the base
+            // integrator (linear/quadratic/cubic denominator):
+            // at higher reduced degree the Hermite/partial-
+            // fraction path can return a form the acceptance
+            // scan then rejects -- measured on
+            // int(x^3/(2-5x^2)^7), whose reduced u/(2-5u)^7
+            // poisoned the whole integral into quadrature
+            // instead of falling back -- and even when it
+            // succeeds the back-substituted powers expand
+            // ((x^2-0.4)^3 spelled out), fattening the form.
+            // Above degree 3 the full-degree path below runs
+            // exactly as before.
+            if (Du.size() < 2 || Du.size() > 4) return NIL;
+            const Id G = ratIntegrateBaseT<T>(Nu, Du);
+            if (G == NIL) return NIL;
+            std::unordered_map<Id, Id> memo;
+            const Id back = substX(G, ipw(X, n), memo);
+            if (back == NIL) return NIL;
+            return dv(back, cst(static_cast<long double>(n)));
+        };
         if (kPrecise) {
             std::vector<long double> N, D;
             if (ratCoefL(i, N, D)) {
+                if (Id r = powSubstRat(N, D); r != NIL) return r;
                 ptrim(D);
                 if (D.size() >= 2)
                     if (Id r = ratIntegrateL(N, D); r != NIL) return r;
@@ -86,11 +631,65 @@ inline Id Engine::antiderImpl(Id i, int depth) {
         } else {
             std::vector<double> N, D;
             if (ratCoef(i, N, D)) {
+                if (Id r = powSubstRat(N, D); r != NIL) return r;
                 ptrim(D);
                 if (D.size() >= 2)
                     if (Id r = ratIntegrate(N, D); r != NIL) return r;
             }
         }
+    }
+    // polynomial in sin/cos (or sinh/cosh) of integer multiples of
+    // one affine angle: finite Fourier series, lean form (round 529;
+    // before Weierstrass, whose t=tan(L/2) forms are bloated here)
+    if (nd.op == Op::Div || nd.op == Op::Mul || nd.op == Op::Add ||
+        nd.op == Op::Sub || nd.op == Op::Neg || nd.op == Op::PowI ||
+        nd.op == Op::Pow || nd.op == Op::Sin || nd.op == Op::Cos ||
+        nd.op == Op::Sinh || nd.op == Op::Cosh) {
+        Id r = kPrecise ? trigPolyFourierAntiderT<long double>(i)
+                        : trigPolyFourierAntiderT<double>(i);
+        if (r != NIL) return r;
+    }
+    // sum of sin(L)^p cos(L)^q monomials, integer p/q, one negative:
+    // parity reductions, lean form (round 530; before Weierstrass)
+    if (nd.op == Op::Div || nd.op == Op::Mul || nd.op == Op::Add ||
+        nd.op == Op::Sub || nd.op == Op::Neg || nd.op == Op::PowI ||
+        nd.op == Op::Pow || nd.op == Op::Sin || nd.op == Op::Cos ||
+        nd.op == Op::Tan) {
+        Id r = kPrecise ? trigMonomialRatAntiderT<long double>(i)
+                        : trigMonomialRatAntiderT<double>(i);
+        if (r != NIL) return r;
+    }
+    // even rational in sin/cos, w = tan(L)^2 quadratic subcase
+    // only: leaner than the decomposition below (round 532)
+    if (nd.op == Op::Div || nd.op == Op::Mul || nd.op == Op::Add ||
+        nd.op == Op::Sub || nd.op == Op::Neg || nd.op == Op::PowI ||
+        nd.op == Op::Pow || nd.op == Op::Sin || nd.op == Op::Cos ||
+        nd.op == Op::Tan) {
+        Id r = kPrecise ? trigEvenRatAntiderT<long double>(i, true)
+                        : trigEvenRatAntiderT<double>(i, true);
+        if (r != NIL) return r;
+    }
+    // rational in sin/cos of one angle: conjugate decomposition
+    // U(u)/D(u) + o*V(u)/D(u), u = cos/sin L (round 531;
+    // before Weierstrass, after Fourier/monomial turf)
+    if (nd.op == Op::Div || nd.op == Op::Mul || nd.op == Op::Add ||
+        nd.op == Op::Sub || nd.op == Op::Neg || nd.op == Op::PowI ||
+        nd.op == Op::Pow || nd.op == Op::Sin || nd.op == Op::Cos ||
+        nd.op == Op::Tan) {
+        Id r = kPrecise ? trigRatDecompAntiderT<long double>(i, depth)
+                        : trigRatDecompAntiderT<double>(i, depth);
+        if (r != NIL) return r;
+    }
+    // even rational in sin/cos of one angle (invariant under
+    // L -> L+pi): rational in t = tan(L) (round 532; before
+    // Weierstrass, after Fourier/monomial/decomposition turf)
+    if (nd.op == Op::Div || nd.op == Op::Mul || nd.op == Op::Add ||
+        nd.op == Op::Sub || nd.op == Op::Neg || nd.op == Op::PowI ||
+        nd.op == Op::Pow || nd.op == Op::Sin || nd.op == Op::Cos ||
+        nd.op == Op::Tan) {
+        Id r = kPrecise ? trigEvenRatAntiderT<long double>(i, false)
+                        : trigEvenRatAntiderT<double>(i, false);
+        if (r != NIL) return r;
     }
     // cf*exp(c*x+d)/L^n (n>=2) and cf/(L^n*ln(L)^m) via Ei (round 466)
     if (nd.op == Op::Div || nd.op == Op::Mul || nd.op == Op::Neg ||
@@ -320,13 +919,13 @@ inline Id Engine::antiderImpl(Id i, int depth) {
             return r == NIL ? NIL : ng(r);
         }
         case Op::Mul: {
-            // produto racional trigonométrico normalizado (rodada 345):
-            // cf·sin^S(L)·cos^C(L) de (1/cos)·tan e afins; NIL rápido
-            // quando há fator não-trigonométrico.
+            // normalized trig rational product (round 345):
+            // cf·sin^S(L)·cos^C(L) from (1/cos)·tan and kin; fast NIL
+            // when there is a non-trig factor.
             if (Id r = kPrecise ? trigRatL(i) : trigRat(i); r != NIL) return r;
-            // cf*x^m*sin/cos(ln(w)): substituicao U = ln(w) (rodada 346)
+            // cf*x^m*sin/cos(ln(w)): substitution U = ln(w) (round 346)
             if (Id r = kPrecise ? lnTrigMulT<long double>(i) : lnTrigMulT<double>(i); r != NIL) return r;
-            // P(x)*tan^2/cot^2/tanh^2/coth^2(L), deg P <= 1 (rodada 347)
+            // P(x)*tan^2/cot^2/tanh^2/coth^2(L), deg P <= 1 (round 347)
             if (Id r = kPrecise ? polySqTrigAntiderT<long double>(i) : polySqTrigAntiderT<double>(i); r != NIL) return r;
             // cf*ln(sin/cos(L))*sec^2/csc^2(L) (round 386)
             if (Id r = kPrecise ? secCscSqLnTrigAntiderT<long double>(i) : secCscSqLnTrigAntiderT<double>(i); r != NIL) return r;
@@ -360,17 +959,17 @@ inline Id Engine::antiderImpl(Id i, int depth) {
             if (Id r = kPrecise ? antiRecipQuarticSqrtAntiderT<long double>(i, depth) : antiRecipQuarticSqrtAntiderT<double>(i, depth); r != NIL) return r;
             // cf*(A*(x-r)^2*(x-s))^(p/2 or p/3), Chebyshev (round 411)
             if (Id r = kPrecise ? doubleRootCubicPowAntiderT<long double>(i, depth) : doubleRootCubicPowAntiderT<double>(i, depth); r != NIL) return r;
-            // cf*F(L)^r / sqrt(k(1-L^2)) ou /(k(1+L^2)), F = asin/acos/atan (rodada 348)
+            // cf*F(L)^r / sqrt(k(1-L^2)) or /(k(1+L^2)), F = asin/acos/atan (round 348)
             if (Id r = kPrecise ? invTrigSubstT<long double>(i) : invTrigSubstT<double>(i); r != NIL) return r;
-            // cf*P(x)*x^m*F(L) por partes, F = asin/acos/atan (rodada 349)
+            // cf*P(x)*x^m*F(L) by parts, F = asin/acos/atan (round 349)
             if (Id r = kPrecise ? invTrigPolyAntiderT<long double>(i) : invTrigPolyAntiderT<double>(i); r != NIL) return r;
-            // cf*P(x)*x^m*F(L)^2 por partes duplas (rodada 350)
+            // cf*P(x)*x^m*F(L)^2 by double parts (round 350)
             if (Id r = kPrecise ? invTrigSqPolyAntiderT<long double>(i) : invTrigSqPolyAntiderT<double>(i); r != NIL) return r;
-            // cf*P(x)*x^m*F(L)*Q^(h/2) por partes, F=asin/acos (rodada 351)
+            // cf*P(x)*x^m*F(L)*Q^(h/2) by parts, F=asin/acos (round 351)
             if (Id r = kPrecise ? invTrigSqrtPolyAntiderT<long double>(i) : invTrigSqrtPolyAntiderT<double>(i); r != NIL) return r;
             // cf*P(x)*x^m*F(L)^r*Q^(h/2) double parts, r in {2,3} (round 361)
             if (Id r = kPrecise ? invTrigPowSqrtPolyAntiderT<long double>(i) : invTrigPowSqrtPolyAntiderT<double>(i); r != NIL) return r;
-            // cf*atan(a*x)*R(x), R = P/(x^k (1+a^2x^2)^j): split em fracoes parciais (rodada 354)
+            // cf*atan(a*x)*R(x), R = P/(x^k (1+a^2x^2)^j): split into partial fractions (round 354)
             if (Id r = kPrecise ? invTrigAtanRatAntiderT<long double>(i) : invTrigAtanRatAntiderT<double>(i); r != NIL) return r;
             // cf*P(x)*Q^(h/2), Q quadratic, h in {1,3,5} (round 355)
             if (Id r = kPrecise ? polySqrtQuadAntiderT<long double>(i) : polySqrtQuadAntiderT<double>(i); r != NIL) return r;
@@ -434,7 +1033,7 @@ inline Id Engine::antiderImpl(Id i, int depth) {
                 Id r = antider(nd.a, depth + 1);
                 return r == NIL ? NIL : dv(r, nd.b);
             }
-            // cf / (x * G(ln x)): substituicao U = ln(w) (rodada 342)
+            // cf / (x * G(ln x)): substitution U = ln(w) (round 342)
             if (!t[nd.a].hasX && t[nd.a].op == Op::Const) {
                 if (kPrecise) {
                     Id r = lnDivAntider<long double>(nd.b, static_cast<long double>(t[nd.a].v));
@@ -443,7 +1042,7 @@ inline Id Engine::antiderImpl(Id i, int depth) {
                     Id r = lnDivAntider<double>(nd.b, static_cast<double>(t[nd.a].v));
                     if (r != NIL) return r;
                 }
-                // cf/(x*sqrt(Q)) e cf/(x*ln(w)*sqrt(Q)), Q = c0+c1*ln(w)^2 (rodada 346)
+                // cf/(x*sqrt(Q)) and cf/(x*ln(w)*sqrt(Q)), Q = c0+c1*ln(w)^2 (round 346)
                 if (kPrecise) {
                     Id r = lnSqrtDivAntider<long double>(nd.b, static_cast<long double>(t[nd.a].v));
                     if (r != NIL) return r;
@@ -466,28 +1065,28 @@ inline Id Engine::antiderImpl(Id i, int depth) {
                 else r = expDivAntiderT<double>(i);
                 if (r != NIL) return r;
             }
-            // cf*F(L)^r / sqrt(k(1-L^2)) ou /(k(1+L^2)), F = asin/acos/atan (rodada 348)
+            // cf*F(L)^r / sqrt(k(1-L^2)) or /(k(1+L^2)), F = asin/acos/atan (round 348)
             {
                 Id r = NIL;
                 if (kPrecise) r = invTrigSubstT<long double>(i);
                 else r = invTrigSubstT<double>(i);
                 if (r != NIL) return r;
             }
-            // cf*P(x)*x^m*F(L) por partes, F = asin/acos/atan (rodada 349)
+            // cf*P(x)*x^m*F(L) by parts, F = asin/acos/atan (round 349)
             {
                 Id r = NIL;
                 if (kPrecise) r = invTrigPolyAntiderT<long double>(i);
                 else r = invTrigPolyAntiderT<double>(i);
                 if (r != NIL) return r;
             }
-            // cf*P(x)*x^m*F(L)^2 por partes duplas (rodada 350)
+            // cf*P(x)*x^m*F(L)^2 by double parts (round 350)
             {
                 Id r = NIL;
                 if (kPrecise) r = invTrigSqPolyAntiderT<long double>(i);
                 else r = invTrigSqPolyAntiderT<double>(i);
                 if (r != NIL) return r;
             }
-            // cf*P(x)*x^m*F(L)*Q^(h/2) por partes, F=asin/acos (rodada 351)
+            // cf*P(x)*x^m*F(L)*Q^(h/2) by parts, F=asin/acos (round 351)
             {
                 Id r = NIL;
                 if (kPrecise) r = invTrigSqrtPolyAntiderT<long double>(i);
@@ -501,7 +1100,7 @@ inline Id Engine::antiderImpl(Id i, int depth) {
                 else r = invTrigPowSqrtPolyAntiderT<double>(i);
                 if (r != NIL) return r;
             }
-            // cf*atan(a*x)*R(x), R = P/(x^k (1+a^2x^2)^j): split em fracoes parciais (rodada 354)
+            // cf*atan(a*x)*R(x), R = P/(x^k (1+a^2x^2)^j): split into partial fractions (round 354)
             {
                 Id r = NIL;
                 if (kPrecise) r = invTrigAtanRatAntiderT<long double>(i);
@@ -558,8 +1157,8 @@ inline Id Engine::antiderImpl(Id i, int depth) {
             { Id r = kPrecise ? eulerSqrtQuadAntiderT<long double>(i) : eulerSqrtQuadAntiderT<double>(i); if (r != NIL) return r; }
             { Id r5 = kPrecise ? sinCosFracPowAntiderT<long double>(i) : sinCosFracPowAntiderT<double>(i); if (r5 != NIL) return r5; } // cf*sin^A*cos^B, A+B even (round 377)
             // c / (1 + L^2)  ->  c atan(L) / a
-            // Modo preciso (item 9, parte 10b): a em long double
-            // (linL); no padrao, o caminho double reproduz o antigo.
+            // Precise mode (item 9, part 10b): a in long double
+            // (linL); by default, the double path reproduces the old one.
             if (!t[nd.a].hasX && t[nd.b].op == Op::Add) {
                 const Node dn = t[nd.b];
                 for (int s = 0; s < 2; ++s) {
@@ -576,10 +1175,10 @@ inline Id Engine::antiderImpl(Id i, int depth) {
                         return dv(mul(nd.a, mk(Op::Atan, t[v].a)), cst(a));
                 }
             }
-            // c / sin(L)^n, c / cos(L)^n, c / tan(L)^n (n>=2) e
-            // c / tan(L): potencias negativas de trig na forma de
-            // divisao (integracao — madrugada 11/12, parte 7).
-            // c/tan(L) = c*ln|sin L|/al; o resto usa trigPowNeg.
+            // c / sin(L)^n, c / cos(L)^n, c / tan(L)^n (n>=2) and
+            // c / tan(L): negative trig powers in division
+            // form (integration — overnight 11/12, part 7).
+            // c/tan(L) = c*ln|sin L|/al; the rest uses trigPowNeg.
             if (t[nd.a].op == Op::Const) {
                 const double cf = static_cast<double>(t[nd.a].v);
                 const long double cfL = t[nd.a].v;
@@ -599,10 +1198,10 @@ inline Id Engine::antiderImpl(Id i, int depth) {
                     if (lin(Larg, a, b) && a != 0) return mul(cst(cf / a), lnAbs(mk(Op::Sin, Larg)));
                 }
             }
-            // sin^m(L)/cos^n(L) e cos^m(L)/sin^n(L), m impar, mesmo L
-            // linear (integracao — madrugada 11/12, parte 14):
-            // substituicao u = cos/sin L via trigMixDiv; cf = constante
-            // opcional multiplicando o numerador.
+            // sin^m(L)/cos^n(L) and cos^m(L)/sin^n(L), m odd, same linear L
+            // (integration — overnight 11/12, part 14):
+            // substitution u = cos/sin L via trigMixDiv; cf = optional constant
+            // multiplying the numerator.
             {
                 auto trigPowOf = [&](Id f, Op& op, Id& L, int& e) -> bool {
                     const Node fn = t[f];
@@ -631,17 +1230,17 @@ inline Id Engine::antiderImpl(Id i, int depth) {
                     }
                 }
             }
-            // produto racional trigonométrico normalizado (rodada 345):
-            // cf·sin^S(L)·cos^C(L) em forma de quociente (tan/sin^2,
+            // normalized trig rational product (round 345):
+            // cf·sin^S(L)·cos^C(L) in quotient form (tan/sin^2,
             // sin/cos^2 via Div, (1/tan)^3·(1/sin) via Mul+Div etc.).
             {
                 Id r = kPrecise ? trigRatL(i) : trigRat(i);
                 if (r != NIL) return r;
             }
-            // cf·tan(L)/sin(2L) (rodada 345): sin(2L) = 2·sin L·cos L,
-            // logo tan(L)/sin(2L) = 1/(2·cos^2 L) e a integral é
-            // cf·tan(L)/(2a). Só o numerador tan (com constante
-            // opcional); o denominador é sin do argumento dobrado.
+            // cf·tan(L)/sin(2L) (round 345): sin(2L) = 2·sin L·cos L,
+            // so tan(L)/sin(2L) = 1/(2·cos^2 L) and the integral is
+            // cf·tan(L)/(2a). Only the tan numerator (with optional constant);
+            // the denominator is sin of the doubled argument.
             {
                 long double cfT = 1; Id tanF = nd.a; bool okT = false;
                 const Node naT = t[nd.a];
@@ -662,13 +1261,13 @@ inline Id Engine::antiderImpl(Id i, int depth) {
                     }
                 }
             }
-            // c*sin(L)/(a+b*cos(L)^2) e c*cos(L)/(a+b*sin(L)^2)
-            // (integracao — madrugada 11/12, parte 11): substituicao
-            // u = cos/sin L (o outro trig, cuja derivada e o numerador).
-            // Mesmo trig tambem: c*sin(L)/(a+b*sin(L)^2) -> u = cos L,
-            // denominador (a+b)-b*u^2; c*cos(L)/(a+b*cos(L)^2) -> u = sin L.
-            // ∫ du/(A+B u^2): AB>0 -> atan; AB<0 -> log. A=0 nao tratado
-            // (casos de trig oposto puros ja cobertos pela parte 7).
+            // c*sin(L)/(a+b*cos(L)^2) and c*cos(L)/(a+b*sin(L)^2)
+            // (integration — overnight 11/12, part 11): substitution
+            // u = cos/sin L (the other trig, whose derivative is the numerator).
+            // Same trig too: c*sin(L)/(a+b*sin(L)^2) -> u = cos L,
+            // denominator (a+b)-b*u^2; c*cos(L)/(a+b*cos(L)^2) -> u = sin L.
+            // ∫ du/(A+B u^2): AB>0 -> atan; AB<0 -> log. A=0 not handled
+            // (pure opposite-trig cases already covered by part 7).
             {
                 Op numOp = Op::Sin; Id numL = NIL; long double cfN = 1; bool okN = false;
                 const Node na2 = t[nd.a];
@@ -751,15 +1350,15 @@ inline Id Engine::antiderImpl(Id i, int depth) {
                     }
                 }
             }
-            // P(x) / (a x+b)^r, r fracionário: mesma substituição.
-            // Modo preciso (item 9, parte 8): linPowPolyL.
+            // P(x) / (a x+b)^r, r fractional: same substitution.
+            // Precise mode (item 9, part 8): linPowPolyL.
             if (kPrecise) { if (Id r = linPowPolyL(nd.b, nd.a, -1.0L); r != NIL) return r; }
             else if (Id r = linPowPoly(nd.b, nd.a, -1.0); r != NIL) return r;
-            // exp(L1)/L2 -> e^{b1-a1*b2/a2}/a2 * Ei((a1/a2)*L2) (L1, L2 lineares, a1,a2 != 0);
-            // L1 == L2 reduz a Ei(L)/a. Substituicao u = L2.
-            // Modo preciso (item 9, parte 10b): m, k e o coeficiente
-            // em long double (linL); no padrao, o caminho double
-            // reproduz o antigo.
+            // exp(L1)/L2 -> e^{b1-a1*b2/a2}/a2 * Ei((a1/a2)*L2) (L1, L2 linear, a1,a2 != 0);
+            // L1 == L2 reduces to Ei(L)/a. Substitution u = L2.
+            // Precise mode (item 9, part 10b): m, k and the coefficient
+            // in long double (linL); by default, the double path
+            // reproduces the old one.
             {
                 double a1, b1;
                 Id earg = NIL;
@@ -788,12 +1387,12 @@ inline Id Engine::antiderImpl(Id i, int depth) {
                     }
                 }
             }
-            // sin(L1)/L2 -> Si(L1)/a2, cos(L1)/L2 -> Ci(L1)/a2 (L1 proporcional a L2:
-            // a1*b2 == a2*b1, a1,a2 != 0; cobre numerador c*sin(L1)/c*cos(L1) tambem).
-            // d/dx Si(L1)/a2 = sin(L1)/L1 * a1/a2 = sin(L1)/L2, pois L1/a1 = L2/a2.
-            // Modo preciso (item 9, parte 10b): a proporcionalidade e
-            // o coeficiente em long double (linL); no padrao, o
-            // caminho double reproduz o antigo.
+            // sin(L1)/L2 -> Si(L1)/a2, cos(L1)/L2 -> Ci(L1)/a2 (L1 proportional to L2:
+            // a1*b2 == a2*b1, a1,a2 != 0; covers numerator c*sin(L1)/c*cos(L1) too).
+            // d/dx Si(L1)/a2 = sin(L1)/L1 * a1/a2 = sin(L1)/L2, since L1/a1 = L2/a2.
+            // Precise mode (item 9, part 10b): proportionality and
+            // the coefficient in long double (linL); by default, the
+            // double path reproduces the old one.
             {
                 double a1, b1;
                 Id trigArg = NIL;
@@ -806,7 +1405,7 @@ inline Id Engine::antiderImpl(Id i, int depth) {
                     if (t[e].op == Op::Cos) { s = false; return t[e].a; }
                     return NIL;
                 };
-                if (trigArg = trigOf(nd.a, isSin); trigArg != NIL) { /* direto */ }
+                if (trigArg = trigOf(nd.a, isSin); trigArg != NIL) { /* direct */ }
                 else if (na.op == Op::Mul) {
                     if (t[na.a].op == Op::Const && trigOf(na.b, isSin) != NIL) {
                         cf = static_cast<double>(t[na.a].v); cfL = t[na.a].v; trigArg = trigOf(na.b, isSin);
@@ -825,18 +1424,18 @@ inline Id Engine::antiderImpl(Id i, int depth) {
                         return mul(cst(cf / a2), mk(isSin ? Op::Si : Op::Ci, trigArg));
                 }
             }
-            // c/(a + b*sin(L)) e c/(a + b*cos(L)), L linear: a > |b|
-            // (parte 3), a = |b| e |a| < |b| (parte 4, forma em log),
-            // a = 0 (parte 5), c/(a + b*sin(L) + d*cos(L)) (parte 6):
-            // substituicao de Weierstrass t = tan(L/2)
-            // (integracao — madrugada 11/12). cos: (2/s)*atan(q*tan(L/2)),
+            // c/(a + b*sin(L)) and c/(a + b*cos(L)), L linear: a > |b|
+            // (part 3), a = |b| and |a| < |b| (part 4, log form),
+            // a = 0 (part 5), c/(a + b*sin(L) + d*cos(L)) (part 6):
+            // Weierstrass substitution t = tan(L/2)
+            // (integration — overnight 11/12). cos: (2/s)*atan(q*tan(L/2)),
             // q = sqrt((a-b)/(a+b)); sin: (2/s)*atan((a*tan(L/2)+b)/s);
-            // s = sqrt(a^2-b^2); tudo dividido por al (dL = al*dx).
-            // Sem expansao polinomial — nao e a regra de partes
-            // polinomial proibida (rodadas 7/8).
+            // s = sqrt(a^2-b^2); all divided by al (dL = al*dx).
+            // No polynomial expansion — not the prohibited polynomial
+            // by-parts rule (rounds 7/8).
             {
-                // casa o denominador: devolve L, isSin e os nos
-                // constantes a e b (bNIL => b = 1); negB => b = -b.
+                // matches the denominator: returns L, isSin and the constant
+                // nodes a and b (bNIL => b = 1); negB => b = -b.
                 Id Larg = NIL, aNode = NIL, bNode = NIL;
                 bool isSin = false, negB = false, ok = false;
                 auto trigTerm = [&](Id e, bool& s, Id& bN, bool& neg) -> Id {
@@ -870,7 +1469,7 @@ inline Id Engine::antiderImpl(Id i, int depth) {
                 const Node db = t[nd.b];
                 if (db.op == Op::Add) ok = trySide(db.a, db.b, false) || trySide(db.b, db.a, false);
                 else if (db.op == Op::Sub) ok = trySide(db.a, db.b, true);
-                else {  // denominador trig puro (a = 0, parte 5): b*sin(L), sin(L)...
+                else {  // pure trig denominator (a = 0, part 5): b*sin(L), sin(L)...
                     bool s2; Id bN2; bool neg2;
                     Id L2 = trigTerm(nd.b, s2, bN2, neg2);
                     if (L2 != NIL) { aNode = NIL; bNode = bN2; isSin = s2; Larg = L2; negB = neg2; ok = true; }
@@ -880,12 +1479,12 @@ inline Id Engine::antiderImpl(Id i, int depth) {
                         using TT = decltype(aa);
                         if (bb == TT(0) || al == TT(0)) return NIL;
                         Id t2 = mk(Op::Tan, dv(Larg, cst(2)));
-                        // a = 0 (integracao — madrugada 11/12, parte 5):
+                        // a = 0 (integration — overnight 11/12, part 5):
                         // sin: (c/(al*b))*ln|tan(L/2)|; cos:
-                        // (c/(al*b))*ln|tan(L/2+pi/4)|. As singularidades
-                        // do log coincidem com os polos do integrando
-                        // (L = k*pi no sin, L = pi/2+k*pi no cos), sem o
-                        // salto de ramo da forma em atan da parte 3.
+                        // (c/(al*b))*ln|tan(L/2+pi/4)|. The log singularities
+                        // coincide with the integrand poles
+                        // (L = k*pi for sin, L = pi/2+k*pi for cos), without the
+                        // branch jump of the part 3 atan form.
                         if (aa == TT(0)) {
                             if (isSin) return mul(cst(cf / al / bb), lnAbs(t2));
                             Id u = add(dv(Larg, cst(2)), cst(std::numbers::pi_v<TT> / TT(4)));
@@ -897,8 +1496,8 @@ inline Id Engine::antiderImpl(Id i, int depth) {
                                              : mul(cst(std::sqrt((aa - bb) / (aa + bb))), t2);
                             return mul(cst(cf / al * TT(2) / s), mk(Op::Atan, inner));
                         }
-                        // Contorno a = |b| (integracao — madrugada 11/12,
-                        // parte 4): denominador vira quadrado perfeito em
+                        // Boundary a = |b| (integration — overnight 11/12,
+                        // part 4): denominator becomes a perfect square in
                         // t. sin: -2c/(al*(a*t+b)); cos, b = a: c*t/(al*a);
                         // cos, b = -a: -c/(al*a*t).
                         if (aa == std::fabs(bb)) {
@@ -906,8 +1505,8 @@ inline Id Engine::antiderImpl(Id i, int depth) {
                             if (bb == aa) return mul(cst(cf / al / aa), t2);
                             return dv(cst(-cf / al / aa), t2);
                         }
-                        // |a| < |b| (parte 4): discriminante positivo,
-                        // forma em log. sin, s = sqrt(b^2-a^2):
+                        // |a| < |b| (part 4): positive discriminant,
+                        // log form. sin, s = sqrt(b^2-a^2):
                         // (c/(al*s))*ln|(a*t+b-s)/(a*t+b+s)|; cos,
                         // q = sqrt((a+b)/(b-a)):
                         // (c/(al*(a-b)*q))*ln|(t-q)/(t+q)|.
@@ -937,13 +1536,13 @@ inline Id Engine::antiderImpl(Id i, int depth) {
                             if (Id r = buildW(av, negB ? -bv : bv, al, static_cast<double>(t[nd.a].v)); r != NIL) return r;
                     }
                 }
-                // c/(a + b*sin(L) + d*cos(L)), L linear (parte 6):
-                // Weierstrass t = tan(L/2): o denominador vira
+                // c/(a + b*sin(L) + d*cos(L)), L linear (part 6):
+                // Weierstrass t = tan(L/2): the denominator becomes
                 // (A t^2 + 2b t + C)/(1+t^2), A = a-d, C = a+d.
-                // R^2 = b^2+d^2: R<|a| -> atan; R=|a| -> racional
-                // (quadrado perfeito); R>|a| -> log; A=0 -> log simples.
-                // Generaliza as partes 3-5 (d=0 ou b=0). Sem expansao
-                // polinomial.
+                // R^2 = b^2+d^2: R<|a| -> atan; R=|a| -> rational
+                // (perfect square); R>|a| -> log; A=0 -> simple log.
+                // Generalizes parts 3-5 (d=0 or b=0). No polynomial
+                // expansion.
                 if (!ok && nd.a != NIL && t[nd.a].op == Op::Const) {
                     long double aC = 0, bC = 0, dC = 0;
                     bool hasS = false, hasC = false, bad = false;
@@ -985,7 +1584,7 @@ inline Id Engine::antiderImpl(Id i, int depth) {
                                 return mul(cst(cf / al * TT(2) / s),
                                            mk(Op::Atan, dv(add(mul(cst(A), t2), cst(bb)), cst(s))));
                             }
-                            if (R2 == a2) {  // quadrado perfeito (A != 0 aqui)
+                            if (R2 == a2) {  // perfect square (A != 0 here)
                                 if (A == TT(0)) return NIL;
                                 return dv(cst(-TT(2) * cf / al / A), add(t2, cst(bb / A)));
                             }
@@ -1011,14 +1610,14 @@ inline Id Engine::antiderImpl(Id i, int depth) {
                     }
                 }
                 // c/(a + b*sin(L)^2 + d*sin(L)*cos(L) + e*cos(L)^2), L linear
-                // (parte 11): Weierstrass t = tan(L/2) da o quartico
-                // palindromico Q(t) = A*t^4 - 2d*t^3 + C*t^2 + 2d*t + A,
-                // A = a+e, C = 2a+4b-2e, com dx = 2dt/(al*(1+t^2));
-                // dividindo numerador e denominador por t^2, u = t - 1/t
-                // reduz a integral a (c/al)*int 2du/(A*u^2 - 2d*u + 4(a+b)).
-                // Sem expansao polinomial — nao e a regra de partes
-                // proibida (rodadas 7/8). Denominador constante
-                // (b = e, d = 0) fica para os caminhos existentes.
+                // (part 11): Weierstrass t = tan(L/2) gives the palindromic
+                // quartic Q(t) = A*t^4 - 2d*t^3 + C*t^2 + 2d*t + A,
+                // A = a+e, C = 2a+4b-2e, with dx = 2dt/(al*(1+t^2));
+                // dividing numerator and denominator by t^2, u = t - 1/t
+                // reduces the integral to (c/al)*int 2du/(A*u^2 - 2d*u + 4(a+b)).
+                // No polynomial expansion — not the prohibited by-parts
+                // rule (rounds 7/8). Constant denominator
+                // (b = e, d = 0) is left to the existing paths.
                 if (nd.a != NIL && t[nd.a].op == Op::Const) {
                     long double aQ = 0, bQ = 0, dQ = 0, eQ = 0;
                     bool badQ = false, hasQ = false;
@@ -1069,7 +1668,7 @@ inline Id Engine::antiderImpl(Id i, int depth) {
                             const TT cf2 = cf / al;
                             if (A == TT(0)) {
                                 if (dd != TT(0)) {
-                                    if (be == TT(0)) return NIL;  // u -> -inf em t = 0: log daria nan
+                                    if (be == TT(0)) return NIL;  // u -> -inf at t = 0: log would give nan
                                     return mul(cst(-cf2 / dd), lnAbs(sub(mul(cst(TT(-2) * dd), u), cst(-K))));
                                 }
                                 if (K == TT(0)) return NIL;
@@ -1082,7 +1681,7 @@ inline Id Engine::antiderImpl(Id i, int depth) {
                                 return mul(cst(cf2 * TT(4) / s), mk(Op::Atan, dv(lin, cst(s))));
                             }
                             if (dq == TT(0)) return dv(cst(TT(-2) * cf2), sub(mul(cst(A), u), cst(dd)));
-                            if (be == TT(0)) return NIL;  // u -> -inf em t = 0: log daria nan
+                            if (be == TT(0)) return NIL;  // u -> -inf at t = 0: log would give nan
                             const TT s = std::sqrt(dq);
                             return mul(cst(cf2 * TT(2) / s), lnAbs(dv(sub(lin, cst(s)), add(lin, cst(s)))));
                         };
@@ -1099,17 +1698,17 @@ inline Id Engine::antiderImpl(Id i, int depth) {
                 }
             }
             // (p*sin L + q*cos L + r)/(a + b*sin L + d*cos L), L linear,
-            // (integracao — madrugada 11/12, parte 12): decomposicao
-            // A*D'/D + B + C/D com D = a+b*sin L+d*cos L,
-            // D' = al*(b*cos L - d*sin L): resolvendo
+            // (integration — overnight 11/12, part 12): decomposition
+            // A*D'/D + B + C/D with D = a+b*sin L+d*cos L,
+            // D' = al*(b*cos L - d*sin L): solving
             // -A*al*d + B*b = p, A*al*b + B*d = q, B*a + C = r
-            // (det = -al*(b^2+d^2)), a primitiva e
-            // A*ln|D| + B*L/al + C*F_D, onde F_D e a primitiva de 1/D
-            // de Weierstrass (partes 3-6, forma unificada em t=tan(L/2):
-            // R^2<b... R=|a| racional com A=0 -> t/(al*a); a=0 puro ->
-            // formas em log da parte 5). Cobre sin/(a+b cos),
-            // cos/(a+b sin), sin/(a+b sin), cos/(a+b cos) e misturas.
-            // Sem expansao polinomial — nao e a regra de partes proibida.
+            // (det = -al*(b^2+d^2)), the antiderivative is
+            // A*ln|D| + B*L/al + C*F_D, where F_D is the antiderivative of 1/D
+            // by Weierstrass (parts 3-6, unified form in t=tan(L/2):
+            // R^2<b... R=|a| rational with A=0 -> t/(al*a); pure a=0 ->
+            // log forms of part 5). Covers sin/(a+b cos),
+            // cos/(a+b sin), sin/(a+b sin), cos/(a+b cos) and mixes.
+            // No polynomial expansion — not the prohibited by-parts rule.
             {
                 long double a12 = 0, b12 = 0, d12 = 0, p12 = 0, q12 = 0, r12 = 0;
                 bool bad12 = false;
@@ -1229,12 +1828,12 @@ inline Id Engine::antiderImpl(Id i, int depth) {
                     }
                 }
             }
-            // ∫ c·sin^{2k+1}(L)·cos(L)/(a+b·sin²L) e o analogo em cos
-            // (integracao — madrugada 11/12, parte 17): k>=1, mesmo L
-            // linear. u = a+b·S, S = trig^2 de expoente impar: du/dx =
-            // ±2αb·sin·cos e o resto vira ((u-a)/b)^k/du — divisao do
-            // polinomio em u por u (termos u^{j-1} + log). Generaliza
-            // a parte 16 (k=0) sem expansao polinomial em x.
+            // ∫ c·sin^{2k+1}(L)·cos(L)/(a+b·sin²L) and the cos analog
+            // (integration — overnight 11/12, part 17): k>=1, same linear L.
+            // u = a+b·S, S = trig^2 of the odd exponent: du/dx =
+            // ±2αb·sin·cos and the rest becomes ((u-a)/b)^k/du — division of the
+            // polynomial in u by u (terms u^{j-1} + log). Generalizes
+            // part 16 (k=0) with no polynomial expansion in x.
             {
                 struct Fac17 { Op op; Id L; int e; };
                 std::vector<Fac17> facs17;
@@ -1259,7 +1858,7 @@ inline Id Engine::antiderImpl(Id i, int depth) {
                     for (const Fac17& fc : facs17) {
                         if (fc.op == Op::Sin) { ePow17 += (powOp17 == Op::Sin ? fc.e : 0); if (powOp17 == Op::Sin && powL17 == NIL) powL17 = fc.L; }
                     }
-                    // classifica somando expoentes por tipo de trig
+                    // classify by summing exponents per trig type
                     int eS = 0, eC = 0; Id LS = NIL, LC = NIL; bool mixL = false;
                     for (const Fac17& fc : facs17) {
                         if (fc.op == Op::Sin) { eS += fc.e; if (LS == NIL) LS = fc.L; else if (LS != fc.L) mixL = true; }
@@ -1269,7 +1868,7 @@ inline Id Engine::antiderImpl(Id i, int depth) {
                     else if (!mixL && eC >= 3 && eC % 2 == 1 && eS == 1) { powOp17 = Op::Cos; powL17 = LC; othL17 = LS; ePow17 = eC; eOth17 = eS; shape17 = true; }
                 }
                 if (shape17) {
-                    // denominador a+b·S com S = (trig do expoente impar)^2
+                    // denominator a+b·S with S = (odd-exponent trig)^2
                     auto sq17 = [&](Id f, Op& op, Id& L, long double& cf) -> bool {
                         const Node fn = t[f];
                         cf = 1; Id base = f;
@@ -1343,12 +1942,12 @@ inline Id Engine::antiderImpl(Id i, int depth) {
                     }
                 }
             }
-            // ∫ c·sin^{2k+1}(L)·cos(L)/(a+b·cos²L) e o analogo em cos
-            // (integracao — madrugada 11/12, parte 18): k>=1, mesmo L
-            // linear. O quadrado do denominador e o da OUTRA trig:
-            // u = a+b·S', outra² = (a+b-u)/b e du/dx = ∓2αb·sin·cos —
-            // espelho da parte 17 (la o denominador e o mesmo quadrado
-            // da potencia impar). Resto: (a+b-u)^k/u expandido em u.
+            // ∫ c·sin^{2k+1}(L)·cos(L)/(a+b·cos²L) and the cos analog
+            // (integration — overnight 11/12, part 18): k>=1, same linear L.
+            // The denominator square is that of the OTHER trig:
+            // u = a+b·S', other² = (a+b-u)/b and du/dx = ∓2αb·sin·cos —
+            // mirror of part 17 (there the denominator is the same square
+            // as the odd power). Rest: (a+b-u)^k/u expanded in u.
             {
                 struct Fac18 { Op op; Id L; int e; };
                 std::vector<Fac18> facs18;
@@ -1454,9 +2053,9 @@ inline Id Engine::antiderImpl(Id i, int depth) {
                     }
                 }
             }
-            // ∫ c·sin(L)·cos(L)/(a+b·S) dx (integracao — madrugada
-            // 11/12, parte 16): S = sin²(L) ou cos²(L), mesmo L linear.
-            // u = a+b·S: du/dx = +2αb·sin·cos (S=sin²) ou −2αb·sin·cos
+            // ∫ c·sin(L)·cos(L)/(a+b·S) dx (integration — overnight
+            // 11/12, part 16): S = sin²(L) or cos²(L), same linear L.
+            // u = a+b·S: du/dx = +2αb·sin·cos (S=sin²) or −2αb·sin·cos
             // (S=cos²); ∫ = ± cf/(2αb)·ln|a+b·S|.
             {
                 auto stripC16 = [&](Id f, long double& cf) -> Id {
@@ -1531,15 +2130,15 @@ inline Id Engine::antiderImpl(Id i, int depth) {
                     }
                 }
             }
-            // ∫ c·trig^{2k}(L)/(a+b·S) (integracao — madrugada
-            // 11/12, parte 19): k>=2, S = sin²(L) ou cos²(L), mesmo
-            // L linear. Divisao polinomial em S: o numerador vira
-            // polinomio em S (S^k se a trig do numerador e a do
-            // denominador; (1-S)^k se e a outra), divide-se por
-            // (a+b·S): quociente em potencias de S (∫S^j dx cai no
-            // trigPow) mais resto r/(a+b·S) (∫dx/(a+b·S) das partes
-            // 11/12). k=1 e a parte 15 logo abaixo. Sem expansao em
-            // x — nao e a regra de partes proibida (7/8).
+            // ∫ c·trig^{2k}(L)/(a+b·S) (integration — overnight
+            // 11/12, part 19): k>=2, S = sin²(L) or cos²(L), same
+            // linear L. Polynomial division in S: the numerator becomes a
+            // polynomial in S (S^k if the numerator trig is the denominator
+            // trig; (1-S)^k if it is the other), divided by
+            // (a+b·S): quotient in powers of S (∫S^j dx falls to
+            // trigPow) plus remainder r/(a+b·S) (∫dx/(a+b·S) from parts
+            // 11/12). k=1 is part 15 just below. No expansion in
+            // x — not the prohibited by-parts rule (7/8).
             {
                 auto evenTrig19 = [&](Id f, Op& op, Id& L, long double& cf, int& pw) -> bool {
                     const Node fn = t[f];
@@ -1644,14 +2243,14 @@ inline Id Engine::antiderImpl(Id i, int depth) {
                     }
                 }
             }
-            // ∫ c·trig^{2k}(L)·outra(L)/(a+b·S) (integracao —
-            // madrugada 11/12, parte 20): k>=1, S = sin²(L) ou cos²(L),
-            // mesmo L linear. Divisao polinomial em S do numerador
-            // trig^{2k} (S^k se a trig da potencia e a do denominador;
-            // (1-S)^k se e a outra): quociente em potencias de S vezes
-            // a outra trig (∫sin^p·cos / cos^p·sin ou ∫trig^impar, via
-            // antider) mais resto r·outra/(a+b·S) (parte 11/316).
-            // Generaliza as partes 16 (k=0) e 17/18 (expoente impar).
+            // ∫ c·trig^{2k}(L)·other(L)/(a+b·S) (integration —
+            // overnight 11/12, part 20): k>=1, S = sin²(L) or cos²(L),
+            // same linear L. Polynomial division in S of the numerator
+            // trig^{2k} (S^k if the power trig is the denominator trig;
+            // (1-S)^k if it is the other): quotient in powers of S times
+            // the other trig (∫sin^p·cos / cos^p·sin or ∫odd trig, via
+            // antider) plus remainder r·other/(a+b·S) (part 11/316).
+            // Generalizes parts 16 (k=0) and 17/18 (odd exponent).
             {
                 struct Fac20 { Op op; Id L; int e; };
                 std::vector<Fac20> facs20;
@@ -1774,17 +2373,17 @@ inline Id Engine::antiderImpl(Id i, int depth) {
                     }
                 }
             }
-            // ∫ c·sin^m(L)·cos^n(L)/(a+b·S) (integracao —
-            // madrugada 11/12, parte 21): m,n>=2 (qualquer paridade),
-            // mais trig^impar sozinha (expoente >=3 impar) sobre
-            // a+b·S, S = sin²(L) ou cos²(L), mesmo L linear. Fator
-            // f = sin^(m mod 2)·cos^(n mod 2) vezes o polinomio em S
-            // da parte par (S^k ou (1-S)^k por fator): divisao por
-            // (a+b·S) — quociente f·S^j via antider (trigPowMix /
-            // substituicao das partes 17/18/20) mais resto
-            // r·f/(a+b·S) via antider recursivo (partes 11/15/16).
-            // Generaliza as partes 15/19/20 para expoentes mistos;
-            // sem expansao em x — nao e a regra de partes proibida.
+            // ∫ c·sin^m(L)·cos^n(L)/(a+b·S) (integration —
+            // overnight 11/12, part 21): m,n>=2 (any parity),
+            // plus lone odd trig (odd exponent >=3) over
+            // a+b·S, S = sin²(L) or cos²(L), same linear L. Factor
+            // f = sin^(m mod 2)·cos^(n mod 2) times the polynomial in S
+            // of the even part (S^k or (1-S)^k per factor): division by
+            // (a+b·S) — quotient f·S^j via antider (trigPowMix /
+            // substitution of parts 17/18/20) plus remainder
+            // r·f/(a+b·S) via recursive antider (parts 11/15/16).
+            // Generalizes parts 15/19/20 to mixed exponents;
+            // no expansion in x — not the prohibited by-parts rule.
             {
                 struct Fac21 { Op op; Id L; int e; };
                 std::vector<Fac21> facs21;
@@ -1865,8 +2464,8 @@ inline Id Engine::antiderImpl(Id i, int depth) {
                         if (sameL21) {
                             const int ks21 = eS21 / 2, kc21 = eC21 / 2;
                             const int deg21 = ks21 + kc21;
-                            // P(S) = A(S)·B(S): fator sin^2k vira S^k se
-                            // S=sin², senao (1-S)^k; idem cos^2k.
+                            // P(S) = A(S)·B(S): factor sin^2k becomes S^k if
+                            // S=sin², else (1-S)^k; likewise cos^2k.
                             long double A21[13] = {0}, B21[13] = {0}, P21[13] = {0};
                             auto fill21 = [&](long double* poly, int k, bool plain) {
                                 if (plain) { poly[k] = 1; return; }
@@ -1890,7 +2489,7 @@ inline Id Engine::antiderImpl(Id i, int depth) {
                                 rem21[j - 1] -= coef * a21;
                             }
                             const long double r21 = rem21[0];
-                            // f = sin^(m%2)·cos^(n%2) (1 se ambos pares)
+                            // f = sin^(m%2)·cos^(n%2) (1 if both even)
                             Id fFac21 = NIL;
                             if (eS21 % 2 == 1) fFac21 = mk(Op::Sin, LS21);
                             if (eC21 % 2 == 1) {
@@ -1911,9 +2510,9 @@ inline Id Engine::antiderImpl(Id i, int depth) {
                             }
                             for (int j = 0; j <= deg21 - 1 && ok21; ++j) {
                                 if (q21[j] == 0) continue;
-                                // termo f·S^j na forma canonica do parser
-                                // (expoentes combinados por trig), senao o
-                                // trigPowMix nao coleta o Mul aninhado.
+                                // term f·S^j in the parser canonical form
+                                // (exponents combined per trig), else
+                                // trigPowMix does not collect the nested Mul.
                                 const int eSin21 = (denOp21 == Op::Sin ? 2 * j : 0) + (eS21 % 2);
                                 const int eCos21 = (denOp21 == Op::Cos ? 2 * j : 0) + (eC21 % 2);
                                 Id term21 = NIL;
@@ -1930,15 +2529,15 @@ inline Id Engine::antiderImpl(Id i, int depth) {
                     }
                 }
             }
-            // ∫ c·tan²(L)/(a+b·S) (integracao — madrugada 11/12,
-            // parte 22): S = sin²(L) ou cos²(L), mesmo L linear.
-            // Fracoes parciais em S: se S=sin², tan²=S/(1-S) e
+            // ∫ c·tan²(L)/(a+b·S) (integration — overnight 11/12,
+            // part 22): S = sin²(L) or cos²(L), same linear L.
+            // Partial fractions in S: if S=sin², tan²=S/(1-S) and
             // S/((1-S)(a+b·S)) = [1/(a+b)]/(1-S) - [a/(a+b)]/(a+b·S);
-            // se S=cos², tan²=(1-S)/S e (1-S)/(S(a+b·S)) =
-            // [1/a]/S - [(a+b)/a]/(a+b·S). O termo em 1/S ou 1/(1-S)
-            // e sec²(L): integral tan(L)/α. O resto e o ∫dx/(a+b·S)
-            // das partes 11/12, via antider recursivo. Sem expansao
-            // em x — nao e a regra de partes proibida (7/8).
+            // if S=cos², tan²=(1-S)/S and (1-S)/(S(a+b·S)) =
+            // [1/a]/S - [(a+b)/a]/(a+b·S). The term in 1/S or 1/(1-S)
+            // is sec²(L): integral tan(L)/α. The rest is ∫dx/(a+b·S)
+            // from parts 11/12, via recursive antider. No expansion
+            // in x — not the prohibited by-parts rule (7/8).
             {
                 auto sq22 = [&](Id f, Op& op, Id& L, long double& cf) -> bool {
                     const Node fn = t[f];
@@ -2021,13 +2620,13 @@ inline Id Engine::antiderImpl(Id i, int depth) {
                     }
                 }
             }
-            // ∫ c·tan^{2k}(L)/(a+b·S), k>=2 (integracao — madrugada
-            // 11/12, parte 23): S = sin²(L) ou cos²(L), mesmo L.
-            // Fracoes parciais em S: se S=sin², tan^{2k}=S^k/(1-S)^k
-            // e os polos em S=1 viram sec^{2j}(L); se S=cos²,
-            // tan^{2k}=(1-S)^k/S^k e os polos em S=0 viram
-            // csc^{2j}(L). O resto e o ∫dx/(a+b·S) das partes 11/12.
-            // Sem expansao em x — nao e a regra de partes proibida.
+            // ∫ c·tan^{2k}(L)/(a+b·S), k>=2 (integration — overnight
+            // 11/12, part 23): S = sin²(L) or cos²(L), same L.
+            // Partial fractions in S: if S=sin², tan^{2k}=S^k/(1-S)^k
+            // and the poles at S=1 become sec^{2j}(L); if S=cos²,
+            // tan^{2k}=(1-S)^k/S^k and the poles at S=0 become
+            // csc^{2j}(L). The rest is ∫dx/(a+b·S) from parts 11/12.
+            // No expansion in x — not the prohibited by-parts rule.
             {
                 auto sq23 = [&](Id f, Op& op, Id& L, long double& cf) -> bool {
                     const Node fn = t[f];
@@ -2122,7 +2721,7 @@ inline Id Engine::antiderImpl(Id i, int depth) {
                             const Id Iden23 = antider(dv(cst(1.0L), nd.b), depth + 1);
                             if (Iden23 != NIL) {
                                 Id res23 = NIL; bool okAll23 = true;
-                                const Op poleOp23 = Op::Cos;  // 1/S^j (S=cos²) e 1/(1-S)^j (S=sin²) sao ambos sec^{2j}
+                                const Op poleOp23 = Op::Cos;  // 1/S^j (S=cos²) and 1/(1-S)^j (S=sin²) are both sec^{2j}
                                 for (int j = 1; j <= k23 && okAll23; ++j) {
                                     if (Aarr23[j] == 0) continue;
                                     const Id tj = antider(dv(cst(cf23 * Aarr23[j]), ipw(mk(poleOp23, Lnum23), 2 * j)), depth + 1);
@@ -2141,16 +2740,16 @@ inline Id Engine::antiderImpl(Id i, int depth) {
                     }
                 }
             }
-            // ∫ c·tan^{2k+1}(L)/(a+b·S), k>=0 (integracao — madrugada
-            // 11/12, parte 24): S = sin²(L) ou cos²(L), mesmo L linear.
-            // tan^{2k+1} = tan(L)·(sin²/cos²)^k; na variavel T=sin²(L)
-            // (T=S se S=sin²; T=1-S se S=cos²) o fator racional e
-            // T^k/((1-T)^k·(aT+bT·T)) — fracoes parciais como na parte
-            // 23 dao polos tan·sec^{2j}(L), cuja primitiva e
-            // sec^{2j}(L)/(2j·α), mais o resto B·tan(L)/(a+b·S), que
-            // por u=cos(L) vira -B/(α·d)·ln|cos L| + B/(2α·d)·ln|a+b·S|
-            // com d=aT+bT. Sem expansao em x — nao e a regra de
-            // partes proibida (7/8).
+            // ∫ c·tan^{2k+1}(L)/(a+b·S), k>=0 (integration — overnight
+            // 11/12, part 24): S = sin²(L) or cos²(L), same linear L.
+            // tan^{2k+1} = tan(L)·(sin²/cos²)^k; in variable T=sin²(L)
+            // (T=S if S=sin²; T=1-S if S=cos²) the rational factor is
+            // T^k/((1-T)^k·(aT+bT·T)) — partial fractions as in part
+            // 23 give poles tan·sec^{2j}(L), whose antiderivative is
+            // sec^{2j}(L)/(2j·α), plus remainder B·tan(L)/(a+b·S), which
+            // via u=cos(L) becomes -B/(α·d)·ln|cos L| + B/(2α·d)·ln|a+b·S|
+            // with d=aT+bT. No expansion in x — not the prohibited
+            // by-parts rule (7/8).
             {
                 auto sq24 = [&](Id f, Op& op, Id& L, long double& cf) -> bool {
                     const Node fn = t[f];
@@ -2260,13 +2859,13 @@ inline Id Engine::antiderImpl(Id i, int depth) {
                     }
                 }
             }
-            // ∫ c·tan^{2k}(L)·sin(L)/(a+b·S), k>=1 (integracao —
-            // madrugada 11/12, parte 25): S = sin²(L) ou cos²(L), mesmo
-            // L linear. u=cos(L): sin(L)dx=-du/α e o resto e racional
-            // em T=u²: (1-T)^k/(T^k(p+qT)) (p=a+b,q=-b se S=sin²;
-            // p=a,q=b se S=cos²) — fracoes parciais dao sec^{2j-1}(L)
-            // mais B·∫du/(p+q·u²) (atan se pq>0, atanh se pq<0).
-            // Sem expansao em x — nao e a regra de partes proibida (7/8).
+            // ∫ c·tan^{2k}(L)·sin(L)/(a+b·S), k>=1 (integration —
+            // overnight 11/12, part 25): S = sin²(L) or cos²(L), same
+            // linear L. u=cos(L): sin(L)dx=-du/α and the rest is rational
+            // in T=u²: (1-T)^k/(T^k(p+qT)) (p=a+b,q=-b if S=sin²;
+            // p=a,q=b if S=cos²) — partial fractions give sec^{2j-1}(L)
+            // plus B·∫du/(p+q·u²) (atan if pq>0, atanh if pq<0).
+            // No expansion in x — not the prohibited by-parts rule (7/8).
             {
                 auto sq25 = [&](Id f, Op& op, Id& L, long double& cf) -> bool {
                     const Node fn = t[f];
@@ -2288,7 +2887,7 @@ inline Id Engine::antiderImpl(Id i, int depth) {
                     bool okT = true;
                     const Node fnT = t[baseT];
                     if (fnT.op == Op::Neg) { cfT = -1; baseT = fnT.a; }
-                    // achata Mul aninhado: coleta a constante e os fatores
+                    // flatten nested Mul: collect the constant and the factors
                     Id fac25[3]; int nfac25 = 0;
                     {
                         Id stack25[6]; int ns25 = 0;
@@ -2415,17 +3014,17 @@ inline Id Engine::antiderImpl(Id i, int depth) {
                     }
                 }
             }
-            // ∫ c·tan^{2k+1}(L)·cos(L)/(a+b·S), k>=0 (integracao —
-            // madrugada 11/12, parte 26, espelho da parte 25):
-            // S = sin²(L) ou cos²(L), mesmo L linear. O parser nao
-            // simplifica tan^{2k+1}·cos = tan^{2k}·sin, entao a forma
-            // escrita com cos caia em quadratura. u=cos(L):
-            // tan^{2k+1}·cos = sin(L)·(1-u²)^k/u^{2k} e sin(L)dx=-du/α,
-            // resto racional em T=u²: (1-T)^k/(T^k(p+qT)) (p=a+b,q=-b se
-            // S=sin²; p=a,q=b se S=cos²) — mesmo p,q e mesma recorrencia
-            // de fracoes parciais da parte 25: sec^{2j-1}(L) mais
-            // B·∫du/(p+q·u²) (atan se pq>0, atanh se pq<0).
-            // Sem expansao em x — nao e a regra de partes proibida (7/8).
+            // ∫ c·tan^{2k+1}(L)·cos(L)/(a+b·S), k>=0 (integration —
+            // overnight 11/12, part 26, mirror of part 25):
+            // S = sin²(L) or cos²(L), same linear L. The parser does not
+            // simplify tan^{2k+1}·cos = tan^{2k}·sin, so the form
+            // written with cos fell to quadrature. u=cos(L):
+            // tan^{2k+1}·cos = sin(L)·(1-u²)^k/u^{2k} and sin(L)dx=-du/α,
+            // rational rest in T=u²: (1-T)^k/(T^k(p+qT)) (p=a+b,q=-b if
+            // S=sin²; p=a,q=b if S=cos²) — same p,q and same partial-fraction
+            // recurrence as part 25: sec^{2j-1}(L) plus
+            // B·∫du/(p+q·u²) (atan if pq>0, atanh if pq<0).
+            // No expansion in x — not the prohibited by-parts rule (7/8).
             {
                 auto sq26 = [&](Id f, Op& op, Id& L, long double& cf) -> bool {
                     const Node fn = t[f];
@@ -2447,7 +3046,7 @@ inline Id Engine::antiderImpl(Id i, int depth) {
                     bool okT = true;
                     const Node fnT = t[baseT];
                     if (fnT.op == Op::Neg) { cfT = -1; baseT = fnT.a; }
-                    // achata Mul aninhado: coleta a constante e os fatores
+                    // flatten nested Mul: collect the constant and the factors
                     Id fac26[3]; int nfac26 = 0;
                     {
                         Id stack26[6]; int ns26 = 0;
@@ -2574,17 +3173,17 @@ inline Id Engine::antiderImpl(Id i, int depth) {
                     }
                 }
             }
-            // ∫ c·tan^{2k}(L)·cos(L)/(a+b·S), k>=1 (integracao —
-            // madrugada 11/12, parte 27, espelho da parte 25 com
-            // sin<->cos): S = sin²(L) ou cos²(L), mesmo L linear.
-            // u=sin(L): cos(L)dx=du/α e o resto e racional em
-            // T=u²: T^k/((1-T)^k(p+qT)) (p=a,q=b se S=sin²;
-            // p=a+b,q=-b se S=cos²) — fracoes parciais em s=1-T dao
-            // Σ A_j/(1-T)^j mais B/(p+qT); ∫du/(1-u²)^j sai da
-            // recorrencia I_1=atanh(u),
+            // ∫ c·tan^{2k}(L)·cos(L)/(a+b·S), k>=1 (integration —
+            // overnight 11/12, part 27, mirror of part 25 with
+            // sin<->cos): S = sin²(L) or cos²(L), same linear L.
+            // u=sin(L): cos(L)dx=du/α and the rest is rational in
+            // T=u²: T^k/((1-T)^k(p+qT)) (p=a,q=b if S=sin²;
+            // p=a+b,q=-b if S=cos²) — partial fractions in s=1-T give
+            // Σ A_j/(1-T)^j plus B/(p+qT); ∫du/(1-u²)^j comes from the
+            // recurrence I_1=atanh(u),
             // I_j = u/(2(j-1)(1-u²)^{j-1}) + (2j-3)/(2(j-1))·I_{j-1},
-            // e ∫du/(p+q·u²) e atan/atanh(sin(L)) conforme pq.
-            // Sem expansao em x — nao e a regra de partes proibida (7/8).
+            // and ∫du/(p+q·u²) is atan/atanh(sin(L)) according to pq.
+            // No expansion in x — not the prohibited by-parts rule (7/8).
             {
                 auto sq27 = [&](Id f, Op& op, Id& L, long double& cf) -> bool {
                     const Node fn = t[f];
@@ -2606,7 +3205,7 @@ inline Id Engine::antiderImpl(Id i, int depth) {
                     bool okT = true;
                     const Node fnT = t[baseT];
                     if (fnT.op == Op::Neg) { cfT = -1; baseT = fnT.a; }
-                    // achata Mul aninhado: coleta a constante e os fatores
+                    // flatten nested Mul: collect the constant and the factors
                     Id fac27[3]; int nfac27 = 0;
                     {
                         Id stack27[6]; int ns27 = 0;
@@ -2748,19 +3347,19 @@ inline Id Engine::antiderImpl(Id i, int depth) {
                     }
                 }
             }
-            // ∫ c·tan^{2k+1}(L)·sin(L)/(a+b·S), k>=0 (integracao —
-            // madrugada 11/12, parte 28, espelho da parte 26 com
-            // u=sin(L) e da parte 27 com K=k+1): S = sin²(L) ou
-            // cos²(L), mesmo L linear. O parser nao simplifica
-            // tan^{2k+1}·sin = tan^{2k}·sin²/cos, entao a forma
-            // escrita com sin caia em quadratura. u=sin(L):
-            // cos(L)dx=du/α e tan^{2k+1}·sin/cos = tan^{2k+2},
-            // resto racional em T=u²: T^K/((1-T)^K(p+qT)), K=k+1
-            // (p=a,q=b se S=sin²; p=a+b,q=-b se S=cos²) — mesma
-            // recorrencia de fracoes parciais da parte 27:
-            // Σ A_j/(1-T)^j mais B/(p+qT), I_1=atanh(u) e
-            // ∫du/(p+q·u²) = atan/atanh(sin(L)) conforme pq.
-            // Sem expansao em x — nao e a regra de partes proibida (7/8).
+            // ∫ c·tan^{2k+1}(L)·sin(L)/(a+b·S), k>=0 (integration —
+            // overnight 11/12, part 28, mirror of part 26 with
+            // u=sin(L) and of part 27 with K=k+1): S = sin²(L) or
+            // cos²(L), same linear L. The parser does not simplify
+            // tan^{2k+1}·sin = tan^{2k}·sin²/cos, so the form
+            // written with sin fell to quadrature. u=sin(L):
+            // cos(L)dx=du/α and tan^{2k+1}·sin/cos = tan^{2k+2},
+            // rational rest in T=u²: T^K/((1-T)^K(p+qT)), K=k+1
+            // (p=a,q=b if S=sin²; p=a+b,q=-b if S=cos²) — same
+            // partial-fraction recurrence as part 27:
+            // Σ A_j/(1-T)^j plus B/(p+qT), I_1=atanh(u) and
+            // ∫du/(p+q·u²) = atan/atanh(sin(L)) according to pq.
+            // No expansion in x — not the prohibited by-parts rule (7/8).
             {
                 auto sq28 = [&](Id f, Op& op, Id& L, long double& cf) -> bool {
                     const Node fn = t[f];
@@ -2782,7 +3381,7 @@ inline Id Engine::antiderImpl(Id i, int depth) {
                     bool okT = true;
                     const Node fnT = t[baseT];
                     if (fnT.op == Op::Neg) { cfT = -1; baseT = fnT.a; }
-                    // achata Mul aninhado: coleta a constante e os fatores
+                    // flatten nested Mul: collect the constant and the factors
                     Id fac28[3]; int nfac28 = 0;
                     {
                         Id stack28[6]; int ns28 = 0;
@@ -2925,13 +3524,13 @@ inline Id Engine::antiderImpl(Id i, int depth) {
                     }
                 }
             }
-            // ∫ c·sin²(L)/(a+b·S) e c·cos²(L)/(a+b·S) (integracao —
-            // madrugada 11/12, parte 15): S = sin²(L) ou cos²(L), mesmo
-            // L linear. Divisao em S: numerador igual a S da o resto
-            // -(c·a/b)/(a+b·S) mais c/b; numerador oposto (1-S) da
-            // -c/b mais c(a+b)/(b(a+b·S)). O resto e o ∫dx/(a+b·S) das
-            // partes 11/12. Fecha tambem (sin²+cos²)/(2+sin²) da parte
-            // 13, via a divisao em soma logo abaixo.
+            // ∫ c·sin²(L)/(a+b·S) and c·cos²(L)/(a+b·S) (integration —
+            // overnight 11/12, part 15): S = sin²(L) or cos²(L), same
+            // linear L. Division in S: numerator equal to S gives remainder
+            // -(c·a/b)/(a+b·S) plus c/b; opposite numerator (1-S) gives
+            // -c/b plus c(a+b)/(b(a+b·S)). The rest is ∫dx/(a+b·S) from
+            // parts 11/12. Also closes (sin²+cos²)/(2+sin²) from part
+            // 13, via the sum split just below.
             {
                 auto sqTrig15 = [&](Id f, Op& op, Id& L, long double& cf) -> bool {
                     const Node fn = t[f];
@@ -2988,12 +3587,12 @@ inline Id Engine::antiderImpl(Id i, int depth) {
                     }
                 }
             }
-            // (f1 +- f2)/D -> int f1/D +- int f2/D (integracao —
-            // madrugada 11/12, parte 13): ultimo recurso do ramo Div,
-            // so dispara quando nenhuma regra acima casou; cada pedaco
-            // P(ln w)/(c·x) e cf·ln(w)^k/x^m (rodada 343, parte 6):
-            // fim do caso Div, depois de todas as regras antigas —
-            // so pega o que caia em quadratura/divSpecial.
+            // (f1 +- f2)/D -> int f1/D +- int f2/D (integration —
+            // overnight 11/12, part 13): last resort of the Div branch,
+            // only fires when no rule above matched; each piece
+            // P(ln w)/(c·x) and cf·ln(w)^k/x^m (round 343, part 6):
+            // end of the Div case, after all the old rules —
+            // only catches what fell to quadrature/divSpecial.
             if (kPrecise) { if (Id r = monoLnPowDivT<long double>(nd); r != NIL) return r; }
             else { if (Id r = monoLnPowDivT<double>(nd); r != NIL) return r; }
             // cf*ln(L)*P(x)/(x+r)^k, k>=2, by parts (round 383)
@@ -3037,10 +3636,10 @@ inline Id Engine::antiderImpl(Id i, int depth) {
             { Id r = kPrecise ? xTrigMonoAntiderT<long double>(i) : xTrigMonoAntiderT<double>(i); if (r != NIL) return r; }
             // cf*asin/acos/atan(sqrt((a*x+b)/(a*x+d))) (rounds 392-393)
             { Id r = kPrecise ? invTrigSqrtRatioAntiderT<long double>(i) : invTrigSqrtRatioAntiderT<double>(i); if (r != NIL) return r; }
-            // cai nas regras existentes (partes 11/12 etc.). Se um
-            // pedaco falhar, devolve NIL e o comportamento antigo
-            // (divSpecial/quadratura) fica intacto. Sem expansao
-            // polinomial — nao e a regra de partes proibida (7/8).
+            // falls to the existing rules (parts 11/12 etc.). If a
+            // piece fails, returns NIL and the old behaviour
+            // (divSpecial/quadrature) stays intact. No polynomial
+            // expansion — not the prohibited by-parts rule (7/8).
             if (nd.a != NIL && (t[nd.a].op == Op::Add || t[nd.a].op == Op::Sub)) {
                 const bool subN = t[nd.a].op == Op::Sub;
                 Id r1 = antider(dv(t[nd.a].a, nd.b), depth + 1);
@@ -3054,17 +3653,17 @@ inline Id Engine::antiderImpl(Id i, int depth) {
         case Op::PowI: {
             double a, b;
             const Node bn = t[nd.a];
-            // Modo preciso (item 9, parte 10): trigPow/lnPow e a regra
-            // genérica de potência usam a inclinação em long double;
-            // no padrão, o caminho double reproduz o antigo.
+            // Precise mode (item 9, part 10): trigPow/lnPow and the generic
+            // power rule use the slope in long double;
+            // by default, the double path reproduces the old one.
             if (nd.n >= 2 && (bn.op == Op::Sin || bn.op == Op::Cos || bn.op == Op::Tan)) {
                 if (kPrecise) { long double aL, bL; if (linL(bn.a, aL, bL) && aL != 0) return trigPowL(bn.op, bn.a, aL, nd.n); }
                 else if (lin(bn.a, a, b) && a != 0) return trigPow(bn.op, bn.a, a, nd.n);
             }
-            // Potencias negativas de trig (integracao — madrugada
-            // 11/12, parte 7): sin(L)^-n, cos(L)^-n, tan(L)^-n,
-            // n>=1 (csc, sec, cot e as reducoes; n=1 usa as formas
-            // em log da parte 5). Espelho do trigPow acima.
+            // Negative trig powers (integration — overnight
+            // 11/12, part 7): sin(L)^-n, cos(L)^-n, tan(L)^-n,
+            // n>=1 (csc, sec, cot and the reductions; n=1 uses the log
+            // forms of part 5). Mirror of trigPow above.
             if (nd.n <= -1 && (bn.op == Op::Sin || bn.op == Op::Cos || bn.op == Op::Tan)) {
                 if (kPrecise) { long double aL, bL; if (linL(bn.a, aL, bL) && aL != 0) return trigPowNegL(bn.op, bn.a, aL, -nd.n); }
                 else if (lin(bn.a, a, b) && a != 0) return trigPowNeg(bn.op, bn.a, a, -nd.n);
@@ -3073,12 +3672,12 @@ inline Id Engine::antiderImpl(Id i, int depth) {
                 if (kPrecise) { long double aL, bL; if (linL(bn.a, aL, bL) && aL != 0) return lnPowL(bn.a, aL, nd.n); }
                 else if (lin(bn.a, a, b) && a != 0) return lnPow(bn.a, a, nd.n);
             }
-            // (1/sin)^n, (1/tan)^n, (tan/sin)^n etc. (rodada 345):
-            // potencia de quociente trigonométrico normalizada.
+            // (1/sin)^n, (1/tan)^n, (tan/sin)^n etc. (round 345):
+            // normalized trig quotient power.
             { Id r = kPrecise ? trigRatL(i) : trigRat(i); if (r != NIL) return r; }
-            // cf*P(x)*x^m*F(L)^2 por partes duplas (rodada 350)
+            // cf*P(x)*x^m*F(L)^2 by double parts (round 350)
             { Id r = kPrecise ? invTrigSqPolyAntiderT<long double>(i) : invTrigSqPolyAntiderT<double>(i); if (r != NIL) return r; }
-            // cf*P(x)*x^m*F(L)*Q^(h/2) por partes, F=asin/acos (rodada 351)
+            // cf*P(x)*x^m*F(L)*Q^(h/2) by parts, F=asin/acos (round 351)
             { Id r = kPrecise ? invTrigSqrtPolyAntiderT<long double>(i) : invTrigSqrtPolyAntiderT<double>(i); if (r != NIL) return r; }
             // cf*P(x)*x^m*F(L)^r*Q^(h/2) double parts, r in {2,3} (round 361)
             { Id r = kPrecise ? invTrigPowSqrtPolyAntiderT<long double>(i) : invTrigPowSqrtPolyAntiderT<double>(i); if (r != NIL) return r; }
@@ -3172,7 +3771,7 @@ inline Id Engine::antiderImpl(Id i, int depth) {
                 Id r = kPrecise ? sinCosFracPowAntiderT<long double>(i) : sinCosFracPowAntiderT<double>(i);
                 if (r != NIL) return r;
             }
-            // sin/cos(ln(w)): substituicao U = ln(w) (rodada 346)
+            // sin/cos(ln(w)): substitution U = ln(w) (round 346)
             if ((nd.op == Op::Sin || nd.op == Op::Cos) && t[nd.a].op == Op::Ln) {
                 Id r = kPrecise ? lnTrigAntiderT<long double>(nd.op, nd.a, 1.0L, 0)
                                 : lnTrigAntiderT<double>(nd.op, nd.a, 1.0, 0);
@@ -3191,13 +3790,43 @@ inline Id Engine::antiderImpl(Id i, int depth) {
                     const long double sL = std::sqrt((long double)c);
                     return mul(cstP(std::sqrt(std::numbers::pi) / (2 * s), std::sqrt(std::numbers::pi_v<long double>) / (2.0L * sL)), mk(Op::Erfi, mul(cstP(s, sL), X)));
                 }
-                if (nd.op == Op::Ln) {  // ln|P|: d/dx ln|P| = P'/P, mesma fórmula que ln(P)
+                // Round 926: exp of a numeric quadratic with a shift,
+                // exp(c2 x^2 + c1 x + c0), c2 != 0, by completing the
+                // square: c2 (x + c1/(2 c2))^2 + rem.  The mono cases
+                // above are the unshifted subcase; a shifted numeric
+                // Gaussian previously fell through to quadrature (and
+                // a symbolic coefficient times one stayed an Int node,
+                // since the factor split needs this antiderivative).
+                // Domain: all real x; erf for c2 < 0, erfi for c2 > 0.
+                // Coefficients are read in long double so precise mode
+                // keeps its digits; the exp(rem) factor stays a node
+                // so a large remainder does not fold to inf early.
+                if (nd.op == Op::Exp) {
+                    std::vector<long double> pc;
+                    if (polyCoefL(nd.a, pc)) {
+                        ptrim(pc);
+                        if (pc.size() == 3 && pc[2] != 0) {
+                            const long double c2 = pc[2], c1 = pc[1], c0 = pc[0];
+                            const long double shift = c1 / (2.0L * c2);
+                            const long double rem = c0 - c1 * c1 / (4.0L * c2);
+                            const long double sL = std::sqrt(std::fabs(c2));
+                            const double s = (double)sL;
+                            const Id u = mul(cstP(s, sL), add(X, cstP((double)shift, shift)));
+                            const Id coef = cstP(std::sqrt(std::numbers::pi) / (2 * s),
+                                                 std::sqrt(std::numbers::pi_v<long double>) / (2.0L * sL));
+                            const Id core = mul(coef, mk(c2 < 0 ? Op::Erf : Op::Erfi, u));
+                            if (rem == 0) return core;
+                            return mul(mk(Op::Exp, cstP((double)rem, rem)), core);
+                        }
+                    }
+                }
+                if (nd.op == Op::Ln) {  // ln|P|: d/dx ln|P| = P'/P, same formula as ln(P)
                     Id arg = t[nd.a].op == Op::Abs ? t[nd.a].a : nd.a;
                     double la, lb;
                     if (lin(arg, la, lb) && la != 0)  // ∫ln|a x+b| dx = ((a x+b)·ln|a x+b| − (a x+b))/a
                         return dv(sub(mul(arg, i), arg), cst(la));
-                    // Modo preciso (item 9, parte 3): coeficientes de P e
-                    // resto racional em long double.
+                    // Precise mode (item 9, part 3): coefficients of P and
+                    // rational remainder in long double.
                     if (kPrecise) {
                         std::vector<long double> pc;
                         if (polyCoefL(arg, pc)) {
@@ -3231,12 +3860,12 @@ inline Id Engine::antiderImpl(Id i, int depth) {
                     }
                 }
                 if (nd.op == Op::Sin || nd.op == Op::Cos) {
-                    // sin/cos(q), q quadrado perfeito de uma linear: q = s*L^2,
-                    // s = sinal de c2, L = sqrt|c2| x + s*c1/(2 sqrt|c2|)
-                    // (discriminante 0) -> Fresnel: ∫sin(L^2) dx =
-                    // sqrt(pi/2)/a2 * S(sqrt(2/pi) L), ∫cos(L^2) dx idem com C.
-                    // Um so termo, sem expansao polinomial — nao e a regra
-                    // de partes polinomial proibida (rodadas 7/8).
+                    // sin/cos(q), q perfect square of a linear: q = s*L^2,
+                    // s = sign of c2, L = sqrt|c2| x + s*c1/(2 sqrt|c2|)
+                    // (discriminant 0) -> Fresnel: ∫sin(L^2) dx =
+                    // sqrt(pi/2)/a2 * S(sqrt(2/pi) L), ∫cos(L^2) dx likewise with C.
+                    // Single term, no polynomial expansion — not the prohibited
+                    // polynomial by-parts rule (rounds 7/8).
                     std::vector<double> pc;
                     if (polyCoef(nd.a, pc)) {
                         ptrim(pc);
@@ -3256,6 +3885,40 @@ inline Id Engine::antiderImpl(Id i, int depth) {
                                 if (nd.op == Op::Sin)
                                     return mul(cstP(sgn * cf, sgnL * cfL), mk(Op::FresnelS, u));
                                 return mul(cstP(cf, cfL), mk(Op::FresnelC, u));
+                            }
+                            // Round 928: general quadratic (disc != 0),
+                            // q = c2 u^2 + R, u = x + c1/(2 c2),
+                            // R = c0 - c1^2/(4 c2), P = |c2|, s = sign(c2):
+                            // int sin(q) = sqrt(pi/(2P)) (sin R C(w u)
+                            //                              + s cos R S(w u))
+                            // int cos(q) = sqrt(pi/(2P)) (cos R C(w u)
+                            //                              - s sin R S(w u))
+                            // w = sqrt(2P/pi).  Without this, a symbolic
+                            // prefactor times sin/cos of a numeric
+                            // quadratic stayed an Int node.
+                            {
+                                const long double c2L = c2, c1L = c1, c0L = c0;
+                                const long double PL = std::fabs(c2L);
+                                const long double sL = c2 > 0 ? 1.0L : -1.0L;
+                                const long double RL = c0L - c1L * c1L / (4.0L * c2L);
+                                const Id centre = add(X, cstP(c1 / (2.0 * c2), c1L / (2.0L * c2L)));
+                                const Id arg = mul(cstP(std::sqrt(2.0 * std::fabs(c2) / std::numbers::pi),
+                                                        std::sqrt(2.0L * PL / std::numbers::pi_v<long double>)),
+                                                   centre);
+                                const Id coef = cstP(std::sqrt(std::numbers::pi / (2.0 * std::fabs(c2))),
+                                                     std::sqrt(std::numbers::pi_v<long double> / (2.0L * PL)));
+                                const Id fc = mk(Op::FresnelC, arg);
+                                const Id fs = mk(Op::FresnelS, arg);
+                                const Id sR = cstP((double)std::sin(RL), std::sin(RL));
+                                const Id cR = cstP((double)std::cos(RL), std::cos(RL));
+                                if (nd.op == Op::Sin) {
+                                    const Id t2 = mul(cR, fs);
+                                    return mul(coef, sL > 0 ? add(mul(sR, fc), t2)
+                                                            : sub(mul(sR, fc), t2));
+                                }
+                                const Id t2 = mul(sR, fs);
+                                return mul(coef, sL > 0 ? sub(mul(cR, fc), t2)
+                                                        : add(mul(cR, fc), t2));
                             }
                         }
                     }
@@ -3303,7 +3966,7 @@ inline Id Engine::antiderImpl(Id i, int depth) {
                 case Op::FresnelS:  // ∫S(L) dx = (L*S(L) + cos(pi L^2/2)/pi)/a
                     F = add(mul(L, i), dv(mk(Op::Cos, mul(cst(std::numbers::pi / 2), ipw(L, 2))), cst(std::numbers::pi)));
                     break;
-                // Op::Clausen: ∫Cl2(L) dx = -Cl3(L)/a (Cl3 nao existe) -> NIL (default)
+                // Op::Clausen: ∫Cl2(L) dx = -Cl3(L)/a (Cl3 does not exist) -> NIL (default)
                 case Op::Cbrt: F = mul(cst(0.75), mul(L, i)); break;
                 case Op::Tan: F = ng(lnAbs(mk(Op::Cos, L))); break;
                 case Op::Asin: F = add(mul(L, i), mk(Op::Sqrt, sub(cst(1), ipw(L, 2)))); break;
