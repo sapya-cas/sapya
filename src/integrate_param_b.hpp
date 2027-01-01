@@ -3858,6 +3858,132 @@ inline Id Engine::antiderParamExpTrigHyp(Id f) {
     if (needM && hasUnboundParam(m)) addCond(0, m);  // m != 0
     return res;
 }
+// Round 927 (robustness sweep): exp of a quadratic with
+// symbolic coefficients, exp(A x^2 + B x + C) with A, B, C
+// x-free -- the debt declared in round 926, whose numeric
+// version lives in the dispatch: exp(a*x^2+b*x+c) and
+// exp(-a*(x-b)^2) stayed Int nodes because a parameter in
+// the integrand routes here, not to antider().  Completing
+// the square:
+//   A < 0: exp(C - B^2/(4A)) * sqrt(pi)/(2 sqrt(-A))
+//          * erf(sqrt(-A) (x + B/(2A)))
+//   A > 0: the same with sqrt(A) and erfi.
+// sqrt/erf/erfi here are real, so the branch is chosen by
+// the bound value of A when it has one, else by a provable
+// sign (signOf: -a^2 <= 0, a^2+1 >= 0), else by an explicit
+// leading minus (exp(-a*x^2) takes the erf form under
+// a > 0); a fully unknown A takes the erfi form under the
+// registered condition A > 0, the same convention as the
+// symbolic sqrt-quadratic core.  The condition P > 0
+// (P = -A or A) is registered whenever A is unbound, so
+// A = 0 is excluded too; A bound to 0 refuses here and the
+// affine rule (or quadrature) answers instead.  Domain:
+// all real x under the stated condition.
+inline Id Engine::antiderParamExpQuad(Id f) {
+    const Node nd = t[f];
+    if (nd.op != Op::Exp) return NIL;
+    std::vector<Id> qc;
+    int qdeg = -1;
+    if (!polyParamCoeffs(nd.a, 2, qc, qdeg) || qdeg != 2 ||
+        structZero(qc[2]))
+        return NIL;
+    const Id A = qc[2], B = qc[1], C = qc[0];
+    long double av = 0;
+    const bool bound = boundVal(A, av);
+    if (bound && av == 0.0L) return NIL;
+    bool neg;
+    if (bound) neg = av < 0.0L;
+    else if (signOf(A) == -1) neg = true;
+    else if (signOf(A) == 1) neg = false;
+    else if (t[A].op == Op::Neg) neg = true;
+    else if (t[A].op == Op::Mul &&
+             ((t[t[A].a].op == Op::Const && t[t[A].a].v < 0.0L) ||
+              (t[t[A].b].op == Op::Const && t[t[A].b].v < 0.0L)))
+        neg = true;
+    else neg = false;
+    const Id P = neg ? expandPoly(ng(A)) : A;
+    if (!bound) addCond(2, P);  // P > 0
+    const Id s = mk(Op::Sqrt, P);
+    const Id centre = structZero(B) ? X : add(X, dv(B, mul(cst(2), A)));
+    const Id coef = dv(cstP(std::sqrt(std::numbers::pi),
+                            std::sqrt(std::numbers::pi_v<long double>)),
+                       mul(cst(2), s));
+    const Id core = mul(coef, mk(neg ? Op::Erf : Op::Erfi, mul(s, centre)));
+    if (structZero(B) && structZero(C)) return core;
+    const Id rem = structZero(B) ? C : sub(C, dv(ipw(B, 2), mul(cst(4), A)));
+    if (structZero(rem)) return core;
+    return mul(mk(Op::Exp, rem), core);
+}
+// Round 928 (robustness sweep): sin/cos of a quadratic with
+// symbolic coefficients, sin(A x^2 + B x + C) / cos(...) with
+// A, B, C x-free -- the Fresnel analogue of round 927.  The
+// numeric dispatch only had the perfect-square case
+// (discriminant 0), so sin(a*x^2), cos(a*x^2+b*x+c) and even
+// a*sin(2*x^2+3*x+1) stayed Int nodes.  Completing the
+// square, q = A u^2 + R with u = x + B/(2A),
+// R = C - B^2/(4A), P = |A|, s = sign(A), w = sqrt(2P/pi):
+//   int sin(q) dx = sqrt(pi/(2P)) (sin(R) C(w u)
+//                                  + s cos(R) S(w u))
+//   int cos(q) dx = sqrt(pi/(2P)) (cos(R) C(w u)
+//                                  - s sin(R) S(w u))
+// with C/S the Fresnel integrals (real for real argument).
+// Branch/condition convention as in antiderParamExpQuad:
+// bound sign of A, else provable sign, else explicit leading
+// minus, else the A > 0 form under the registered condition
+// P > 0 whenever A is unbound (excludes A = 0 too).
+// Domain: all real x under the stated condition.
+inline Id Engine::antiderParamTrigQuad(Id f) {
+    const Node nd = t[f];
+    if (nd.op != Op::Sin && nd.op != Op::Cos) return NIL;
+    std::vector<Id> qc;
+    int qdeg = -1;
+    if (!polyParamCoeffs(nd.a, 2, qc, qdeg) || qdeg != 2 ||
+        structZero(qc[2]))
+        return NIL;
+    const Id A = qc[2], B = qc[1], C = qc[0];
+    long double av = 0;
+    const bool bound = boundVal(A, av);
+    if (bound && av == 0.0L) return NIL;
+    bool neg;
+    if (bound) neg = av < 0.0L;
+    else if (signOf(A) == -1) neg = true;
+    else if (signOf(A) == 1) neg = false;
+    else if (t[A].op == Op::Neg) neg = true;
+    else if (t[A].op == Op::Mul &&
+             ((t[t[A].a].op == Op::Const && t[t[A].a].v < 0.0L) ||
+              (t[t[A].b].op == Op::Const && t[t[A].b].v < 0.0L)))
+        neg = true;
+    else neg = false;
+    const Id P = neg ? expandPoly(ng(A)) : A;
+    if (!bound) addCond(2, P);  // P > 0
+    const Id sP = mk(Op::Sqrt, P);
+    const Id centre = structZero(B) ? X : add(X, dv(B, mul(cst(2), A)));
+    const Id w = mul(cstP(std::sqrt(2.0 / std::numbers::pi),
+                          std::sqrt(2.0L / std::numbers::pi_v<long double>)),
+                     sP);
+    const Id arg = mul(w, centre);
+    const Id coef = dv(cstP(std::sqrt(std::numbers::pi / 2.0),
+                            std::sqrt(std::numbers::pi_v<long double> / 2.0L)),
+                       sP);
+    const Id fc = mk(Op::FresnelC, arg);
+    const Id fs = mk(Op::FresnelS, arg);
+    const Id R = (structZero(B) && structZero(C)) ? cst(0)
+                 : structZero(B) ? C
+                                 : sub(C, dv(ipw(B, 2), mul(cst(4), A)));
+    if (structZero(R)) {
+        if (nd.op == Op::Cos) return mul(coef, fc);
+        return neg ? ng(mul(coef, fs)) : mul(coef, fs);
+    }
+    const Id sR = mk(Op::Sin, R), cR = mk(Op::Cos, R);
+    if (nd.op == Op::Sin) {
+        const Id t2 = mul(cR, fs);
+        return mul(coef, neg ? sub(mul(sR, fc), t2)
+                             : add(mul(sR, fc), t2));
+    }
+    const Id t2 = mul(sR, fs);
+    return mul(coef, neg ? add(mul(cR, fc), t2)
+                         : sub(mul(cR, fc), t2));
+}
 inline Id Engine::antiderParam(Id f, int depth) {
     if (depth > 40) return NIL;
     bool top = false;
@@ -3877,6 +4003,9 @@ inline Id Engine::antiderParam(Id f, int depth) {
 inline Id Engine::antiderParamImpl(Id f, int depth) {
     const Node nd = t[f];
     if (!nd.hasX) return mul(f, X);
+    // Round 566: delta terms integrate to steps (diracAntider).
+    if (nd.op != Op::Pw && scanOp(f, Op::Dirac))
+        return diracAntider(f, depth, true);
     if (!hasParam(f) && !nd.hasY && !paramForce)
         return antider(f, depth + 1);
     switch (nd.op) {
@@ -4323,6 +4452,14 @@ inline Id Engine::antiderParamImpl(Id f, int depth) {
     if (Id r = antiderParamEvenQuartic(f); r != NIL) return r;
     // Part 19 alone (e.g. a bare sqrt(Q) quotient shape).
     if (Id r = antiderParamPart19(f, depth); r != NIL) return r;
+    // exp of a symbolic quadratic (round 927).
+    if (nd.op == Op::Exp) {
+        if (Id r = antiderParamExpQuad(f); r != NIL) return r;
+    }
+    // sin/cos of a symbolic quadratic (round 928).
+    if (nd.op == Op::Sin || nd.op == Op::Cos) {
+        if (Id r = antiderParamTrigQuad(f); r != NIL) return r;
+    }
     // Elementary function of an affine argument L = A*x+B.
     {
         Id A, B;

@@ -12,10 +12,10 @@ inline double Engine::evalAt(Id F, double a) {
     return r;
 }
 
-// evalAt em long double (modo preciso, item 9, parte 1): a integral
-// definida com forma fechada avalia F(hi) - F(lo) em long double
-// em vez de double — sem isso, int(1/(1+x^2),1,0,inf) ficava com
-// o erro do pi/2 em double (~6e-17) em vez de ~1e-19.
+// evalAt in long double (precise mode, item 9, part 1): the definite
+// integral with a closed form evaluates F(hi) - F(lo) in long double
+// instead of double -- without this, int(1/(1+x^2),1,0,inf) kept
+// the pi/2 error in double (~6e-17) instead of ~1e-19.
 inline long double Engine::evalAtL(Id F, long double a) {
     const long double saved = xvl;
     xvl = a;

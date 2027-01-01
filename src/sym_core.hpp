@@ -2,10 +2,10 @@
 // in symbolic.hpp (split phase 2, round 510).
 // Affine/polynomial helpers, exact solve up to degree 2, parametric solve/lsolve.
 // Included by symbolic.hpp after the class definition; not a standalone header.
-// ---------- integração simbólica ----------
-// a x + b ? Template em T (item 9, parte 8): no modo preciso extrai
-// a, b em long double direto do Node::v (long double desde a parte 1);
-// no padrão, a instanciação double reproduz exatamente o antigo.
+// ---------- symbolic integration ----------
+// a x + b ? Template in T (item 9, part 8): in precise mode extracts
+// a, b in long double straight from Node::v (long double since part 1);
+// in the default, the double instantiation reproduces the old one exactly.
 template <typename T> inline bool Engine::linT(Id i, T& a, T& b) const {
     const Node nd = t[i];
     T a1, b1, a2, b2;
@@ -34,8 +34,8 @@ template <typename T> inline bool Engine::linT(Id i, T& a, T& b) const {
 }
 inline bool Engine::lin(Id i, double& a, double& b) const { return linT<double>(i, a, b); }
 inline bool Engine::linL(Id i, long double& a, long double& b) const { return linT<long double>(i, a, b); }
-// a*var + b ? (rodada 342: mesma recursao do linT, mas a "variavel"
-// e um no arbitrario — o U = ln(w) da substituicao logaritmica).
+// a*var + b ? (round 342: same recursion as linT, but the "variable"
+// is an arbitrary node — the U = ln(w) of the logarithmic substitution).
 template <typename T> inline bool Engine::affineInT(Id i, Id var, T& a, T& b) const {
     if (i == var) { a = T(1); b = T(0); return true; }
     const Node nd = t[i];
@@ -62,9 +62,9 @@ template <typename T> inline bool Engine::affineInT(Id i, Id var, T& a, T& b) co
         default: return false;
     }
 }
-// c * x^k, k >= 1 ? (item 9, parte 3: template em T para a camada
-// racional em long double no modo preciso; o wrapper double reproduz
-// exatamente o comportamento antigo, bit a bit.)
+// c * x^k, k >= 1 ? (item 9, part 3: template in T for the rational
+// layer in long double in precise mode; the double wrapper reproduces
+// the old behaviour exactly, bit for bit.)
 template <typename T> inline bool Engine::monoT(Id i, T& c, int& k) const {
     const Node nd = t[i];
     T c1, c2;
@@ -90,10 +90,10 @@ template <typename T> inline bool Engine::monoT(Id i, T& c, int& k) const {
 }
 inline bool Engine::mono(Id i, double& c, int& k) const { return monoT<double>(i, c, k); }
 inline bool Engine::monoL(Id i, long double& c, int& k) const { return monoT<long double>(i, c, k); }
-// coeficientes de polinômio em x (menor grau primeiro). Template em T
-// (item 9, parte 3): no modo preciso extrai em long double direto do
-// Node::v (long double desde a parte 1); no padrão, a instanciação
-// double reproduz exatamente o comportamento antigo.
+// coefficients of a polynomial in x (lowest degree first). Template in T
+// (item 9, part 3): in precise mode extracts in long double straight from
+// Node::v (long double since part 1); in the default, the double
+// instantiation reproduces the old behaviour exactly.
 template <typename T> inline bool Engine::polyCoefT(Id i, std::vector<T>& c, int depth) const {
     if (depth > 40) return false;
     const Node nd = t[i];
@@ -105,27 +105,73 @@ template <typename T> inline bool Engine::polyCoefT(Id i, std::vector<T>& c, int
             if (!polyCoefT<T>(nd.a, c, depth + 1)) return false;
             for (T& v : c) v = -v;
             return true;
-        case Op::Add: case Op::Sub:
-            if (!polyCoefT<T>(nd.a, p, depth + 1) || !polyCoefT<T>(nd.b, q, depth + 1)) return false;
-            c.assign(std::max(p.size(), q.size()), T(0));
-            for (std::size_t k = 0; k < p.size(); ++k) c[k] += p[k];
-            for (std::size_t k = 0; k < q.size(); ++k) c[k] += nd.op == Op::Add ? q[k] : -q[k];
+        case Op::Add: case Op::Sub: {
+            // (r675) Flatten the left spine: an expanded dense
+            // polynomial is a long left-associated sum, and counting
+            // each '+' as recursion depth refused it past depth 40
+            // (43-term quartic x quartic in x,y; dense degree 40 in
+            // x) although the same polynomial in product or balanced
+            // form factored. Terms accumulate in the original
+            // left-to-right order, so coefficients are bit-identical;
+            // genuine nesting (right children, PowI bases) still
+            // counts depth. Same flattening in polyCoef2T/3T.
+            std::vector<std::pair<Id, bool>> steps;  // (term, positive)
+            Id cur = i;
+            bool pos = true;
+            while (true) {
+                const Node cn = t[cur];
+                if (cn.op == Op::Neg) { pos = !pos; cur = cn.a; continue; }
+                if (cn.op != Op::Add && cn.op != Op::Sub) break;
+                steps.emplace_back(cn.b, pos == (cn.op == Op::Add));
+                cur = cn.a;
+            }
+            if (!polyCoefT<T>(cur, c, depth + 1)) return false;
+            if (!pos) for (T& v : c) v = -v;
+            for (std::size_t s = steps.size(); s-- > 0;) {
+                if (!polyCoefT<T>(steps[s].first, q, depth + 1)) return false;
+                if (q.size() > c.size()) c.resize(q.size(), T(0));
+                for (std::size_t k = 0; k < q.size(); ++k) c[k] += steps[s].second ? q[k] : -q[k];
+            }
             return true;
-        case Op::Mul:
-            if (!polyCoefT<T>(nd.a, p, depth + 1) || !polyCoefT<T>(nd.b, q, depth + 1)) return false;
-            if (p.size() + q.size() > 66) return false;
-            c.assign(p.size() + q.size() - 1, T(0));
-            for (std::size_t j = 0; j < p.size(); ++j)
-                for (std::size_t k = 0; k < q.size(); ++k) c[j + k] += p[j] * q[k];
+        }
+        case Op::Mul: {
+            // (r675) Same left-spine flattening for products:
+            // (x+1)(x+2)...(x+40) is a 40-deep left chain.
+            std::vector<Id> factors;
+            Id cur = i;
+            bool neg = false;
+            while (true) {
+                const Node cn = t[cur];
+                if (cn.op == Op::Neg) { neg = !neg; cur = cn.a; continue; }
+                if (cn.op != Op::Mul) break;
+                factors.push_back(cn.b);
+                cur = cn.a;
+            }
+            if (!polyCoefT<T>(cur, c, depth + 1)) return false;
+            for (std::size_t s = factors.size(); s-- > 0;) {
+                if (!polyCoefT<T>(factors[s], q, depth + 1)) return false;
+                if (c.size() + q.size() > 66) return false;
+                p.assign(c.size() + q.size() - 1, T(0));
+                for (std::size_t j = 0; j < c.size(); ++j)
+                    for (std::size_t k = 0; k < q.size(); ++k) p[j + k] += c[j] * q[k];
+                c = std::move(p);
+            }
+            if (neg) for (T& v : c) v = -v;
             return true;
+        }
         case Op::PowI: {
-            if (nd.n < 0 || nd.n > 32 || !polyCoefT<T>(nd.a, p, depth + 1)) return false;
+            // (r675) Exponent cap 32 -> 65: a dense expanded degree-36
+            // polynomial has an x^36 term, and factor supports degree
+            // up to 40; the size cap below is the real bound (checked
+            // each step so a wide base cannot blow up the loop).
+            if (nd.n < 0 || nd.n > 65 || !polyCoefT<T>(nd.a, p, depth + 1)) return false;
             c = {T(1)};
             for (int k = 0; k < nd.n; ++k) {
                 std::vector<T> r(c.size() + p.size() - 1, T(0));
                 for (std::size_t a2 = 0; a2 < c.size(); ++a2)
                     for (std::size_t b2 = 0; b2 < p.size(); ++b2) r[a2 + b2] += c[a2] * p[b2];
                 c = std::move(r);
+                if (c.size() > 66) return false;
             }
             return c.size() <= 66;
         }
@@ -153,19 +199,19 @@ template <typename T> inline Id Engine::fromCoefT(const std::vector<T>& c, int s
 }
 inline Id Engine::fromCoef(const std::vector<double>& c, int shift) { return fromCoefT<double>(c, shift); }
 inline Id Engine::fromCoefL(const std::vector<long double>& c, int shift) { return fromCoefT<long double>(c, shift); }
-// ---------- solve exato para polinomio de grau <= 2 (backlog item 3, parte 2) ----------
-// Se f(x) e polinomio de grau 1 ou 2 (polyCoef), resolve pela formula
-// fechada e devolve a k-esima raiz em [a,b] (k = 1: a menor; parte 3:
-// k > 1 devolve a k-esima, para `solve(f,a,b,k)`). Linear: -c0/c1.
-// Quadratica: formula estavel (q = -(c1+sgn(c1)*sqrt(D))/2, raizes
-// q/c2 e c0/q), que evita o cancelamento de (-c1+sqrt(D))/2c2.
-// Devolve false quando f nao e polinomio de grau <= 2 ou tem menos de
-// k raizes no intervalo — o chamador cai no solveRoot numerico (mesmo
-// erro de antes). Cobre o caso que a parte 1 nao detectava: raiz de
-// multiplicidade par (D == 0, sem troca de sinal), como x^2 em 0 ou
-// (x-1)^2 em 1. So D == 0 exato vira raiz dupla: D < 0 (mesmo por 1
-// ulp de arredondamento dos coeficientes) significa sem raiz real e
-// cai no caminho numerico, que erra como antes.
+// ---------- exact solve for a polynomial of degree <= 2 (backlog item 3, part 2) ----------
+// If f(x) is a polynomial of degree 1 or 2 (polyCoef), solves by the closed
+// formula and returns the k-th root in [a,b] (k = 1: the smallest; part 3:
+// k > 1 returns the k-th, for `solve(f,a,b,k)`). Linear: -c0/c1.
+// Quadratic: stable formula (q = -(c1+sgn(c1)*sqrt(D))/2, roots
+// q/c2 and c0/q), which avoids the cancellation of (-c1+sqrt(D))/2c2.
+// Returns false when f is not a polynomial of degree <= 2 or has fewer than
+// k roots in the interval — the caller falls back to the numeric solveRoot (same
+// error as before). Covers the case part 1 did not detect: a root of
+// even multiplicity (D == 0, no sign change), such as x^2 at 0 or
+// (x-1)^2 at 1. Only exact D == 0 becomes a double root: D < 0 (even by 1
+// ulp of coefficient rounding) means no real root and
+// falls to the numeric path, which errors as before.
 inline bool Engine::solvePoly(Id f, double a, double b, double& r, int k) const {
     std::vector<double> c;
     if (!polyCoef(f, c)) return false;
@@ -176,16 +222,25 @@ inline bool Engine::solvePoly(Id f, double a, double b, double& r, int k) const 
     if (deg == 1) {
         if (k != 1) return false;
         r = -c[0] / c[1];
-        if (r == 0.0) r = 0.0;  // evita -0
+        if (r == 0.0) r = 0.0;  // avoids -0
         return in(r);
     }
-    const double c0 = c[0], c1 = c[1], c2 = c[2];
+    // Round 1138: scale the coefficients by an exact power of two
+    // first. Unscaled, D underflows to 0 for tiny coefficients
+    // (solve(1e-200*(x^2-2),0,2) returned the double root 0) and
+    // overflows for huge ones. Scaling is exact, so roots and the
+    // relative double-root threshold below are unchanged in the
+    // normal range.
+    int esc = 0;
+    std::frexp(std::max({std::fabs(c[0]), std::fabs(c[1]), std::fabs(c[2])}), &esc);
+    const double c0 = std::ldexp(c[0], -esc), c1 = std::ldexp(c[1], -esc),
+                 c2 = std::ldexp(c[2], -esc);
     const double D = c1 * c1 - 4.0 * c2 * c0;
     if (D < 0.0 || !std::isfinite(D)) return false;
     std::vector<double> roots;
     if (D == 0.0 || D <= 1e-14 * (c1 * c1 + 4.0 * std::abs(c2 * c0))) {
-        // Raiz dupla (exata ou desprezivel frente a escala — ver
-        // comentario da parte 2): uma so raiz distinta.
+        // Double root (exact or negligible against the scale — see
+        // the part 2 comment): a single distinct root.
         double rd = -c1 / (2.0 * c2);
         if (rd == 0.0) rd = 0.0;
         if (in(rd)) roots.push_back(rd);
@@ -193,7 +248,7 @@ inline bool Engine::solvePoly(Id f, double a, double b, double& r, int k) const 
         const double s = std::sqrt(D);
         const double q = -0.5 * (c1 + std::copysign(s, c1));
         double r1 = q / c2;
-        double r2 = q == 0.0 ? -c1 / c2 - r1 : c0 / q;  // q==0 so se c0==0
+        double r2 = q == 0.0 ? -c1 / c2 - r1 : c0 / q;  // q==0 only if c0==0
         if (r1 == 0.0) r1 = 0.0;
         if (r2 == 0.0) r2 = 0.0;
         if (r1 > r2) std::swap(r1, r2);
@@ -204,7 +259,7 @@ inline bool Engine::solvePoly(Id f, double a, double b, double& r, int k) const 
     r = roots[static_cast<std::size_t>(k) - 1];
     return true;
 }
-// f e polinomio de grau 1 ou 2? (para o caminho exato de solve)
+// is f a polynomial of degree 1 or 2? (for the exact solve path)
 inline bool Engine::isPolyLE2(Id f) const {
     std::vector<double> c;
     if (!polyCoef(f, c)) return false;
@@ -212,10 +267,10 @@ inline bool Engine::isPolyLE2(Id f) const {
     const int deg = static_cast<int>(c.size()) - 1;
     return deg >= 1 && deg <= 2;
 }
-// Numero de raizes distintas de um polinomio de grau <= 2 em [a,b]
-// (0..2; -1 quando f nao e polinomio de grau <= 2). Reusa solvePoly,
-// entao a contagem inclui raiz dupla sem troca de sinal — o caminho
-// numerico nao a veria e subcontaria (ex.: (x-1)^2 em [0.1,1.9]).
+// Number of distinct roots of a polynomial of degree <= 2 in [a,b]
+// (0..2; -1 when f is not a polynomial of degree <= 2). Reuses solvePoly,
+// so the count includes a double root with no sign change — the numeric
+// path would not see it and would undercount (e.g. (x-1)^2 on [0.1,1.9]).
 inline int Engine::countPolyRoots(Id f, double a, double b) const {
     if (!isPolyLE2(f)) return -1;
     double r;
@@ -224,13 +279,13 @@ inline int Engine::countPolyRoots(Id f, double a, double b) const {
     if (solvePoly(f, a, b, r, 2)) ++n;
     return n;
 }
-// ---------- solve exato em long double (item 9, parte 5: modo preciso) ----------
-// Mesma formula estavel de solvePoly, mas com os coeficientes em
-// long double (polyCoefL, parte 3) e a raiz em long double: no modo
-// preciso solve(x^2=2,0,2) sai com ~19 digitos, nao cortado para
-// double. O limiar de raiz dupla e 1e-17 relativo (o eps do long
-// double e ~1e-19, entao ha folga de ~100x); no padrao solvePoly
-// segue em double, bit-identico.
+// ---------- exact solve in long double (item 9, part 5: precise mode) ----------
+// Same stable formula as solvePoly, but with the coefficients in
+// long double (polyCoefL, part 3) and the root in long double: in precise
+// mode solve(x^2=2,0,2) comes out with ~19 digits, not cut down to
+// double. The double-root threshold is 1e-17 relative (the long double
+// eps is ~1e-19, so there is ~100x headroom); in the default solvePoly
+// stays in double, bit-identical.
 inline bool Engine::solvePolyL(Id f, long double a, long double b, long double& r, int k) const {
     std::vector<long double> c;
     if (!polyCoefL(f, c)) return false;
@@ -244,7 +299,12 @@ inline bool Engine::solvePolyL(Id f, long double a, long double b, long double& 
         if (r == 0.0L) r = 0.0L;
         return in(r);
     }
-    const long double c0 = c[0], c1 = c[1], c2 = c[2];
+    // Exact power-of-two coefficient scaling, as in solvePoly
+    // (round 1138): precise solve(1e-3000*(x^2-2),0,2) returned 0.
+    int esc = 0;
+    std::frexp(std::max({std::fabs(c[0]), std::fabs(c[1]), std::fabs(c[2])}), &esc);
+    const long double c0 = std::ldexp(c[0], -esc), c1 = std::ldexp(c[1], -esc),
+                      c2 = std::ldexp(c[2], -esc);
     const long double D = c1 * c1 - 4.0L * c2 * c0;
     if (D < 0.0L || !std::isfinite(D)) return false;
     std::vector<long double> roots;
