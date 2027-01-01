@@ -2,22 +2,22 @@
 // in symbolic.hpp (split phase 2, round 511).
 // Linear constant-coefficient ODEs and systems, closed form.
 // Included by symbolic.hpp after the class definition; not a standalone header.
-// ---------- EDO linear de 2a ordem com coeficientes constantes, em forma fechada (item 8, parte 8) ----------
-// PVI y'' + a*y' + b*y = f(x), y(x0) = y0, y'(x0) = v0, devolve
-// (y(x1), y'(x1)). Forma fechada (sem quadratura, sem o RK4 do
-// ode2): base homogenea pela equacao caracteristica r^2 + a*r + b
-// = 0 (D > 0: duas exponenciais; D = 0: (C1 + C2*u)*e^{r*u}; D < 0:
-// e^{al*u}(C1*cos be*u + C2*sin be*u), u = x - x0) + particular por
-// coeficientes indeterminados para f polinomio (grau <= 6),
-// c*e^{m*x+d}, c*sin/cos(m*x+d) e somas desses — com ressonancia
-// (multiplica por u, ou por u^2 no caso de raiz dupla) quando o
-// termo forcante coincide com a solucao homogenea. f com outra
-// forma (ex.: e^x*sin x, sin(x^2), 1/x) da erro claro. Limitacao:
-// raiz dupla quase-dupla (|D| pequeno mas nao nulo) perde digitos
-// por cancelamento entre C1 e C2, como em csolve; nesses casos o
-// ode2 numerico e o caminho seguro. A particular polinomial usa o
-// sistema real (com a e b verdadeiros), entao a ordem de
-// ressonancia s so muda o condicionamento, nao a correcao.
+// ---------- 2nd-order linear ODE with constant coefficients, in closed form (item 8, part 8) ----------
+// IVP y'' + a*y' + b*y = f(x), y(x0) = y0, y'(x0) = v0, returns
+// (y(x1), y'(x1)). Closed form (no quadrature, no RK4 of
+// ode2): homogeneous basis from the characteristic equation r^2 + a*r + b
+// = 0 (D > 0: two exponentials; D = 0: (C1 + C2*u)*e^{r*u}; D < 0:
+// e^{al*u}(C1*cos be*u + C2*sin be*u), u = x - x0) + particular by
+// undetermined coefficients for f a polynomial (degree <= 6),
+// c*e^{m*x+d}, c*sin/cos(m*x+d) and sums of those — with resonance
+// (multiplies by u, or by u^2 in the double-root case) when the
+// forcing term coincides with the homogeneous solution. f in another
+// form (e.g. e^x*sin x, sin(x^2), 1/x) gives a clear error. Limitation:
+// a near-double double root (|D| small but non-zero) loses digits
+// to cancellation between C1 and C2, as in csolve; in those cases
+// numeric ode2 is the safe path. The polynomial particular uses the
+// real system (with the true a and b), so the resonance order
+// s only changes the conditioning, not the correctness.
 inline bool Engine::solveSmallLD(std::vector<std::vector<long double>> A, std::vector<long double> p,
                          std::vector<long double>& q) {
     const int n = static_cast<int>(p.size());
@@ -59,12 +59,12 @@ inline std::pair<long double, long double> Engine::odeLinSolve(Id f, long double
     if (x1 == x0) return {y0, v0};
     if (!std::isfinite(a) || !std::isfinite(b) || !std::isfinite(x0) ||
         !std::isfinite(y0) || !std::isfinite(v0) || !std::isfinite(x1))
-        throw std::runtime_error("odelin: a, b, x0, y0, y'0 e x1 devem ser finitos");
-    // Moldes estendidos (rank 3, parte 4): P(x)·e^(m·x+d),
-    // P(x)·sin/cos(m·x+d) e P(x)·sinh/cosh(m·x+d) com deg P >= 1
-    // (ou sinh/cosh puro) vão pelo sistema aumentado do
-    // odeSysLinFSolve (y1' = y2, y2' = f − a·y2 − b·y1) — os moldes
-    // antigos (c·exp/sin/cos) seguem no caminho analítico abaixo.
+        throw std::runtime_error("odelin: a, b, x0, y0, y'0 and x1 must be finite");
+    // Extended templates (rank 3, part 4): P(x)·e^(m·x+d),
+    // P(x)·sin/cos(m·x+d) and P(x)·sinh/cosh(m·x+d) with deg P >= 1
+    // (or pure sinh/cosh) go through the augmented system of
+    // odeSysLinFSolve (y1' = y2, y2' = f − a·y2 − b·y1) — the old templates
+    // (c·exp/sin/cos) stay on the analytic path below.
     {
         auto stripC = [&](Id& node, double& c) {
             while (true) {
@@ -120,7 +120,7 @@ inline std::pair<long double, long double> Engine::odeLinSolve(Id f, long double
                     prod = pmul(prod, fc);
                 }
             }
-            if (bad || transc < 0) continue;  // caminho antigo (erro limpo lá)
+            if (bad || transc < 0) continue;  // old path (clean error there)
             int degP = static_cast<int>(prod.size()) - 1;
             while (degP > 0 && prod[static_cast<std::size_t>(degP)] == 0.0) --degP;
             if (isHyp || degP >= 1) extended = true;
@@ -139,26 +139,26 @@ inline std::pair<long double, long double> Engine::odeLinSolve(Id f, long double
                 throw std::runtime_error("odelin: " + msg);
             }
             if (!std::isfinite(r[0]) || !std::isfinite(r[1]))
-                throw std::runtime_error("odelin: solucao diverge (valor nao-finito) em x1");
+                throw std::runtime_error("odelin: solution diverges (non-finite value) at x1");
             return {r[0], r[1]};
         }
     }
     const long double D = a * a - 4.0L * b;
-    // ---- particular: um termo por forma de f ----
+    // ---- particular: one term per form of f ----
     struct PTerm {
-        int kind = 0;  // 0 = polinomio Q(x); 1 = A*u^pw*e^{m*x+d}; 2 = u^pw*(A*sin(m*x)+B*cos(m*x))
+        int kind = 0;  // 0 = polynomial Q(x); 1 = A*u^pw*e^{m*x+d}; 2 = u^pw*(A*sin(m*x)+B*cos(m*x))
         std::vector<long double> q;
         long double A = 0, B = 0, m = 0, d = 0;
         int pw = 0;
     };
     std::vector<PTerm> parts;
-    std::vector<double> poly;  // soma dos termos polinomiais de f
+    std::vector<double> poly;  // sum of f's polynomial terms
     auto addPoly = [&](const std::vector<double>& c, double sgn) {
         if (poly.size() < c.size()) poly.resize(c.size(), 0.0);
         for (std::size_t i = 0; i < c.size(); ++i) poly[i] += sgn * c[i];
     };
-    // Extrai fator constante de node (Mul/Div/Neg por constante):
-    // node vira o nucleo (Exp/Sin/Cos) e c acumula o fator.
+    // Extracts a constant factor from node (Mul/Div/Neg by a constant):
+    // node becomes the core (Exp/Sin/Cos) and c accumulates the factor.
     auto stripConst = [&](Id& node, double& c) {
         while (true) {
             const Node nd = t[node];
@@ -175,7 +175,7 @@ inline std::pair<long double, long double> Engine::odeLinSolve(Id f, long double
     if (polyCoef(f, pc)) {
         addPoly(pc, 1.0);
     } else {
-        // Decompoe f sobre Add/Sub/Neg em termos com sinal.
+        // Decomposes f over Add/Sub/Neg into signed terms.
         std::vector<std::pair<Id, double>> terms;
         std::vector<std::pair<Id, double>> st{{f, 1.0}};
         while (!st.empty()) {
@@ -194,28 +194,28 @@ inline std::pair<long double, long double> Engine::odeLinSolve(Id f, long double
             Id core = nd;
             stripConst(core, cc);
             if (!std::isfinite(cc))
-                throw std::runtime_error("odelin: coeficiente nao-finito em f");
+                throw std::runtime_error("odelin: non-finite coefficient in f");
             const Node n = t[core];
             if (n.op != Op::Exp && n.op != Op::Sin && n.op != Op::Cos)
-                throw std::runtime_error("odelin: f nao suportado — use polinomio, P(x)*e^(m*x+d), P(x)*sin/cos(m*x+d), P(x)*sinh/cosh(m*x+d) ou soma desses");
+                throw std::runtime_error("odelin: f not supported — use a polynomial, P(x)*e^(m*x+d), P(x)*sin/cos(m*x+d), P(x)*sinh/cosh(m*x+d), or a sum of those");
             double m, d;
             if (!lin(n.a, m, d))
-                throw std::runtime_error("odelin: f nao suportado — o argumento de exp/sin/cos deve ser linear em x");
+                throw std::runtime_error("odelin: f not supported — the exp/sin/cos argument must be linear in x");
             const long double cl = static_cast<long double>(cc);
             const long double ml = static_cast<long double>(m);
             const long double dl = static_cast<long double>(d);
-            if (m == 0.0) {  // constante: c*e^d, c*sin d, c*cos d
+            if (m == 0.0) {  // constant: c*e^d, c*sin d, c*cos d
                 const double v = n.op == Op::Exp ? std::exp(d) : n.op == Op::Sin ? std::sin(d) : std::cos(d);
                 if (!std::isfinite(v))
-                    throw std::runtime_error("odelin: f tem valor nao-finito");
+                    throw std::runtime_error("odelin: f has a non-finite value");
                 addPoly({static_cast<double>(cl) * v}, 1.0);
                 continue;
             }
             if (n.op == Op::Exp) {
-                // L[A*e^{m*x+d}] = A*(m^2+a*m+b)*e^{m*x+d}; se
-                // m e raiz (g ~ 0), L[A*u*e^{...}] = A*(2m+a)*e^{...}
-                // (raiz simples) ou L[A*u^2*e^{...}] = 2A*e^{...}
-                // (raiz dupla, D = 0).
+                // L[A*e^{m*x+d}] = A*(m^2+a*m+b)*e^{m*x+d}; if
+                // m is a root (g ~ 0), L[A*u*e^{...}] = A*(2m+a)*e^{...}
+                // (simple root) or L[A*u^2*e^{...}] = 2A*e^{...}
+                // (double root, D = 0).
                 const long double g = ml * ml + a * ml + b;
                 const long double gtol = 1e-12L * std::max(1.0L, ml * ml + std::fabs(a * ml) + std::fabs(b));
                 PTerm pt;
@@ -228,8 +228,8 @@ inline std::pair<long double, long double> Engine::odeLinSolve(Id f, long double
                 // c*sin(m*x+d) = p*sin(m*x) + q*cos(m*x), p = c*cos d,
                 // q = c*sin d; c*cos(m*x+d): p = -c*sin d, q = c*cos d.
                 // L[A*sin + B*cos] = [A*s - B*t]*sin + [A*t + B*s]*cos,
-                // s = b-m^2, t = a*m; se s = t = 0 (ressonancia),
-                // L[u*sin] = 2m*cos e L[u*cos] = -2m*sin.
+                // s = b-m^2, t = a*m; if s = t = 0 (resonance),
+                // L[u*sin] = 2m*cos and L[u*cos] = -2m*sin.
                 const long double p = n.op == Op::Sin ? cl * std::cos(dl) : -cl * std::sin(dl);
                 const long double q = n.op == Op::Sin ? cl * std::sin(dl) : cl * std::cos(dl);
                 const long double s = b - ml * ml, tt = a * ml;
@@ -250,15 +250,15 @@ inline std::pair<long double, long double> Engine::odeLinSolve(Id f, long double
             }
         }
     }
-    // Particular polinomial: Q(x) = x^s * R(x), deg R = deg P, com
-    // s = 0 (b != 0), 1 (b = 0, a != 0) ou 2 (a = b = 0). Sistema
-    // L[x^k] = k(k-1)*x^{k-2} + a*k*x^{k-1} + b*x^k, colunas k = s..
-    // deg+s, linhas j = 0..deg.
+    // Polynomial particular: Q(x) = x^s * R(x), deg R = deg P, with
+    // s = 0 (b != 0), 1 (b = 0, a != 0) or 2 (a = b = 0). System
+    // L[x^k] = k(k-1)*x^{k-2} + a*k*x^{k-1} + b*x^k, columns k = s..
+    // deg+s, rows j = 0..deg.
     while (!poly.empty() && poly.back() == 0.0) poly.pop_back();
     if (!poly.empty()) {
         const int deg = static_cast<int>(poly.size()) - 1;
         if (deg > 6)
-            throw std::runtime_error("odelin: polinomio de grau > 6 em f nao suportado");
+            throw std::runtime_error("odelin: polynomial of degree > 6 in f not supported");
         const long double scale = 1.0L + std::fabs(a) + std::fabs(b);
         const int s = std::fabs(b) <= 1e-12L * scale ? (std::fabs(a) <= 1e-12L * scale ? 2 : 1) : 0;
         const int n = deg + 1;
@@ -278,14 +278,14 @@ inline std::pair<long double, long double> Engine::odeLinSolve(Id f, long double
         }
         std::vector<long double> qq;
         if (!solveSmallLD(A, rhs, qq))
-            throw std::runtime_error("odelin: nao foi possivel resolver a particular polinomial");
+            throw std::runtime_error("odelin: could not solve the polynomial particular solution");
         PTerm pt;
         pt.kind = 0;
         pt.q.assign(static_cast<std::size_t>(deg + s + 1), 0.0L);
         for (int i = 0; i < n; ++i) pt.q[static_cast<std::size_t>(s + i)] = qq[static_cast<std::size_t>(i)];
         parts.push_back(pt);
     }
-    // Avalia (yp(x), yp'(x)) somando os termos.
+    // Evaluates (yp(x), yp'(x)) by summing the terms.
     auto partEval = [&](long double x) -> std::pair<long double, long double> {
         const long double u = x - x0;
         long double y = 0, dy = 0;
@@ -315,7 +315,7 @@ inline std::pair<long double, long double> Engine::odeLinSolve(Id f, long double
         }
         return {y, dy};
     };
-    // ---- homogenea: C1, C2 pelas condicoes iniciais (menos a particular) ----
+    // ---- homogeneous: C1, C2 from the initial conditions (minus the particular) ----
     const auto [yp0, ypd0] = partEval(x0);
     const long double Y0 = y0 - yp0, V0 = v0 - ypd0;
     long double C1, C2, r1 = 0, r2 = 0, al = 0, be = 0;
@@ -349,22 +349,22 @@ inline std::pair<long double, long double> Engine::odeLinSolve(Id f, long double
         dy = e * ((al * C1 + be * C2) * co + (al * C2 - be * C1) * si) + ypd1;
     }
     if (!std::isfinite(y) || !std::isfinite(dy))
-        throw std::runtime_error("odelin: solucao diverge (valor nao-finito) em x1");
+        throw std::runtime_error("odelin: solution diverges (non-finite value) at x1");
     return {y, dy};
 }
-// odeSysLinFSolve(A, n, fs, x0, y0, x1): PVI linear com termo
-// forçado y' = A·y + f(x), y(x0) = y0 (rank 3, partes 2–3). Cada
-// f_i: polinômio (grau <= 6), P(x)·e^(m*x+d), P(x)·sin/cos(m*x+d),
-// P(x)·sinh/cosh(m*x+d) (P grau <= 6) ou soma desses. Método:
-// sistema aumentado — cada modo do f vira um bloco dinâmico
-// (cadeia nilpotente t^0..t^D para o polinômio em t = x−x0;
-// bloco de Jordan t^k·e^(m·t) para o exp com fator polinomial;
-// rotações t^k·sin/cos para o trig; sinh/cosh decompõem em dois
-// exps ±m) e o f_i é combinação linear dos estados dos blocos; o
-// sistema aumentado homogêneo cai no expm por
-// escala-e-quadratura do odeSysLinCore — ressonância (m =
-// autovalor de A) sai de graça como bloco de Jordan do sistema
-// aumentado, sem coeficientes indeterminados por caso.
+// odeSysLinFSolve(A, n, fs, x0, y0, x1): linear IVP with forcing
+// term y' = A·y + f(x), y(x0) = y0 (rank 3, parts 2–3). Each
+// f_i: polynomial (degree <= 6), P(x)·e^(m*x+d), P(x)·sin/cos(m*x+d),
+// P(x)·sinh/cosh(m*x+d) (P degree <= 6) or a sum of those. Method:
+// augmented system — each mode of f becomes a dynamic block
+// (nilpotent chain t^0..t^D for the polynomial in t = x−x0;
+// Jordan block t^k·e^(m·t) for the exp with polynomial factor;
+// rotations t^k·sin/cos for trig; sinh/cosh decompose into two
+// exps ±m) and f_i is a linear combination of the block states; the
+// homogeneous augmented system falls to the expm by
+// scaling-and-squaring of odeSysLinCore — resonance (m =
+// eigenvalue of A) comes for free as a Jordan block of the augmented
+// system, with no per-case undetermined coefficients.
 inline std::vector<long double> Engine::odeSysLinFSolve(const std::vector<double>& A, int n,
                                          const std::vector<Id>& fs,
                                          long double x0,
@@ -374,12 +374,12 @@ inline std::vector<long double> Engine::odeSysLinFSolve(const std::vector<double
     auto failF = [](const char* msg) -> std::runtime_error {
         return std::runtime_error(std::string("odesyslinf: ") + msg);
     };
-    if (n < 1 || n > 16 || static_cast<int>(fs.size()) != n ||
+    if (n < 1 || n > 64 || static_cast<int>(fs.size()) != n ||
         static_cast<int>(y0.size()) != n)
-        throw failF("dimensao invalida");
+        throw failF("invalid dimension");
     if (!std::isfinite(x0) || !std::isfinite(x1))
-        throw failF("x0 e x1 devem ser finitos");
-    // Extrai fator constante (molde do odeLinSolve).
+        throw failF("x0 and x1 must be finite");
+    // Extracts a constant factor (odeLinSolve template).
     auto stripConst = [&](Id& node, double& c) {
         while (true) {
             const Node nd = t[node];
@@ -392,10 +392,10 @@ inline std::vector<long double> Engine::odeSysLinFSolve(const std::vector<double
             break;
         }
     };
-    // Modo exp com fator polinomial em t: estados s_k = t^k·e^(m·t),
-    // k=0..deg (bloco de Jordan; deg=0 é o molde da parte 2).
+    // Exp mode with polynomial factor in t: states s_k = t^k·e^(m·t),
+    // k=0..deg (Jordan block; deg=0 is the part 2 template).
     struct ExpMode { double m, d; int deg = 0; std::vector<std::vector<CLd>> coef; }; // coef[i][k]
-    // Modo trig com fator polinomial em t: estados t^k·sin/cos(mt+phi).
+    // Trig mode with polynomial factor in t: states t^k·sin/cos(mt+phi).
     struct TrigMode { double m, d; int deg = 0; std::vector<std::vector<CLd>> cs, cc; }; // cs/cc[i][k]
     std::vector<std::vector<double>> polyAcc(static_cast<std::size_t>(n));
     std::vector<ExpMode> exps;
@@ -405,7 +405,7 @@ inline std::vector<long double> Engine::odeSysLinFSolve(const std::vector<double
         if (P.size() < c.size()) P.resize(c.size(), 0.0);
         for (std::size_t k = 0; k < c.size(); ++k) P[k] += sgn * c[k];
     };
-    // Polinômio em x -> coeficientes em t = x−x0 (binomial).
+    // Polynomial in x -> coefficients in t = x−x0 (binomial).
     auto expandInT = [](const std::vector<double>& Pin, CLd x0v) {
         std::vector<double> P = Pin;
         while (P.size() > 1 && P.back() == 0.0) P.pop_back();
@@ -413,7 +413,7 @@ inline std::vector<long double> Engine::odeSysLinFSolve(const std::vector<double
         for (std::size_t j = 0; j < P.size(); ++j) {
             CLd bin = 1, pw = 1;
             for (std::size_t k = 0; k <= j; ++k) {
-                // termo de t^k em (x0+t)^j: C(j,k)·x0^(j−k)
+                // term of t^k in (x0+t)^j: C(j,k)·x0^(j−k)
                 CLd b = 1;
                 for (std::size_t r = 1; r <= k; ++r) b = b * (static_cast<CLd>(j) - (r - 1)) / static_cast<CLd>(r);
                 CLd pp = 1;
@@ -424,7 +424,7 @@ inline std::vector<long double> Engine::odeSysLinFSolve(const std::vector<double
         }
         return q;
     };
-    // Termo cl·P(x)·e^(m·x+d): vira coef nos estados t^k·e^(m·t).
+    // Term cl·P(x)·e^(m·x+d): becomes coefficients on the states t^k·e^(m·t).
     auto addExpTerm = [&](int i, double m, double d,
                           const std::vector<double>& polyX, CLd cl) {
         const auto q = expandInT(polyX, x0);
@@ -447,7 +447,7 @@ inline std::vector<long double> Engine::odeSysLinFSolve(const std::vector<double
         for (int k = 0; k <= deg; ++k)
             em.coef[static_cast<std::size_t>(i)][static_cast<std::size_t>(k)] += scale * q[static_cast<std::size_t>(k)];
     };
-    // Termo cl·P(x)·sin/cos(m·x+d): coef nos estados t^k·sin/cos(mt+phi).
+    // Term cl·P(x)·sin/cos(m·x+d): coefficients on the states t^k·sin/cos(mt+phi).
     auto addTrigTerm = [&](int i, double m, double d,
                            const std::vector<double>& polyX, CLd cl, bool isSin) {
         const auto q = expandInT(polyX, x0);
@@ -495,11 +495,11 @@ inline std::vector<long double> Engine::odeSysLinFSolve(const std::vector<double
             Id core = nd;
             stripConst(core, cc);
             if (!std::isfinite(cc))
-                throw failF("coeficiente nao-finito em f");
-            // Achata o produto: um fator transcendental (exp/sin/cos/
-            // sinh/cosh de argumento linear) vezes um polinômio em x
-            // (grau <= 6) — parte 3: P(x)·e^(m·x+d), P(x)·sin/cos e
-            // P(x)·sinh/cosh (sinh/cosh decompõem em dois exps).
+                throw failF("non-finite coefficient in f");
+            // Flattens the product: one transcendental factor (exp/sin/cos/
+            // sinh/cosh of a linear argument) times a polynomial in x
+            // (degree <= 6) — part 3: P(x)·e^(m·x+d), P(x)·sin/cos and
+            // P(x)·sinh/cosh (sinh/cosh decompose into two exps).
             std::vector<Id> factors;
             {
                 std::vector<Id> stack{core};
@@ -515,19 +515,19 @@ inline std::vector<long double> Engine::odeSysLinFSolve(const std::vector<double
                 const Op op = t[factors[static_cast<std::size_t>(fi)]].op;
                 if (op == Op::Exp || op == Op::Sin || op == Op::Cos || op == Op::Sinh || op == Op::Cosh) {
                     if (transc >= 0)
-                        throw failF("f nao suportado — use polinomio, P(x)*e^(m*x+d), P(x)*sin/cos(m*x+d), P(x)*sinh/cosh(m*x+d) ou soma desses");
+                        throw failF("f not supported — use a polynomial, P(x)*e^(m*x+d), P(x)*sin/cos(m*x+d), P(x)*sinh/cosh(m*x+d), or a sum of those");
                     transc = fi;
                 }
             }
             if (transc < 0)
-                throw failF("f nao suportado — use polinomio, P(x)*e^(m*x+d), P(x)*sin/cos(m*x+d), P(x)*sinh/cosh(m*x+d) ou soma desses");
+                throw failF("f not supported — use a polynomial, P(x)*e^(m*x+d), P(x)*sin/cos(m*x+d), P(x)*sinh/cosh(m*x+d), or a sum of those");
             const Node cn = t[factors[static_cast<std::size_t>(transc)]];
             std::vector<double> polyX{1.0};
             for (int fi = 0; fi < static_cast<int>(factors.size()); ++fi) {
                 if (fi == transc) continue;
                 std::vector<double> pc;
                 if (!polyCoef(factors[static_cast<std::size_t>(fi)], pc))
-                    throw failF("f nao suportado — use polinomio, P(x)*e^(m*x+d), P(x)*sin/cos(m*x+d), P(x)*sinh/cosh(m*x+d) ou soma desses");
+                    throw failF("f not supported — use a polynomial, P(x)*e^(m*x+d), P(x)*sin/cos(m*x+d), P(x)*sinh/cosh(m*x+d), or a sum of those");
                 std::vector<double> np(polyX.size() + pc.size() - 1, 0.0);
                 for (std::size_t a = 0; a < polyX.size(); ++a)
                     for (std::size_t b = 0; b < pc.size(); ++b)
@@ -536,17 +536,17 @@ inline std::vector<long double> Engine::odeSysLinFSolve(const std::vector<double
             }
             while (polyX.size() > 1 && polyX.back() == 0.0) polyX.pop_back();
             if (static_cast<int>(polyX.size()) - 1 > 6)
-                throw failF("f nao suportado — polinomio vezes exp/sin/cos/sinh/cosh de grau > 6");
+                throw failF("f not supported — polynomial times exp/sin/cos/sinh/cosh of degree > 6");
             double m, d;
             if (!lin(cn.a, m, d))
-                throw failF("f nao suportado — o argumento de exp/sin/cos/sinh/cosh deve ser linear em x");
+                throw failF("f not supported — the exp/sin/cos/sinh/cosh argument must be linear in x");
             const CLd cl = static_cast<CLd>(cc);
             if (m == 0.0) {
                 const double v = cn.op == Op::Exp ? std::exp(d)
                              : cn.op == Op::Sin ? std::sin(d)
                              : cn.op == Op::Cos ? std::cos(d)
                              : cn.op == Op::Sinh ? std::sinh(d) : std::cosh(d);
-                if (!std::isfinite(v)) throw failF("f tem valor nao-finito");
+                if (!std::isfinite(v)) throw failF("f has a non-finite value");
                 for (double& c0 : polyX) c0 *= cc * v;
                 addPoly(i, polyX, 1.0);
                 continue;
@@ -562,19 +562,22 @@ inline std::vector<long double> Engine::odeSysLinFSolve(const std::vector<double
             }
         }
     }
-    // Grau global do polinômio (em x) e conversão para a base t.
+    // Global degree of the polynomial (in x) and conversion to the t basis.
     int Dmax = -1;
     for (int i = 0; i < n; ++i) {
         auto& P = polyAcc[static_cast<std::size_t>(i)];
         while (!P.empty() && P.back() == 0.0) P.pop_back();
         if (!P.empty()) Dmax = std::max(Dmax, static_cast<int>(P.size()) - 1);
     }
-    if (Dmax > 6) throw failF("polinomio de grau > 6 em f nao suportado");
+    if (Dmax > 6) throw failF("polynomial of degree > 6 in f not supported");
     int expStates = 0, trigStates = 0;
     for (const auto& e : exps) expStates += e.deg + 1;
     for (const auto& e : trigs) trigStates += 2 * (e.deg + 1);
     const int N = n + (Dmax >= 0 ? Dmax + 1 : 0) + expStates + trigStates;
-    if (N > 40) throw failF("sistema aumentado grande demais");
+    // Augmented ceiling: 40 as before for n <= 16, then n + 24
+    // mode states on top of the raised mat ceiling (item 6, part 2).
+    const int nAugMax = std::max(40, n + 24);
+    if (N > nAugMax) throw failF("augmented system too large");
     std::vector<CLd> AA(static_cast<std::size_t>(N * N), 0.0L);
     std::vector<CLd> z0(static_cast<std::size_t>(N), 0.0L);
     for (int i = 0; i < n; ++i) {
@@ -584,7 +587,7 @@ inline std::vector<long double> Engine::odeSysLinFSolve(const std::vector<double
     }
     int off = n;
     if (Dmax >= 0) {
-        // Coeficientes em t: q_j = sum_{k>=j} c_k·C(k,j)·x0^(k−j).
+        // Coefficients in t: q_j = sum_{k>=j} c_k·C(k,j)·x0^(k−j).
         for (int i = 0; i < n; ++i) {
             const auto& P = polyAcc[static_cast<std::size_t>(i)];
             for (int j = 0; j <= Dmax; ++j) {
@@ -619,7 +622,7 @@ inline std::vector<long double> Engine::odeSysLinFSolve(const std::vector<double
         off += e.deg + 1;
     }
     for (const auto& e : trigs) {
-        // estados intercalados: (sin_k, cos_k) = t^k·(sin,cos)(mt+phi)
+        // interleaved states: (sin_k, cos_k) = t^k·(sin,cos)(mt+phi)
         // sin_k' = m·cos_k + k·sin_{k−1}; cos_k' = −m·sin_k + k·cos_{k−1}
         const CLd mm = static_cast<CLd>(e.m);
         const CLd phi = mm * x0 + static_cast<CLd>(e.d);
@@ -643,6 +646,6 @@ inline std::vector<long double> Engine::odeSysLinFSolve(const std::vector<double
         z0[static_cast<std::size_t>(off + 1)] = std::cos(phi);
         off += 2 * (e.deg + 1);
     }
-    const auto full = odeSysLinCore(AA, N, x0, z0, x1, "odesyslinf", 40);
+    const auto full = odeSysLinCore(AA, N, x0, z0, x1, "odesyslinf", nAugMax);
     return std::vector<CLd>(full.begin(), full.begin() + n);
 }

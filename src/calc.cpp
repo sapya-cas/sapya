@@ -1,68 +1,104 @@
 // calc v4 — build:
 //   clang++ -std=c++23 -O3 -march=native -fno-math-errno -fno-trapping-math -ffp-contract=fast -flto calc.cpp -o calc
 //   g++     -std=c++23 -O3 -march=native -fno-math-errno -fno-trapping-math -ffp-contract=fast -flto calc.cpp -o calc
-//   (v5-improved: ver Makefile / build.sh e README.md — o g++ 13.3 compila limpo;
-//    a v5 corrige (1-x)^(1/3) para x>1 com raiz real, e o comparador da tabela
-//    passa a conferir primitivas a menos de constante num intervalo limpo.)
-// Arquivos: common.hpp engine.hpp symbolic.hpp parser.hpp vmath.hpp tape.hpp gen.hpp calc.cpp
-// Comandos:
-//   ./calc "expr" [x] [N]                         avalia (sem N: escolhe arvore ou fita; --time mostra o tempo)
-//   ./calc "solve(f,a,b)"                          raiz de f(x)=0 em [a,b] (a,b constantes; parte 1 do item 3)
-//   ./calc "solve(LHS=RHS,a,b[,k])"                equacao LHS=RHS em [a,b] (parte 4 do item 3)
-//   ./calc "lsolve2(a1,b1,c1,a2,b2,c2[,k])"        sistema linear 2x2, k=1 -> x, k=2 -> y (item 4, parte 1)
-//   ./calc "lsolve3(a1,b1,c1,d1,a2,b2,c2,d2,a3,b3,c3,d3[,k])"  sistema linear 3x3, k=1 -> x, k=2 -> y, k=3 -> z (item 4, parte 2)
-//   ./calc "lsolve4(a1,b1,c1,d1,e1,a2,b2,c2,d2,e2,a3,b3,c3,d3,e3,a4,b4,c4,d4,e4[,k])"  sistema linear 4x4, k=1 -> x, k=2 -> y, k=3 -> z, k=4 -> w (item 4, parte 3)
-//   ./calc "lsolve(n,a11,...,a1n,b1,...,an1,...,ann,bn[,k])"  sistema linear n x n generico, n=2..16, k=1..n (item 4, parte 4)
-//   ./calc "solve2(eq1,eq2[,k])"  sistema linear 2x2 em sintaxe de equacao com x e y, k=1 -> x, k=2 -> y (item 4, parte 5)
-//   ./calc "det(mat(r,c, a11,...,arc))"  determinante de matriz quadrada n x n, n=1..16 (item 5, parte 1)
-//   ./calc "inv(mat(r,c, a11,...,arc), i, j)"  elemento (i,j) da inversa, indices 1..n (item 5, parte 2)
-//   ./calc "trace(mat(r,c, a11,...,arc))"  traco (soma da diagonal) de matriz quadrada n x n (item 5, parte 2)
-//   ./calc "transpose(mat(r,c, a11,...,arc), i, j)"  elemento (i,j) da transposta A^T, i em 1..c, j em 1..r (item 5, parte 3)
-//   ./calc "mmul(mat(...), mat(...), i, j)"  elemento (i,j) do produto A*B, A r x m, B m x s (item 5, parte 3)
-//   ./calc "eig(mat(n,n,...),k[,p])"  k-esimo autovalor (ordem decrescente; p=1 Re padrao, p=2 Im; 2x2 com D<0 = par conjugado) (frente autovalores, partes 1, 3 e 4: n>=3 nao-simetrica via QR)
-//   ./calc "eigvec(mat(n,n,...),k,i[,p])"  i-esima componente do k-esimo autovetor (p=1 Re padrao, p=2 Im; fase: dominante real positiva) (frente autovalores, partes 2, 3 e 4: n>=3 nao-simetrica via QR)
-//   ./calc "cabs(re,im)"  modulo |re+i*im|; ./calc "carg(re,im)"  argumento em (-pi,pi] (item 6, parte 1)
-//   ./calc "cadd/csub/cmul/cdiv(a,b,c,d[,k])"  soma/diferenca/produto/quociente de (a+bi) e (c+di), k=1 -> re, k=2 -> im (item 6, parte 1)
-//   ./calc "cinv(a,b[,k])"  1/(a+bi); ./calc "cconj(a,b[,k])"  conjugado (a,-b) (item 6, parte 1)
-//   ./calc "cexp/clog/csqrt/csin/ccos/ctan(a,b[,k])"  funcoes elementares de (a+bi), k=1 -> re, k=2 -> im (item 6, parte 2)
-//   ./calc "csinh/ccosh/ctanh(a,b[,k])"  hiperbolicas de (a+bi), k=1 -> re, k=2 -> im (item 6, parte 3)
-//   ./calc "cpow(a,b,c,d[,k])"  (a+bi)^(c+di), k=1 -> re, k=2 -> im (item 6, parte 2)
-//   ./calc "csolve(a,b,c[,k])"  raizes de a*x^2+b*x+c=0, k=1 -> Re(raiz 1), k=2 -> Im(raiz 1), k=3 -> Re(raiz 2), k=4 -> Im(raiz 2) (item 6, parte 3)
-//   ./calc "groebner(f1,f2,...[,k])"  base de Groebner (ordem lex x>y, x>y>z com z) do ideal <f1,f2,...> em x, y e z (2..4 geradores); k=0 -> no. de polinomios, k>=1 -> k-esimo polinomio monico, sem k -> o 1o (item 11, partes 7, 9 e 11); na avaliacao, y e z valem 0
-//   ./calc "gsolve(f1,f2,...[,s[,c]])"  resolve o sistema polinomial f1=0, f2=0, ... em x e y (2..4 equacoes; com z, em x, y e z); s=0 -> no. de solucoes reais, s>=1 -> componente c (1=x, 2=y, 3=z) da s-esima solucao (ordem por x, depois y, depois z), sem s -> x da 1a (item 11, partes 8, 9 e 12)
-//   ./calc "gcsolve(f1,f2,...[,s[,k]])"  TODAS as solucoes (reais e complexas) do sistema polinomial em x e y (2..4 equacoes; com z, em x, y e z); s=0 -> no. de solucoes, s>=1 -> componente k (1=Re x, 2=Im x, 3=Re y, 4=Im y, 5=Re z, 6=Im z) da s-esima solucao (ordem por Re x, Im x, Re y, Im y, Re z, Im z), sem s -> Re x da 1a (item 11, partes 10 e 12)
-//   ./calc "limit(f,a[,s])"  limite de f(x) quando x -> a; s=-1 esquerda, +1 direita, 0 (padrao) bilateral; a pode ser inf/-inf (item 7, parte 1)
-//   ./calc "taylor(f,a,n,k)"  k-esimo coeficiente da serie de Taylor de f em torno de a, 0 <= k <= n <= 32 (item 7, parte 2)
-//   ./calc "erfi(x)"  funcao erro imaginaria; "ei(x)"  integral exponencial Ei; "li(x)"  integral logaritmica li (item 8, parte 1)
-//     (tambem: int(exp(x^2),1) = sqrt(pi)/2*erfi(x), int(exp(x)/x,1) = Ei(x), int(1/ln(x),1) = li(x))
-//   ./calc "si(x)"  seno integral Si; "ci(x)"  cosseno integral Ci; "dilog(x)"  dilogaritmo Li2 (parte real); "clausen(x)"  Clausen Cl2 (item 8, parte 2)
-//     (tambem: int(sin(x)/x,1) = Si(x), int(x*tan(x),1) e int(x*tanh(x),1) em forma fechada)
-//   ./calc "fresnelc(x)"  integral de Fresnel C; "fresnels(x)"  integral de Fresnel S (item 8, parte 3)
-//     (tambem: int(sin(x^2),1) e int(cos(x^2),1) em forma fechada)
-//   ./calc "ode(f,x0,y0,x1)"  PVI y'=f(x,y), y(x0)=y0 — devolve y(x1); f em x e y, x0/y0/x1 constantes (item 8, parte 4)
-//   ./calc "ode2(f,x0,y0,dy0,x1[,k])"  PVI y''=f(x,y,y'), y(x0)=y0, y'(x0)=dy0 — devolve y(x1) (k=1) ou y'(x1) (k=2); f em x, y e yp (=y') (item 8, parte 5)
-//   ./calc "odesys(f1,f2,x0,y0,z0,x1[,k])"  PVI do sistema y'=f1(x,y,z), z'=f2(x,y,z), y(x0)=y0, z(x0)=z0 — devolve y(x1) (k=1) ou z(x1) (k=2); f1 e f2 em x, y e z (item 8, parte 6)
-//   ./calc "odesysn(n,f1..fn,x0,y01..y0n,x1[,k])"  PVI do sistema n x n y_i'=f_i(x,y1..yn), y_i(x0)=y0_i, 2 <= n <= 16 — devolve y_k(x1) (k=1..n); f_i em x e y1..yn (item 8, parte 7)
-//   ./calc "odelin(a,b,f,x0,y0,dy0,x1[,k])"  PVI y''+a*y'+b*y=f(x), y(x0)=y0, y'(x0)=dy0 — forma fechada (equacao caracteristica + coeficientes indeterminados; moldes estendidos via sistema aumentado), devolve y(x1) (k=1) ou y'(x1) (k=2); f polinomio (grau <= 6), P(x)*e^(m*x+d), P(x)*sin/cos(m*x+d), P(x)*sinh/cosh(m*x+d) ou soma (item 8, parte 8; rank 3, parte 4)
-//   ./calc "odesyslin(mat(n,n,...),x0,y01..y0n,x1[,k])"  PVI linear homogeneo y'=A*y, y(x0)=y0, A constante via mat(...) — forma fechada expm(A*(x1-x0))*y0 (escala-e-quadratura; cobre complexos e defeituosas), devolve y_k(x1) (k=1..n) (rank 3, parte 1)
-//   ./calc "odesyslinf(mat(n,n,...),f1..fn,x0,y01..y0n,x1[,k])"  PVI linear com termo forcado y'=A*y+f(x) — forma fechada via sistema aumentado (expm; cobre ressonancia), devolve y_k(x1); fi: polinomio (grau <= 6), P(x)*e^(m*x+d), P(x)*sin/cos(m*x+d), P(x)*sinh/cosh(m*x+d) ou soma (rank 3, partes 2-3)
-//   ./calc "dsolve(f[,x0,y0])"  solucao geral de y'=f(x,y) com C1 (f linear em y, coeficiente livre de x; parametros simbolicos valem), ou particular com y(x0)=y0 — devolve expressao em x (simbólico parte 5)
-//   ./calc "dsolve2(a,b,g[,x0,y0,dy0])"  solucao geral de y''+a*y'+b*y=g(x) com C1,C2 (a,b livres de x, g nulo/livre de x/polinomio grau<=3), ou particular com condicoes iniciais (simbólico parte 5)
-//   ./calc --help                                 uso (esta ajuda), sem avaliar nada
-//   ./calc --gen [seed] [maxint] [ext]            expressão aleatória
+//   (v5-improved: see Makefile / build.sh and README.md — g++ 13.3 compiles cleanly;
+//    v5 fixes (1-x)^(1/3) for x>1 with the real root, and the table comparator
+//    now checks antiderivatives up to a constant on a clean interval.)
+// Files: common.hpp engine.hpp symbolic.hpp parser.hpp vmath.hpp tape.hpp gen.hpp calc.cpp
+// Commands:
+//   ./calc "expr" [x] [N]                         evaluates (without N: chooses tree or tape; --time shows the time)
+//   ./calc "solve(f,a,b)"                          root of f(x)=0 on [a,b] (a,b constants; part 1 of item 3)
+//   ./calc "solve(LHS=RHS,a,b[,k])"                equation LHS=RHS on [a,b] (part 4 of item 3)
+//   ./calc "lsolve2(a1,b1,c1,a2,b2,c2[,k])"        2x2 linear system, k=1 -> x, k=2 -> y (item 4, part 1)
+//   ./calc "lsolve3(a1,b1,c1,d1,a2,b2,c2,d2,a3,b3,c3,d3[,k])"  3x3 linear system, k=1 -> x, k=2 -> y, k=3 -> z (item 4, part 2)
+//   ./calc "lsolve4(a1,b1,c1,d1,e1,a2,b2,c2,d2,e2,a3,b3,c3,d3,e3,a4,b4,c4,d4,e4[,k])"  4x4 linear system, k=1 -> x, k=2 -> y, k=3 -> z, k=4 -> w (item 4, part 3)
+//   ./calc "lsolve(n,a11,...,a1n,b1,...,an1,...,ann,bn[,k])"  generic n x n linear system, n=2..16, k=1..n (item 4, part 4)
+//   ./calc "solve2(eq1,eq2[,k])"  2x2 linear system in equation syntax with x and y, k=1 -> x, k=2 -> y (item 4, part 5)
+//   ./calc "det(mat(r,c, a11,...,arc))"  determinant of a square n x n matrix, n=1..64 constant; symbolic elements (x/y/z/parameter) for n<=4 return the exact determinant expression (item 5, part 1; ceiling 16->64 item 6, part 2; symbolic small matrix item 6, central refinement)
+//   ./calc "logabsdet(mat(n,n,...))"/"signdet(mat(n,n,...))"  ln|det(A)| / sign of det(A) in {-1,0,1}, the slogdet pair: finite where det overflows to inf or underflows to 0 (row equilibration by exact powers of two; singular gives -inf/0); symbolic elements for n<=4: logabsdet returns ln(abs(det)) with det != 0 as a condition, signdet is a clean error (item 6, central refinement, round 885)
+//   ./calc "inv(mat(r,c, a11,...,arc), i, j)"  element (i,j) of the inverse, indices 1..n, n=1..64 constant; symbolic elements for n<=4 return the exact adjugate/determinant expression with det != 0 as a condition (item 5, part 2; symbolic small matrix item 6, central refinement)
+//   ./calc "trace(mat(r,c, a11,...,arc))"  trace (sum of the diagonal) of a square n x n matrix (item 5, part 2)
+//   ./calc "transpose(mat(r,c, a11,...,arc), i, j)"  element (i,j) of the transpose A^T, i in 1..c, j in 1..r (item 5, part 3)
+//   ./calc "mmul(mat(...), mat(...), i, j)"  element (i,j) of the product A*B, A r x m, B m x s (item 5, part 3)
+//   ./calc "kron(mat(...), mat(...), i, j)"  element (i,j) of the Kronecker product A (x) B, A ra x ca, B rb x cb, product (ra*rb) x (ca*cb); symbolic elements return the exact picked product (item 6, central refinement)
+//   ./calc "eig(mat(n,n,...),k[,p])"  k-th eigenvalue (descending order; p=1 Re default, p=2 Im; 2x2 with D<0 = conjugate pair; symbolic elements for n<=2 return the exact branch formula (tr+-sqrt((a-d)^2+4bc))/2, k=1 the + branch, with the discriminant sign deciding Re/Im or the declared condition D>=0, round 878) (eigenvalue front, parts 1, 3 and 4: n>=3 non-symmetric via QR)
+//   ./calc "eigvec(mat(n,n,...),k,i[,p])"  i-th component of the k-th eigenvector (p=1 Re default, p=2 Im; constant elements: unit vector, phase dominant real positive, n=1 gives (1); symbolic elements for n<=2 return the exact branch vector (2b, d-a+-sqrt((a-d)^2+4bc)) matching eig, NOT unit-normalised, with |v|^2 != 0 and the discriminant sign deciding Re/Im or the declared condition D>=0, round 884) (eigenvalue front, parts 2, 3 and 4: n>=3 non-symmetric via QR)
+//   ./calc "geig(mat(n,n,...),mat(n,n,...),k[,p])"  k-th generalised eigenvalue of A x = lambda B x (descending real part, tie-break descending imaginary part; p=1 Re default, p=2 Im; symmetric A with SPD B via Cholesky+Jacobi, general invertible B via B^-1 A + Francis QR; B singular is a clean error) (item 6, central refinement)
+//   ./calc "geigvec(mat(n,n,...),mat(n,n,...),k,i[,p])"  i-th component of the k-th generalised eigenvector (Euclidean norm 1, dominant component real positive) (item 6, central refinement)
+//   ./calc "svd(mat(r,c,...),k)"  k-th singular value (descending, k=1..min(r,c)); svdu(mat(...),k,i)/svdv(mat(...),k,j) components of the singular vectors; cond(mat(...)) sigma_max/sigma_min; rank(mat(...)); pinv(mat(...),i,j) element of the pseudoinverse (extreme row/column grading equilibrated, rounds 889/891; svd/cond report the grading) (item 6, part 3)
+//   ./calc "nullity(mat(r,c,...))"/"nullspace(mat(r,c,...),k,i)"  dim ker A (= c-rank, same cutoff as rank/pinv; extreme row/column grading equilibrated by exact powers of two, round 891) / i-th component of the k-th vector of an orthonormal basis of ker A (k=1..nullity, dominant component positive; k past the nullity is a clean error) (item 6, central refinement)
+//   ./calc "orth(mat(r,c,...),k,i)"  i-th component of the k-th vector of an orthonormal basis of col(A) (k=1..rank, same cutoff as rank/pinv, left singular vectors in descending sigma order, dominant component positive; k past the rank is a clean error naming it; extreme grading equilibrated, round 891) (item 6, central refinement)
+//   ./calc "rref(mat(r,c,...),i,j)"  element (i,j) of the reduced row echelon form of A (Gauss-Jordan in long double with partial pivoting; a column at most max(r,c)*eps*sigma_max counts as free, the rank/nullity tolerance scale, so diag(1,1e-16) reduces to diag(1,0) while extreme grading is equilibrated first, round 891; pivot columns exact, constant elements only) (item 6, central refinement)
+//   ./calc "qrq(mat(r,c,...),i,j)"/"qrr(mat(r,c,...),i,j)"  elements of the thin QR factorisation A=Q*R (Q r x m orthonormal columns, R m x c upper trapezoidal, m=min(r,c), diag(R)>=0) (item 6, part 4)
+//   ./calc "chol(mat(n,n,...),i,j)"  elements of the Cholesky factor L (A = L L^T, L lower triangular, positive diagonal; asymmetric or non-positive-definite input is a clean error) (item 6, refinement)
+//   ./calc "ldltl(mat(n,n,...),i,j)"/"ldltd(mat(n,n,...),i,j)"/"ldltp(mat(n,n,...),k)"  elements of the symmetric indefinite factorisation P*A*P^T=L*D*L^T (Bunch-Kaufman 1x1/2x2 pivoting, L unit lower triangular, D block diagonal 1x1/2x2 with the inertia of A, ldltp the source index of permuted row k; indefinite/singular factorise, asymmetric is a clean error) (item 6, central refinement)
+//   ./calc "matnorm(mat(r,c,...)[,k])"  matrix norm: k=1 max abs column sum, k=2 spectral sigma_max (default), k=3 max abs row sum, k=4 Frobenius, k=5 nuclear sum sigma_i (item 6, refinement)
+//   ./calc "lul(mat(r,c,...),i,j)"/"luu(mat(r,c,...),i,j)"/"lup(mat(r,c,...),k)"  elements of the LU factorisation P*A=L*U with partial pivoting (L r x m unit lower trapezoidal, U m x c upper trapezoidal, m=min(r,c); lup gives the source row of A in row k of P*A; singular input gives a zero diagonal in U, no error) (item 6, refinement)
+//   ./calc "linsolve(mat(n,n,...),b1..bn,k)"  k-th component of the solution of A*x=b (row/column equilibration by exact powers of two + LU with partial pivoting + iterative refinement; singular A is a clean error; symbolic elements in A or b for n<=4 return the exact Cramer quotient with det(A) != 0 as a condition, round 876) (item 6, refinement)
+//   ./calc "lstsq(mat(r,c,...),b1..br,k)"/"lstsqres(mat(r,c,...),b1..br)"  k-th component of the least-squares x minimising ||A*x-b|| (smallest ||x|| among minimisers, x = pinv(A)*b via the one-sided Jacobi SVD, same cutoff as pinv/rank; rank-deficient and underdetermined input still answer) / the residual norm ||b-A*x|| (item 6, central refinement)
+//   ./calc "hessen(mat(n,n,...),i,j)"/"hessenq(mat(n,n,...),i,j)"  elements of the Hessenberg reduction H=Q^T*A*Q (H upper Hessenberg, Q orthogonal, A=Q*H*Q^T; under extreme grading the balanced form is returned instead: A=Q*H*Q^-1 with Q not orthogonal, H at balanced scale) (item 6, central refinement)
+//   ./calc "schur(mat(n,n,...),i,j)"/"schurz(mat(n,n,...),i,j)"  elements of the real Schur decomposition A=Z*T*Z^T (T quasi-upper-triangular: a nonzero subdiagonal only inside a 2x2 block with a complex conjugate eigenvalue pair, eigenvalues read off the diagonal blocks; Z orthogonal, except under extreme grading where the balanced form A=Z*T*Z^-1 is returned with Z not orthogonal) (item 6, central refinement)
+//   ./calc "expm(mat(n,n,...),i,j)"  element (i,j) of the matrix exponential exp(A) (scaling-and-squaring Taylor in complex long double, reusing the odesyslin core; defective/complex cases covered, overflow is a clean error) (item 6, refinement)
+//   ./calc "sqrtm(mat(n,n,...),i,j)"  element (i,j) of the principal square root S (S*S=A, S symmetric PSD) of a symmetric positive semidefinite matrix, via Jacobi with the relative criterion (graded input stays accurate); asymmetric or indefinite input is a clean error (item 6, refinement)
+//   ./calc "logm(mat(n,n,...),i,j)"  element (i,j) of the principal logarithm L (exp(L)=A, L symmetric) of a symmetric positive definite matrix, via Jacobi with the relative criterion (graded input stays accurate); asymmetric, singular or indefinite input is a clean error (item 6, refinement)
+//   ./calc "powm(mat(n,n,...),p,i,j)"  element (i,j) of the principal power A^p (p finite constant; symmetric PSD for p>0, PD for p<0, p=0 gives I), via Jacobi with the relative criterion (graded input stays accurate); asymmetric, indefinite/singular or overflowing input is a clean error (item 6, refinement)
+//   ./calc "sinm(mat(n,n,...),i,j)"/"cosm(mat(n,n,...),i,j)"  element (i,j) of the matrix sine sin(A)/cosine cos(A) of a symmetric matrix (any sign; sin^2+cos^2=I), via Jacobi with the relative criterion (graded input stays accurate), or of a general real matrix via the block-expm route (residual-verified; ||A||_F > 1e9 refused, phase unresolved) (item 6, refinement)
+//   ./calc "sinhm(mat(n,n,...),i,j)"/"coshm(mat(n,n,...),i,j)"  element (i,j) of the matrix hyperbolic sine sinh(A)/cosine cosh(A) of a symmetric matrix (any sign; cosh^2-sinh^2=I, cosh+/-sinh=exp(+/-A)), via Jacobi with the relative criterion (graded input stays accurate), or of a general real matrix via the block-expm route (residual-verified); overflowing input is a clean error (item 6, refinement)
+//   ./calc "tanm(mat(n,n,...),i,j)"/"tanhm(mat(n,n,...),i,j)"  element (i,j) of the matrix tangent tan(A)=sin(A)cos(A)^-1 / hyperbolic tangent tanh(A)=sinh(A)cosh(A)^-1 of a symmetric matrix (any sign; tanh saturates to +/-1 without overflow), via Jacobi with the relative criterion (graded input stays accurate), or of a general real matrix via sin/cos resp. sinh/cosh and the inverse; a tan eigenvalue at a pole pi/2+k*pi (or beyond 1e15), or a singular denominator, is a clean error (item 6, refinement)
+//   ./calc "asinm(mat(n,n,...),i,j)"/"acosm(mat(n,n,...),i,j)"/"atanm(mat(n,n,...),i,j)"  element (i,j) of the principal matrix arcsine asin(A)/arccosine acos(A)/arctangent atan(A) of a symmetric matrix (asin/acos need the spectrum in [-1,1], atan saturates to +/-pi/2), via Jacobi with the relative criterion (graded input stays accurate), or of a general real matrix through the real iA block on asinh/atanh; an asin/acos eigenvalue outside [-1,1], or a principal value that is not a real matrix, is a clean error (item 6, refinement)
+//   ./calc "asinhm(mat(n,n,...),i,j)"/"acoshm(mat(n,n,...),i,j)"/"atanhm(mat(n,n,...),i,j)"  element (i,j) of the principal matrix inverse hyperbolic sine asinh(A)/cosine acosh(A)/tangent atanh(A) of a symmetric matrix (acosh needs the spectrum >= 1, atanh in (-1,1) with poles at +-1, asinh unrestricted), via Jacobi with the relative criterion (graded input stays accurate), or of a general real matrix via log/sqrt identities (residual-verified); an eigenvalue outside the domain is a clean error (item 6, refinement)
+//   ./calc "secm(mat(n,n,...),i,j)"/"cscm(mat(n,n,...),i,j)"/"cotm(mat(n,n,...),i,j)"  element (i,j) of sec(A)=cos(A)^-1 / csc(A)=sin(A)^-1 / cot(A)=cos(A)sin(A)^-1 of a symmetric matrix (poles at pi/2+k*pi for sec, k*pi for csc/cot), via Jacobi with the relative criterion (graded input stays accurate), or of a general real matrix via the inverse of cos/sin; an eigenvalue at a pole (or beyond 1e15) is a clean error (item 6, refinement)
+//   ./calc "sechm(mat(n,n,...),i,j)"/"cschm(mat(n,n,...),i,j)"/"cothm(mat(n,n,...),i,j)"  element (i,j) of sech(A)=cosh(A)^-1 / csch(A)=sinh(A)^-1 / coth(A)=cosh(A)sinh(A)^-1 of a symmetric matrix (sech unrestricted, decays to 0; csch/coth pole at eigenvalue 0), via Jacobi with the relative criterion (graded input stays accurate), or of a general real matrix via the inverse of cosh/sinh; a zero eigenvalue for csch/coth is a clean error (item 6, refinement)
+//   ./calc "cabs(re,im)"  modulus |re+i*im|; ./calc "carg(re,im)"  argument in (-pi,pi] (item 6, part 1)
+//   ./calc "cadd/csub/cmul/cdiv(a,b,c,d[,k])"  sum/difference/product/quotient of (a+bi) and (c+di), k=1 -> re, k=2 -> im (item 6, part 1)
+//   ./calc "cinv(a,b[,k])"  1/(a+bi); ./calc "cconj(a,b[,k])"  conjugate (a,-b) (item 6, part 1)
+//   ./calc "cexp/clog/csqrt/csin/ccos/ctan(a,b[,k])"  elementary functions of (a+bi), k=1 -> re, k=2 -> im (item 6, part 2)
+//   ./calc "csinh/ccosh/ctanh(a,b[,k])"  hyperbolic functions of (a+bi), k=1 -> re, k=2 -> im (item 6, part 3)
+//   ./calc "cpow(a,b,c,d[,k])"  (a+bi)^(c+di), k=1 -> re, k=2 -> im (item 6, part 2)
+//   ./calc "csolve(a,b,c[,k])"  roots of a*x^2+b*x+c=0, k=1 -> Re(root 1), k=2 -> Im(root 1), k=3 -> Re(root 2), k=4 -> Im(root 2) (item 6, part 3)
+//   ./calc "groebner(f1,f2,...[,k])"  Groebner basis (lex order x>y, x>y>z with z) of the ideal <f1,f2,...> in x, y and z (2..12 generators, up to 12 atoms incl. parameters); k=0 -> no. of polynomials, k>=1 -> k-th monic polynomial, without k -> the 1st (item 11, parts 7, 9 and 11); when evaluating, y and z are 0
+//   ./calc "gsolve(f1,f2,...[,s[,c]])"  solves the polynomial system f1=0, f2=0, ... in x and y (2..4 equations; with z, in x, y and z); s=0 -> no. of real solutions, s>=1 -> component c (1=x, 2=y, 3=z) of the s-th solution (order by x, then y, then z), without s -> x of the 1st (item 11, parts 8, 9 and 12)
+//   ./calc "gcsolve(f1,f2,...[,s[,k]])"  ALL solutions (real and complex) of the polynomial system in x and y (2..4 equations; with z, in x, y and z); s=0 -> no. of solutions, s>=1 -> component k (1=Re x, 2=Im x, 3=Re y, 4=Im y, 5=Re z, 6=Im z) of the s-th solution (order by Re x, Im x, Re y, Im y, Re z, Im z), without s -> Re x of the 1st (item 11, parts 10 and 12)
+//   ./calc "limit(f,a[,s])"  limit of f(x) as x -> a; s=-1 left, +1 right, 0 (default) two-sided; a can be inf/-inf (item 7, part 1)
+//   ./calc "taylor(f,a,n,k)"  k-th coefficient of the Taylor series of f around a, 0 <= k <= n <= 32 (item 7, part 2)
+//   ./calc "erfi(x)"  imaginary error function; "ei(x)"  exponential integral Ei; "li(x)"  logarithmic integral li (item 8, part 1)
+//     (also: int(exp(x^2),1) = sqrt(pi)/2*erfi(x), int(exp(x)/x,1) = Ei(x), int(1/ln(x),1) = li(x))
+//   ./calc "si(x)"  sine integral Si; "ci(x)"  cosine integral Ci; "dilog(x)"  dilogarithm Li2 (real part); "clausen(x)"  Clausen Cl2 (item 8, part 2)
+//     (also: int(sin(x)/x,1) = Si(x), int(x*tan(x),1) and int(x*tanh(x),1) in closed form)
+//   ./calc "fresnelc(x)"  Fresnel integral C; "fresnels(x)"  Fresnel integral S (item 8, part 3)
+//     (also: int(sin(x^2),1) and int(cos(x^2),1) in closed form)
+//   ./calc "ode(f,x0,y0,x1)"  IVP y'=f(x,y), y(x0)=y0 — returns y(x1); f in x and y, x0/y0/x1 constants (item 8, part 4)
+//   ./calc "ode2(f,x0,y0,dy0,x1[,k])"  IVP y''=f(x,y,y'), y(x0)=y0, y'(x0)=dy0 — returns y(x1) (k=1) or y'(x1) (k=2); f in x, y and yp (=y') (item 8, part 5)
+//   ./calc "odesys(f1,f2,x0,y0,z0,x1[,k])"  IVP of the system y'=f1(x,y,z), z'=f2(x,y,z), y(x0)=y0, z(x0)=z0 — returns y(x1) (k=1) or z(x1) (k=2); f1 and f2 in x, y and z (item 8, part 6)
+//   ./calc "odesysn(n,f1..fn,x0,y01..y0n,x1[,k])"  IVP of the n x n system y_i'=f_i(x,y1..yn), y_i(x0)=y0_i, 2 <= n <= 16 — returns y_k(x1) (k=1..n); f_i in x and y1..yn (item 8, part 7)
+//   ./calc "odelin(a,b,f,x0,y0,dy0,x1[,k])"  IVP y''+a*y'+b*y=f(x), y(x0)=y0, y'(x0)=dy0 — closed form (characteristic equation + undetermined coefficients; extended templates via augmented system), returns y(x1) (k=1) or y'(x1) (k=2); f polynomial (degree <= 6), P(x)*e^(m*x+d), P(x)*sin/cos(m*x+d), P(x)*sinh/cosh(m*x+d) or sum (item 8, part 8; rank 3, part 4)
+//   ./calc "odesyslin(mat(n,n,...),x0,y01..y0n,x1[,k])"  homogeneous linear IVP y'=A*y, y(x0)=y0, A constant via mat(...) — closed form expm(A*(x1-x0))*y0 (scaling-and-squaring; covers complex and defective cases), returns y_k(x1) (k=1..n) (rank 3, part 1)
+//   ./calc "odesyslinf(mat(n,n,...),f1..fn,x0,y01..y0n,x1[,k])"  linear IVP with forcing term y'=A*y+f(x) — closed form via augmented system (expm; covers resonance), returns y_k(x1); fi: polynomial (degree <= 6), P(x)*e^(m*x+d), P(x)*sin/cos(m*x+d), P(x)*sinh/cosh(m*x+d) or sum (rank 3, parts 2-3)
+//   ./calc "dsolve(f[,x0,y0])"  general solution of y'=f(x,y) with C1 (linear A(x)*y+g(x), Bernoulli, separable g(x)*h(y) with invertible Phi (incl. cubic Phi via Cardano, quartic Phi via Ferrari, rational Phi degree <= 3), homogeneous F(y/x), exact M+N*y'=0 with integrating factor mu(x)/mu(y)/mu(z) (z in {x*y,y/x,x+y,x-y}), Riccati a(x)*y^2+b(x)*y+c(x) with a simple particular solution or linearisable via y=-u'/(a*u), affine argument F(a*x+b*y+c), weighted homogeneous x^(k-1)*F(y/x^k), inverse dx/dy=1/f linear/Bernoulli/Riccati in invertible x(y); principal real branch), or particular with y(x0)=y0 (item 4 parts 7+9+11+13+15+17+19+21+23)
+//   ./calc "dsolveimp(F[,k])"  general solution of F(x,y,z)=0, z=y': explicit branches delegated to dsolve (degree <=2, k=1/2 selects +-sqrt; Clairaut; binomial/invertible term/simple root beyond degree 2) (item 4 parts 64-66)
+//   ./calc "dsolve2(a,b,g[,x0,y0,dy0])"  general solution of y''+a*y'+b*y=g(x) with C1,C2 (a,b free of x, g zero/free of x/polynomial degree<=3), or particular with initial conditions (symbolic part 5)
+//   ./calc "dsolve2var(A,B,C,g)"  general solution of A(x)*y''+B(x)*y'+C(x)*y=g(x) with C1,C2: C=0 reducible via p=y', constant coefficients or Euler by delegation, reduction of order with a simple homogeneous solution, gauge depression, change of variable t=phi(x), hypergeometric/Bessel/Kummer and variation of parameters with the homogeneous part closing (item 4)
+//   ./calc "dsolve2nl(f)"  general solution of y''=f(x,y,z), z=y', with C1,C2: without y via p=y', autonomous via p dp/dy or weighted homogeneous via t=ln x, y=x^k u (item 4 parts 14/24)
+//   ./calc "dsolve3nl(f)"  general solution of y'''=f(x,y,z,w), z=y', w=y'', with C1,C2,C3: affine, without y, without (y,z) or autonomous, reducing to lower order (item 4 part 20)
+//   ./calc "dsolve4nl(f)"  general solution of y''''=f(x,y,z,w,v), z=y', w=y'', v=y''', with C1..C4: affine, without y, without (y,z), without (y,z,w) or autonomous, reducing to lower order (item 4 part 22)
+//   ./calc "dsolve3var(A,B,C,D,g)" / "dsolve4var(A,B,C,D,E,g)"  general solution order 3/4 linear variable coeff.: Euler, reducible without y, CC, or reduction of order with a simple homogeneous solution (item 4 parts 16/18)
+//   ./calc "dsolve3(a,b,c,g)" / "dsolve4(a,b,c,d,g)"  general solution order 3/4 linear CC, numeric coefficients, g elementary, C1..Cn (item 4 part 6)
+//   ./calc --help                                 usage (this help), without evaluating anything
+//   ./calc --gen [seed] [maxint] [ext]            random expression
 //   ./calc --rand [count] [seed] [reps] [maxint] [ext] [check]
-//   ./calc --selftest                             simbólico vs numérico
-//   ./calc --vmtest                               precisão (ulp) e velocidade do vmath vs libm
-//   ./calc --table arquivo.csv                    roadmap: roda cada linha (Expressão,Cai em,Trivial?) e confere
-//   ./calc --precise "expr" [x] [N]              modo preciso (item 9, parte 1): avalia em long double
-//     (~19 dígitos decimais) com quadratura em long double (tol 1e-17), mais lento que o padrão;
-//     imprime um aviso em stderr; sem fita (avalia a árvore). Ex.: ./calc --precise "int(x^x,1)" 1
-// Ambiente: CALC_TOL=1e-12 (quadratura)  CALC_VMATH=0 (desliga vmath, usa libm)
-//           CALC_PRECISE=1 (liga o modo preciso)
-//           CALC_VEXP=1 (vmath tambem em exp/ln)  CALC_VSCALAR=0 (sin/cos/atan escalares: libm em vez do vmath)
-//           CALC_CHEB=0 (sem Chebyshev nas integrais internas)  CALC_WARMUP=ms (aquecimento da CPU, padrao 300)
-// Precisao (qualquer posicao na linha de comando): --digits=N (tol=10^-N) | --tol=X |
-//           --prec=max(1e-14) | std(1e-12, padrao) | fast(1e-9) | turbo(1e-6)
+//   ./calc --selftest                             symbolic vs numeric
+//   ./calc --vmtest                               precision (ulp) and speed of vmath vs libm
+//   ./calc --table arquivo.csv                    roadmap: runs each line (Expression,Falls in,Trivial?) and checks
+//   ./calc --precise "expr" [x] [N]              precise mode (item 9, part 1): evaluates in long double
+//     (~19 decimal digits) with quadrature in long double (tol 1e-17), slower than the default;
+//     prints a warning on stderr; no tape (evaluates the tree). E.g.: ./calc --precise "int(x^x,1)" 1
+// Environment: CALC_TOL=1e-12 (quadrature)  CALC_VMATH=0 (disables vmath, uses libm)
+//           CALC_PRECISE=1 (enables precise mode)
+//           CALC_VEXP=1 (vmath also in exp/ln)  CALC_VSCALAR=0 (scalar sin/cos/atan/tan/tanh: libm instead of vmath)
+//           CALC_CHEB=0 (no Chebyshev in the inner integrals)  CALC_WARMUP=ms (CPU warmup, default 300)
+// Precision (any position on the command line): --digits=N (tol=10^-N) | --tol=X |
+//           --prec=max(1e-14) | std(1e-12, default) | fast(1e-9) | turbo(1e-6)
+#include <cerrno>
 #include <fstream>
 #include <numeric>
 #include "gen.hpp"
@@ -75,7 +111,7 @@ namespace {
 using clk = std::chrono::steady_clock;
 long kWarmMs = 300;
 
-// aquece a CPU (no celular o governador de frequencia demora a subir)
+// warms up the CPU (on the phone the frequency governor is slow to ramp up)
 void warmup() {
     if (kWarmMs <= 0) return;
     const auto t0 = clk::now();
@@ -87,7 +123,7 @@ void warmup() {
     if (s == 12345.678) std::puts("");
 }
 
-// a expressão ainda tem integral numérica (quadratura)? senão basta avaliar a árvore
+// does the expression still have a numeric integral (quadrature)? otherwise evaluating the tree suffices
 bool hasInt(const Engine& e, Id root) {
     std::vector<Id> st{root};
     std::vector<char> seen(e.t.size(), 0);
@@ -110,6 +146,15 @@ bool hasInt(const Engine& e, Id root) {
             case Op::SHyp2F1:
                 st.push_back(n.a);
                 for (Id q : e.symHypParams[static_cast<std::size_t>(n.n)])
+                    st.push_back(q);
+                break;
+            case Op::SBessel:
+                st.push_back(n.a);
+                st.push_back(e.symBesselParams[static_cast<std::size_t>(n.n)]);
+                break;
+            case Op::SHyp1F1:
+                st.push_back(n.a);
+                for (Id q : e.symHyp1Params[static_cast<std::size_t>(n.n)])
                     st.push_back(q);
                 break;
             case Op::SCHyp2F1:
@@ -135,7 +180,8 @@ bool hasPint(const Engine& e, Id root) {
         seen[i] = 1;
         const Node& n = e.t[i];
         if (n.op == Op::Int && n.n < 0) return true;
-        if (n.op == Op::Hyp2F1 || n.op == Op::CDilog || n.op == Op::CGammaInc || n.op == Op::AppellF1 || n.op == Op::SHyp2F1 || n.op == Op::SCHyp2F1) return true;  // no tape form (rounds 486/491/494/499)
+        if (e.dmap.find(i) != e.dmap.end()) return true;  // registered derivative node: tree eval routes through derivValue (round 1212), the tape would cancel
+        if (n.op == Op::Hyp2F1 || n.op == Op::CDilog || n.op == Op::CGammaInc || n.op == Op::AppellF1 || n.op == Op::SHyp2F1 || n.op == Op::SCHyp2F1 || n.op == Op::SBessel || n.op == Op::SHyp1F1) return true;  // no tape form (rounds 486/491/494/499/594)
         if (n.op == Op::Const || n.op == Op::Var || n.op == Op::VarY || n.op == Op::VarYp ||
             n.op == Op::VarZ || n.op == Op::VarU || n.op == Op::Param) continue;
         st.push_back(n.a);
@@ -144,6 +190,10 @@ bool hasPint(const Engine& e, Id root) {
             n.op == Op::Min || n.op == Op::Hyp2F1 || n.op == Op::CDilog || n.op == Op::CGammaInc || n.op == Op::AppellF1 || n.op == Op::SCHyp2F1) st.push_back(n.b);
         if (n.op == Op::SHyp2F1)
             for (Id q : e.symHypParams[static_cast<std::size_t>(n.n)]) st.push_back(q);
+        if (n.op == Op::SBessel)
+            st.push_back(e.symBesselParams[static_cast<std::size_t>(n.n)]);
+        if (n.op == Op::SHyp1F1)
+            for (Id q : e.symHyp1Params[static_cast<std::size_t>(n.n)]) st.push_back(q);
         if (n.op == Op::SCHyp2F1)
             for (Id q : e.symCHypParams[static_cast<std::size_t>(n.n)]) st.push_back(q);
         if (n.op == Op::Int || n.op == Op::Pw) { st.push_back(n.b); st.push_back(n.c); }
@@ -178,15 +228,15 @@ int runRand(long count, std::uint64_t seed, long reps, int maxInt, int ext, int 
         parseUs += std::chrono::duration<double, std::micro>(t1 - t0).count();
         compUs += std::chrono::duration<double, std::micro>(t2 - t1).count();
         if (tape.hasQuadrature()) ++withQuad;
-        const double v0 = tape.eval1(x0);  // aquecimento + checagem
+        const double v0 = tape.eval1(x0);  // warmup + check
         if (!std::isfinite(v0)) ++bad;
-        if (check) {  // referência: árvore sem integração simbólica
+        if (check) {  // reference: tree without symbolic integration
             Engine en;
             en.symbolic = false;
             Id rn = Parser(en, ex).parse();
             en.xv = x0;
             const double saveTol = kTol;
-            kTol = 1e-14;  // referência apertada: mede o erro real, não só a concordância
+            kTol = 1e-14;  // tight reference: measures the real error, not just agreement
             const double ref = en.eval(rn);
             kTol = saveTol;
             if (std::isfinite(ref) && std::isfinite(v0)) {
@@ -205,7 +255,7 @@ int runRand(long count, std::uint64_t seed, long reps, int maxInt, int ext, int 
         auto c1 = clk::now();
         bns.push_back(std::chrono::duration<double, std::nano>(c1 - c0).count() / static_cast<double>(bxs.size()));
         sink += bout[3];
-        {   // execução única: parse + (árvore direta se não há integral; senão compila a fita + avalia)
+        {   // single execution: parse + (direct tree if there is no integral; otherwise compile the tape + evaluate)
             const double parseI = std::chrono::duration<double, std::micro>(t1 - t0).count();
             if (!hasInt(e, root)) {
                 ++noInt;
@@ -229,17 +279,17 @@ int runRand(long count, std::uint64_t seed, long reps, int maxInt, int ext, int 
     double sum = 0;
     for (double v : ns) sum += v;
     auto pct = [&](double q) { return sorted[static_cast<std::size_t>(q * static_cast<double>(sorted.size() - 1))]; };
-    std::printf("expressoes: %ld | reps: %ld | maxint: %d | ext: %d | nao-finitas: %ld\n", count, reps, maxInt, ext, bad);
+    std::printf("expressions: %ld | reps: %ld | maxint: %d | ext: %d | non-finite: %ld\n", count, reps, maxInt, ext, bad);
     std::printf("flags: vmath=%d vexp=%d vscalar=%d | tol=%g\n", kVmath ? 1 : 0, kVexp ? 1 : 0, kVscalar ? 1 : 0, kTol);
-    std::printf("parse medio: %.1f us | compila medio: %.1f us | com quadratura restante: %ld\n",
+    std::printf("mean parse: %.1f us | mean compile: %.1f us | with remaining quadrature: %ld\n",
                 parseUs / static_cast<double>(count), compUs / static_cast<double>(count), withQuad);
-    std::printf("ns/eval  min %.0f | mediana %.0f | media %.0f | p99 %.0f | max %.0f\n",
+    std::printf("ns/eval  min %.0f | median %.0f | mean %.0f | p99 %.0f | max %.0f\n",
                 sorted.front(), pct(0.5), sum / static_cast<double>(count), pct(0.99), sorted.back());
     {
         std::sort(bns.begin(), bns.end());
         double bsum = 0;
         for (double v : bns) bsum += v;
-        std::printf("lote(%d) ns/eval  mediana %.0f | media %.0f | p99 %.0f\n", static_cast<int>(LW),
+        std::printf("batch(%d) ns/eval  median %.0f | mean %.0f | p99 %.0f\n", static_cast<int>(LW),
                     bns[bns.size() / 2], bsum / static_cast<double>(count),
                     bns[static_cast<std::size_t>(0.99 * static_cast<double>(bns.size() - 1))]);
     }
@@ -248,20 +298,20 @@ int runRand(long count, std::uint64_t seed, long reps, int maxInt, int ext, int 
         std::sort(treeNs.begin(), treeNs.end());
         double osum = 0;
         for (double v : one) osum += v;
-        std::printf("execucao unica (parse + resolver, sem compilar quando nao ha integral): media %.1f us | mediana %.1f us | p99 %.1f us\n",
+        std::printf("single execution (parse + solve, without compiling when there is no integral): mean %.1f us | median %.1f us | p99 %.1f us\n",
                     osum / static_cast<double>(one.size()), one[one.size() / 2],
                     one[static_cast<std::size_t>(0.99 * static_cast<double>(one.size() - 1))]);
         if (!treeNs.empty())
-            std::printf("  %ld de %ld sem integral | arvore direta ns/eval: mediana %.0f | media %.0f\n", noInt, count,
+            std::printf("  %ld of %ld without integral | direct tree ns/eval: median %.0f | mean %.0f\n", noInt, count,
                         treeNs[treeNs.size() / 2], std::accumulate(treeNs.begin(), treeNs.end(), 0.0) / static_cast<double>(treeNs.size()));
     }
-    if (check) std::printf("maior dif. relativa vs referencia numerica: %.3g\n", worst);
-    if (check && worst > 1e-13) std::printf("  pior caso: %s\n", worstEx.c_str());
-    std::printf("mais lenta (%.0f ns): %s\n(checksum %g)\n", slowNs, slowest.c_str(), sink);
+    if (check) std::printf("largest relative diff. vs numeric reference: %.3g\n", worst);
+    if (check && worst > 1e-13) std::printf("  worst case: %s\n", worstEx.c_str());
+    std::printf("slowest (%.0f ns): %s\n(checksum %g)\n", slowNs, slowest.c_str(), sink);
     return 0;
 }
 
-// precisão (ulp) e velocidade do vmath contra a libm
+// precision (ulp) and speed of vmath against libm
 int vmtest() {
     warmup();
     struct T { const char* name; void (*v)(double*, const double*, int); double (*f)(double); double lo, hi; bool logu; };
@@ -270,17 +320,20 @@ int vmtest() {
     static double (*const fs)(double) = [](double x) { return std::sin(x); };
     static double (*const fc)(double) = [](double x) { return std::cos(x); };
     static double (*const fa)(double) = [](double x) { return std::atan(x); };
+    static double (*const ft)(double) = [](double x) { return std::tan(x); };
+    static double (*const fh)(double) = [](double x) { return std::tanh(x); };
     const T ts[] = {
         {"exp  [-700,700]", vexp, fe, -700, 700, false}, {"exp  [-2,2]", vexp, fe, -2, 2, false},
         {"log  1e-300..1e300", vlog, fl, 1e-300, 1e300, true}, {"log  [0.5,2]", vlog, fl, 0.5, 2, false},
         {"sin  [-10,10]", vsin, fs, -10, 10, false}, {"sin  [-1e5,1e5]", vsin, fs, -1e5, 1e5, false},
         {"cos  [-10,10]", vcos, fc, -10, 10, false}, {"cos  [-1e5,1e5]", vcos, fc, -1e5, 1e5, false},
-        {"atan [-3,3]", vatan, fa, -3, 3, false}, {"atan 1e-8..1e8", vatan, fa, 1e-8, 1e8, true}};
+        {"atan [-3,3]", vatan, fa, -3, 3, false}, {"atan 1e-8..1e8", vatan, fa, 1e-8, 1e8, true},
+        {"tan  [-20,20] scal", vtan, ft, -20, 20, false}, {"tanh [-30,30] scal", vtanh, fh, -30, 30, false}};
     constexpr int N = 1 << 18;
     std::vector<double> x(N), y(N);
     Rng g{12345};
-    std::printf("%-20s %-8s %-8s %-10s %-10s | %-10s %-10s  (ns/valor; esc = latencia L=1)\n", "funcao", "ulp(16)",
-                "ulp esc", "vmath(16)", "libm", "vmath esc", "libm esc");
+    std::printf("%-20s %-8s %-8s %-10s %-10s | %-10s %-10s  (ns/value; scal = latency L=1)\n", "function", "ulp(16)",
+                "ulp scal", "vmath(16)", "libm", "vmath scal", "libm scal");
     double sink = 0;
     for (const T& t : ts) {
         for (int i = 0; i < N; ++i) {
@@ -294,7 +347,7 @@ int vmtest() {
             const double ulp = std::nextafter(std::abs(r), INFINITY) - std::abs(r);
             mx = std::max(mx, std::abs(y[i] - r) / ulp);
         }
-        double mx1 = 0;  // precisão do caminho escalar (L=1)
+        double mx1 = 0;  // precision of the scalar path (L=1)
         for (int i = 0; i < N; i += 5) {
             double o;
             t.v(&o, &x[i], 1);
@@ -310,7 +363,7 @@ int vmtest() {
             for (int i = 0; i < N; ++i) y[i] = t.f(x[i]);
         sink += y[5];
         auto t2 = clk::now();
-        // latência escalar: cadeia dependente y = f(x[i] + 0*y), como numa expressão de verdade
+        // scalar latency: dependent chain y = f(x[i] + 0*y), as in a real expression
         double yv = 0.0;
         for (int rep = 0; rep < 4; ++rep)
             for (int i = 0; i < N; ++i) {
@@ -334,7 +387,7 @@ int vmtest() {
 }
 
 
-// lê uma linha CSV (campos entre aspas podem conter vírgulas)
+// reads a CSV line (quoted fields may contain commas)
 std::vector<std::string> csvSplit(const std::string& line) {
     std::vector<std::string> out;
     std::string cur;
@@ -354,7 +407,7 @@ std::vector<std::string> csvSplit(const std::string& line) {
     return out;
 }
 
-// "int(<inner>)" com um só argumento? devolve <inner> (senão string vazia)
+// "int(<inner>)" with a single argument? returns <inner> (otherwise empty string)
 std::string singleArgInner(const std::string& ex) {
     if (ex.rfind("int(", 0) != 0 || ex.back() != ')') return "";
     const std::string inner = ex.substr(4, ex.size() - 5);
@@ -481,13 +534,13 @@ bool ratExtract(const Engine& e, Id i, RatFn& out, int& budget) {
     return true;
 }
 
-// roadmap: roda cada linha do CSV (Expressão,Cai em,Trivial?). Confere (1) contra a quadratura numérica e
-// (2) pela derivada: d(int(f)) tem que voltar f (vale também onde a quadratura diverge, como 1/x)
+// roadmap: runs each CSV line (Expression,Falls in,Trivial?). Checks (1) against numeric quadrature and
+// (2) via the derivative: d(int(f)) must give back f (also holds where quadrature diverges, like 1/x)
 int tableTest(const char* path) {
     std::ifstream in(path);
-    if (!in) { std::fprintf(stderr, "nao consegui abrir %s\n", path); return 1; }
+    if (!in) { std::fprintf(stderr, "could not open %s\n", path); return 1; }
     std::string line;
-    std::getline(in, line);  // cabeçalho
+    std::getline(in, line);  // header
     int total = 0, closed = 0, quad = 0, err = 0, mismatch = 0, rawMismatch = 0, dfail = 0, expectedOpen = 0;
     long hardChecks = 0, hardSkipped = 0;
     long ratDecidable = 0, ratProven = 0;
@@ -495,7 +548,7 @@ int tableTest(const char* path) {
     std::vector<std::string> ratFails;
     std::vector<std::string> hardFails;
     std::vector<std::string> pending, cleared;
-    std::printf("%-34s %-12s %-14s %-9s %s\n", "expressao", "tabela", "agora", "vs num.", "d/dx");
+    std::printf("%-34s %-12s %-14s %-9s %s\n", "expression", "table", "now", "vs num.", "d/dx");
     while (std::getline(in, line)) {
         if (line.empty()) continue;
         const auto f = csvSplit(line);
@@ -508,17 +561,28 @@ int tableTest(const char* path) {
             Engine es;
             const Id rs = Parser(es, f[0]).parse();
             isClosed = !hasInt(es, rs);
-            status = isClosed ? "forma fechada" : "quadratura";
+            status = isClosed ? "closed form" : "quadrature";
             Engine en;
             en.symbolic = false;
             const Id rn = Parser(en, f[0]).parse();
-            for (double x : {0.1, 0.2, 0.35}) {
-                es.xv = en.xv = x;
-                const double a = es.eval(rs), b = en.eval(rn);
-                if (std::isfinite(a) && std::isfinite(b)) worst = std::max(worst, relDiff(a, b));
+            try {
+                for (double x : {0.1, 0.2, 0.35}) {
+                    es.xv = en.xv = x;
+                    const double a = es.eval(rs), b = en.eval(rn);
+                    if (std::isfinite(a) && std::isfinite(b)) worst = std::max(worst, relDiff(a, b));
+                }
+            } catch (const std::exception&) {
+                // Round 933: numeric quadrature from 0 now refuses a
+                // divergent endpoint (int(1/x,0,x)) instead of returning
+                // a spurious constant. That is the reference being
+                // invalid, not the antiderivative: mark the raw
+                // comparison as mismatched (worst = 1, as the old
+                // spurious constant scored) and let the d/dx and
+                // [0.1,0.2] checks below clear it.
+                worst = 1;
             }
             const std::string inner = singleArgInner(f[0]);
-            if (isClosed && !inner.empty()) {  // d/dx da primitiva == integrando
+            if (isClosed && !inner.empty()) {  // d/dx of the antiderivative == integrand
                 Engine ed, ei;
                 const Id rd = Parser(ed, "d(" + f[0] + ")").parse();
                 const Id ri = Parser(ei, inner).parse();
@@ -527,17 +591,17 @@ int tableTest(const char* path) {
                     const double a = ed.eval(rd), b = ei.eval(ri);
                     if (std::isfinite(a) && std::isfinite(b)) dworst = std::max(dworst, relDiff(a, b));
                 }
-                // Checagem a menos de constante, num intervalo limpo [0.1,0.2]:
-                // compara F(0.2)-F(0.1) com a integral definida numérica no
-                // mesmo intervalo. A comparação direta contra a quadratura
-                // de 0 a x é inválida quando o integrando diverge em 0
-                // (1/x, x^-2, 1/(x(x+1)), (x+1)/x) ou tem um polo dentro
-                // de [0,x] (tan(2x+1), polo em x≈0.285): nesses casos a
-                // "referência" numérica não é uma primitiva — ela devolve
-                // uma constante espúria (ex: ~709.71 para int(1/x)) ou
-                // valores sem sentido (~1e153 para int(x^-2)). A primitiva
-                // simbólica está certa: a derivada dela bate (dworst ~ 0)
-                // e a diferença em [0.1,0.2] bate a ~1e-15.
+                // Check up to a constant, on a clean interval [0.1,0.2]:
+                // compares F(0.2)-F(0.1) with the numeric definite integral on
+                // the same interval. Direct comparison against quadrature
+                // from 0 to x is invalid when the integrand diverges at 0
+                // (1/x, x^-2, 1/(x(x+1)), (x+1)/x) or has a pole inside
+                // [0,x] (tan(2x+1), pole at x≈0.285): in those cases the
+                // numeric "reference" is not an antiderivative — it returns
+                // a spurious constant (e.g. ~709.71 for int(1/x)) or
+                // meaningless values (~1e153 for int(x^-2)). The symbolic
+                // antiderivative is right: its derivative matches (dworst ~ 0)
+                // and the difference on [0.1,0.2] matches to ~1e-15.
                 try {
                     Engine edef;
                     edef.symbolic = false;
@@ -649,16 +713,16 @@ int tableTest(const char* path) {
                 } catch (const std::exception&) {}
             }
         } catch (const std::exception& ex) {
-            status = std::string("ERRO: ") + ex.what();
+            status = std::string("ERROR: ") + ex.what();
             ++err;
         }
-        if (status.rfind("ERRO", 0) != 0) (isClosed ? closed : quad)++;
+        if (status.rfind("ERROR", 0) != 0) (isClosed ? closed : quad)++;
         if (worst > 1e-8) {
             ++rawMismatch;
             if (worstDef >= 0 && worstDef <= 1e-8) {
                 char buf[160], db[32];
                 if (dworst < 0) std::snprintf(db, sizeof db, "-"); else std::snprintf(db, sizeof db, "%.1g", dworst);
-                std::snprintf(buf, sizeof buf, "%s (vs num. em [0.1,0.2]: %.1g, d/dx: %s)", f[0].c_str(), worstDef, db);
+                std::snprintf(buf, sizeof buf, "%s (vs num. on [0.1,0.2]: %.1g, d/dx: %s)", f[0].c_str(), worstDef, db);
                 cleared.push_back(buf);
             } else ++mismatch;
         }
@@ -673,20 +737,20 @@ int tableTest(const char* path) {
         if (dworst < 0) std::snprintf(db, sizeof db, "-"); else std::snprintf(db, sizeof db, "%.1g", dworst);
         std::printf("%-34s %-12.12s %-14.14s %-9s %s\n", f[0].c_str(), f[2].c_str(), status.c_str(), wb, db);
     }
-    std::printf("\ntotal %d | forma fechada %d | quadratura %d | erro de parser %d\n", total, closed, quad, err);
-    std::printf("divergem da quadratura (>1e-8): %d (bruto, contra integral de 0: %d) | d/dx nao bate (>1e-9): %d\n", mismatch, rawMismatch, dfail);
+    std::printf("\ntotal %d | closed form %d | quadrature %d | parser error %d\n", total, closed, quad, err);
+    std::printf("diverge from quadrature (>1e-8): %d (raw, against integral from 0: %d) | d/dx does not match (>1e-9): %d\n", mismatch, rawMismatch, dfail);
     if (!cleared.empty()) {
-        std::printf("sem divergencia real (%zu): a primitiva confere a menos de constante em [0.1,0.2];\n", cleared.size());
-        std::printf("  a quadratura de referencia parte de 0, onde o integrando diverge (ou tem polo no intervalo):\n");
+        std::printf("no real divergence (%zu): the antiderivative checks out up to a constant on [0.1,0.2];\n", cleared.size());
+        std::printf("  the reference quadrature starts at 0, where the integrand diverges (or has a pole in the interval):\n");
         for (const std::string& c : cleared) std::printf("    - %s\n", c.c_str());
     }
-    std::printf("verificacao endurecida (pontos/intervalos com semente, alem de pi/2 e pi): %ld checagens, %ld puladas (polo/dominio), falhas: %zu\n", hardChecks, hardSkipped, hardFails.size());
-    for (const std::string& h : hardFails) std::printf("  FALHA endurecida: %s\n", h.c_str());
-    std::printf("d(F)-f racional decidivel: %ld casos, %ld provados zero (residuo <= 1e-12 do cancelamento), pior residuo %.3g, falhas: %zu\n",
+    std::printf("hardened verification (seeded points/intervals, beyond pi/2 and pi): %ld checks, %ld skipped (pole/domain), failures: %zu\n", hardChecks, hardSkipped, hardFails.size());
+    for (const std::string& h : hardFails) std::printf("  hardened FAILURE: %s\n", h.c_str());
+    std::printf("d(F)-f rational decidable: %ld cases, %ld proven zero (residual <= 1e-12 of the cancellation), worst residual %.3g, failures: %zu\n",
                 ratDecidable, ratProven, ratWorst, ratFails.size());
-    for (const std::string& h : ratFails) std::printf("  FALHA d(F)-f: %s\n", h.c_str());
-    std::printf("quadratura esperada (sem forma elementar / funcoes especiais): %d | pendentes: %zu\n", expectedOpen, pending.size());
-    for (const std::string& p : pending) std::printf("  pendente: %s\n", p.c_str());
+    for (const std::string& h : ratFails) std::printf("  FAILURE d(F)-f: %s\n", h.c_str());
+    std::printf("expected quadrature (no elementary form / special functions): %d | pending: %zu\n", expectedOpen, pending.size());
+    for (const std::string& p : pending) std::printf("  pending: %s\n", p.c_str());
     return 0;
 }
 
@@ -704,7 +768,7 @@ int selftest() {
         // below at points beyond both, against quadrature from 0.
         "int(sin(x)^2*cos(x)^2,1)", "int(1/(4-cos(x)^2),1)",
         "int(1/(2+sin(x)),1)", "int(1/(2+cos(x)),1)"};
-    std::printf("%-40s %-9s %-11s %-11s %-11s %s\n", "expressao", "caminho", "ns simb.", "ns numer.", "dif. rel", "dif. sem.");
+    std::printf("%-40s %-9s %-11s %-11s %-11s %s\n", "expression", "path", "ns symb.", "ns num.", "rel. diff", "seed diff");
     const std::size_t ncases = sizeof(cases) / sizeof(cases[0]);
     long seedChecks = 0, seedSkipped = 0, seedFails = 0;
     double seedWorstAll = 0;
@@ -753,81 +817,247 @@ int selftest() {
             if (acc == 12345.678) std::puts("");
             return std::chrono::duration<double, std::nano>(b1 - b0).count() / static_cast<double>(n);
         };
-        std::printf("%-40s %-9s %-11.0f %-11.0f %-11.2g %.2g\n", ex, ts.hasQuadrature() ? "quadr." : "simbol.",
+        std::printf("%-40s %-9s %-11.0f %-11.0f %-11.2g %.2g\n", ex, ts.hasQuadrature() ? "quad." : "symb.",
                     bench(ts, 20000), bench(tn, 2000), worst, seedWorst);
     }
-    std::printf("verificacao com semente: %ld checagens, %ld puladas (dominio), falhas (>1e-9): %ld, pior dif. %.3g\n",
+    std::printf("seeded verification: %ld checks, %ld skipped (domain), failures (>1e-9): %ld, worst diff. %.3g\n",
                 seedChecks, seedSkipped, seedFails, seedWorstAll);
     return 0;
 }
 
 }  // namespace
 
+// Round 993: --set values were parsed with strtold and no end-pointer
+// or errno check, so "a=2junk" bound 2, "a=abc"/"a=" bound 0 and
+// "a=1e9999" bound inf, all silently; a malformed or reserved name
+// bound a dead parameter no expression can reference.  The Python
+// wrapper guarded this since rounds 984-985; the origin now does
+// too, with the same contract: explicit inf literals stay
+// allowed, nan is rejected (round 1000, below), a finite literal that overflows long double or
+// underflows to 0 is a clean error, surrounding space is trimmed.
+static bool parseSetBinding(const std::string& kv, std::string& name,
+                            long double& value) {
+    auto trim = [](const std::string& s) {
+        const std::size_t b = s.find_first_not_of(" \t");
+        if (b == std::string::npos) return std::string();
+        return s.substr(b, s.find_last_not_of(" \t") - b + 1);
+    };
+    const std::size_t eq = kv.find('=');
+    if (eq == std::string::npos) return false;
+    name = trim(kv.substr(0, eq));
+    const std::string vs = trim(kv.substr(eq + 1));
+    auto ident = [](const std::string& v) {
+        return !v.empty() &&
+            v.find_first_not_of("abcdefghijklmnopqrstuvwxyz"
+                                "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_") ==
+                std::string::npos &&
+            !(v[0] >= '0' && v[0] <= '9');
+    };
+    if (!ident(name) || vs.empty()) return false;
+    // Names the parser never resolves as parameters (parser.hpp
+    // atom()): variables, scoped variables and constants, plus the
+    // y<1-2 digits> scoped forms.
+    if (name == "x" || name == "y" || name == "z" || name == "yp" ||
+        name == "w" || name == "pi" || name == "e" || name == "inf")
+        return false;
+    if (name.size() >= 2 && name.size() <= 3 && name[0] == 'y' &&
+        name.find_first_not_of("0123456789", 1) == std::string::npos)
+        return false;
+    errno = 0;
+    char* end = nullptr;
+    value = std::strtold(vs.c_str(), &end);
+    if (end == vs.c_str() || *end != '\0') return false;
+    if (errno == ERANGE && (std::isinf(value) || value == 0.0L))
+        return false;
+    // Round 1000: an explicit nan binding was accepted and then
+    // silently vanished -- NaN is the engine-wide sentinel for an
+    // unbound parameter (paramVals), so "a=nan" left a free and
+    // a*x came back symbolic as if nothing was bound.  Reject it
+    // at the boundary; explicit inf still binds and evaluates.
+    if (std::isnan(value)) return false;
+    return true;
+}
+
+// Round 1001: a bare --assume naming a reserved identifier
+// ("x>0", "a>pi", "a>inf") routed straight to assumeParam/
+// assumeRel and declared an assumption about a dead parameter
+// the parser never resolves (the Python wrapper already rejected
+// this; the CLI/ABI origin did not).  "nan" is an ordinary
+// parameter name in expressions, but in an assumption it reads
+// as the NaN value, against which every comparison is false --
+// reject it there too rather than silently assuming about a
+// parameter the user almost certainly did not mean.
+static bool assumeNameReserved(const std::string& v) {
+    if (v == "x" || v == "y" || v == "z" || v == "yp" || v == "w" ||
+        v == "pi" || v == "e" || v == "inf" || v == "nan")
+        return true;
+    return v.size() >= 2 && v.size() <= 3 && v[0] == 'y' &&
+           v.find_first_not_of("0123456789", 1) == std::string::npos;
+}
+
+// Round 994: the remaining numeric CLI inputs (--tol/--digits/
+// --prec, the CALC_TOL/CALC_DIGITS/CALC_WARMUP/flag environment,
+// positional x and bench N, --gen/--rand arguments) were parsed
+// with strtod/strtol and no end-pointer or range check, so junk
+// silently read as 0 or the default ("--tol=abc", "sin(x) abc",
+// "--prec=junk"), a non-positive tolerance was accepted, and
+// "--rand 0"/"--rand abc" segfaulted on the empty statistics.
+// Same contract as round 993: the literal is consumed in full, a
+// finite literal overflowing the type or underflowing to 0 is a
+// clean error, explicit inf/nan stay allowed where they are a
+// meaningful value (x), and counts must be in range.
+static bool parseCliDouble(const std::string& s, double& value) {
+    if (s.empty()) return false;
+    errno = 0;
+    char* end = nullptr;
+    value = std::strtod(s.c_str(), &end);
+    if (end == s.c_str() || *end != '\0') return false;
+    if (errno == ERANGE && (std::isinf(value) || value == 0.0))
+        return false;
+    return true;
+}
+static bool parseCliLongDouble(const std::string& s, long double& value) {
+    if (s.empty()) return false;
+    errno = 0;
+    char* end = nullptr;
+    value = std::strtold(s.c_str(), &end);
+    if (end == s.c_str() || *end != '\0') return false;
+    if (errno == ERANGE && (std::isinf(value) || value == 0.0L))
+        return false;
+    return true;
+}
+static bool parseCliLong(const std::string& s, long& value,
+                         long lo, long hi) {
+    if (s.empty()) return false;
+    errno = 0;
+    char* end = nullptr;
+    value = std::strtol(s.c_str(), &end, 10);
+    if (end == s.c_str() || *end != '\0' || errno == ERANGE)
+        return false;
+    return value >= lo && value <= hi;
+}
+static bool parseCliSeed(const std::string& s, std::uint64_t& value) {
+    if (s.empty() || s[0] == '-') return false;
+    errno = 0;
+    char* end = nullptr;
+    const unsigned long long v = std::strtoull(s.c_str(), &end, 10);
+    if (end == s.c_str() || *end != '\0' || errno == ERANGE)
+        return false;
+    value = static_cast<std::uint64_t>(v);
+    return true;
+}
+// A quadrature tolerance must be positive and finite; --digits=N
+// means tol = 10^-N, so N >= 0 and the result must not underflow.
+static bool tolFromDigits(double digits, double& tol) {
+    if (!std::isfinite(digits) || digits < 0.0) return false;
+    tol = std::pow(10.0, -digits);
+    return tol > 0.0 && std::isfinite(tol);
+}
+
 int main(int argc, char** argv) {
-    // --help (pedido da Cat, 09/12/2026): imprime o uso e sai com codigo 0,
-    // sem avaliar nada. Aceito em qualquer posicao da linha de comando.
+    // --help (Cat's request, 09/12/2026): prints the usage and exits with code 0,
+    // without evaluating anything. Accepted in any position on the command line.
     auto printHelp = [&](const char* prog) {
-        std::printf("uso: %s \"expr\" [x] [N]\n", prog);
-        std::printf("  avalia a expressao em x (padrao 0); com N, mede ns/eval (escalar e lote)\n");
-        std::printf("  ex.: %s \"int(x^2*sin(x),1)\" 1 200000\n", prog);
-        std::printf("opcoes (qualquer posicao):\n");
-        std::printf("  --time            mostra o tempo de parse+compilacao\n");
-        std::printf("  --precise         modo preciso: long double (~19 digitos), mais lento, com aviso\n");
-        std::printf("  --digits=N        tolerancia da quadratura = 10^-N\n");
-        std::printf("  --tol=X           tolerancia da quadratura = X\n");
-        std::printf("  --prec=max|std|fast|turbo   tolerancia 1e-14 | 1e-12 | 1e-9 | 1e-6\n");
-        std::printf("  --selftest        simbolico vs numerico (25 casos, incl. ramo alem de pi)\n");
-        std::printf("  --vmtest          precisao (ulp) e velocidade do vmath vs libm\n");
-        std::printf("  --table arquivo.csv   roda o roadmap e confere cada linha\n");
-        std::printf("  --gen [seed] [maxint] [ext]   expressao aleatoria\n");
-        std::printf("  --rand [count] [seed] [reps] [maxint] [ext] [check]   bateria aleatoria\n");
-        std::printf("  --help, -h        esta ajuda\n");
-        std::printf("  --set a=2         liga o parametro simbolico a ao valor 2 (tambem: a=2 apos a expressao);\n");
-        std::printf("                    identificador desconhecido vira parametro simbolico e, sem ligacao,\n");
-        std::printf("                    o resultado sai impresso em forma simbolica (ex.: \"a*x+b\"),\n");
-        std::printf("                    seguido de \"condicoes: ...\" quando a forma so vale sob condicoes\n");
-        std::printf("                    (ex.: solve(a*x+b,-inf,inf) -> -(b/a), condicoes: a != 0);\n");
-        std::printf("                    condicao violada por valor ligado e erro claro, nao inf/nan\n");
-        std::printf("  --assume a>0      declara o sinal do parametro (a>0, a>=0, a<0, a<=0, a!=0;\n");
-        std::printf("                    repetivel, intersecao) ou uma relacao (a>b, a>=b, a!=b,\n");
-        std::printf("                    a>1, a<=-2.5; transitiva) ou o sinal de uma expressao\n");
-        std::printf("                    composta de parametros (a+b>0, a*b!=0, sin(a)>0,\n");
-        std::printf("                    a+b>c; sem x): regras de ramo, condicoes e simplify\n");
-        std::printf("                    usam o declarado (ex.: --assume a>b\n");
-        std::printf("                    simplify(abs(a-b)) -> a-b); contradicao com outro\n");
-        std::printf("                    --assume ou com --set e erro claro\n");
-        std::printf("funcoes: int(f,k[,a,b]) d(f,k) pd(f,v[,v...]) grad(f,k) hess(f,i,j) lap(f) jac(f1..fm,i,j) jacdet(f1,f2[,f3]) div(f1,f2[,f3]) curl(f1,f2) curl(f1,f2,f3,k) pint(f,v,lo,hi) int2(f,v1,lo1,hi1,v2,lo2,hi2) int3(f,v1,lo1,hi1,v2,lo2,hi2,v3,lo3,hi3) cov2(f,g1,g2,lo1,hi1,lo2,hi2) cov3(f,g1,g2,g3,lo1,hi1,lo2,hi2,lo3,hi3) polar(f,rlo,rhi,tlo,thi) cyl(f,rlo,rhi,tlo,thi,zlo,zhi) sph(f,rlo,rhi,tlo,thi,plo,phi) lint(F1,F2,px,py,lo,hi) lint(F1,F2,F3,px,py,pz,lo,hi) surf(f,px,py,pz,lo1,hi1,lo2,hi2) surf(F1,F2,F3,px,py,pz,lo1,hi1,lo2,hi2) crit(f[,s[,c]]) critval(f,s) critclass(f,s) lagr(f,g[,s[,c]]) lagrval(f,g,s) mtaylor(f,ax,ay,n) mtaylor3(f,ax,ay,az,n) mlimit(f,ax,ay) mlimit3(f,ax,ay,az) solve(f,a,b[,k]) lsolve2/3/4 lsolve solve2 simplify(f) expand(f) factor(f[,k]) groebner(f1,f2,...[,k]) gsolve(f1,f2,...[,s[,c]]) gcsolve(f1,f2,...[,s[,k]])\n");
-        std::printf("  det inv trace transpose mmul eig eigvec (matrizes) cabs carg cadd/csub/cmul/cdiv\n");
+        std::printf("usage: %s \"expr\" [x] [N]\n", prog);
+        std::printf("  evaluates the expression at x (default 0); with N, measures ns/eval (scalar and batch)\n");
+        std::printf("  e.g.: %s \"int(x^2*sin(x),1)\" 1 200000\n", prog);
+        std::printf("options (any position):\n");
+        std::printf("  --time            shows the parse+compile time\n");
+        std::printf("  --precise         precise mode: long double (~19 digits), slower, with a warning\n");
+        std::printf("  --digits=N        quadrature tolerance = 10^-N\n");
+        std::printf("  --tol=X           quadrature tolerance = X\n");
+        std::printf("  --prec=max|std|fast|turbo   tolerance 1e-14 | 1e-12 | 1e-9 | 1e-6\n");
+        std::printf("  --selftest        symbolic vs numeric (25 cases, incl. branch beyond pi)\n");
+        std::printf("  --vmtest          precision (ulp) and speed of vmath vs libm\n");
+        std::printf("  --table file.csv      runs the roadmap and checks each line\n");
+        std::printf("  --gen [seed] [maxint] [ext]   random expression\n");
+        std::printf("  --rand [count] [seed] [reps] [maxint] [ext] [check]   random battery\n");
+        std::printf("  --help, -h        this help\n");
+        std::printf("  --set a=2         binds the symbolic parameter a to the value 2 (also: a=2 after the expression);\n");
+        std::printf("                    an unknown identifier becomes a symbolic parameter and, without a binding,\n");
+        std::printf("                    the result is printed in symbolic form (e.g.: \"a*x+b\"),\n");
+        std::printf("                    followed by \"conditions: ...\" when the form only holds under conditions\n");
+        std::printf("                    (e.g.: solve(a*x+b,-inf,inf) -> -(b/a), conditions: a != 0);\n");
+        std::printf("                    a condition violated by a bound value is a clear error, not inf/nan\n");
+        std::printf("  --assume a>0      declares the sign of the parameter (a>0, a>=0, a<0, a<=0, a!=0;\n");
+        std::printf("                    repeatable, intersection) or a relation (a>b, a>=b, a!=b,\n");
+        std::printf("                    a>1, a<=-2.5; transitive) or the sign of a compound\n");
+        std::printf("                    parameter expression (a+b>0, a*b!=0, sin(a)>0,\n");
+        std::printf("                    a+b>c; without x): branch rules, conditions and simplify\n");
+        std::printf("                    use what was declared (e.g.: --assume a>b\n");
+        std::printf("                    simplify(abs(a-b)) -> a-b); a contradiction with another\n");
+        std::printf("                    --assume or with --set is a clear error\n");
+        std::printf("functions: int(f,k[,a,b]) d(f,k) pd(f,v[,v...]) grad(f,k) dirderiv(f,ux,uy[,uz]) dirderiv2(f,ux,uy[,uz]) implicit(F[,n]) hess(f,i,j) hessdet(f) hesseig(f,k) gausscurv(f) meancurv(f) princurv(f,k) surfnorm(f,k) fund1(f,k) fund2(f,k) shapeop(f,i,j) christoffel(f,k,i,j) prindir(f,k,j) normalcurv(f,u,v) geodtors(f,u,v) asympdir(f,k,j) dupin(f,theta,j) curvcenter(f,k,j) shapeindex(f) curvedness(f) surfangle(f,g) intersectdir(f,g,j) levelcurv(f) leveldir(f,j) gradnorm(f) gradangle(f) graddir(f,j) hessnorm(f) lap(f) biharmonic(f) triharmonic(f) polyharmonic(f,k) infinitylap(f) plaplacian(f,p) lapbeltrami(u,f) jacobi(u,f) mongeampere(u,f) willmore(f) casorati(f) totalcurv(f) dirichletenergy(u,f) gradbeltrami(u,f,k) divbeltrami(a,b,f) curlbeltrami(a,b,f) hessbeltrami(u,f,i,j) covderiv(a,b,f,i,j) ricci(f,i,j) scalarcurv(f) riemann(f,i,j,k,l) jac(f1..fm,i,j) jacdet(f1,f2[,f3]) jacnorm(f1,f2[,f3]) strainnorm(f1,f2[,f3]) spinnorm(f1,f2[,f3]) qcrit(f1,f2[,f3]) helicity(f1,f2,f3) enstrophy(f1,f2[,f3]) strain(f1,f2[,f3],i,j) spin(f1,f2[,f3],i,j) lapvec(f1,f2[,f3],k) advect(f1,f2[,f3],k) vortstretch(f1,f2,f3,k) lambvec(f1,f2,f3,k) curlcurl(f1,f2,f3,k) graddiv(f1,f2[,f3],k) divstrain(f1,f2[,f3],k) divspin(f1,f2[,f3],k) gradlap(f,k) biharmvec(f1,f2[,f3],k) divlap(f1,f2[,f3]) lapcurl(f1,f2,f3,k) divbiharm(f1,f2[,f3]) biharmcurl(f1,f2,f3,k) gradbiharm(f,k) divtriharm(f1,f2[,f3]) triharmvec(f1,f2[,f3],k) gradtriharm(f,k) triharmcurl(f1,f2,f3,k) lapstrain(f1,f2[,f3],i,j) lapspin(f1,f2[,f3],i,j) biharmstrain(f1,f2[,f3],i,j) biharmspin(f1,f2[,f3],i,j) triharmstrain(f1,f2[,f3],i,j) triharmspin(f1,f2[,f3],i,j) div(f1,f2[,f3]) curl(f1,f2) curl(f1,f2,f3,k) potential(F1,F2[,F3]) pint(f,v,lo,hi) int2(f,v1,lo1,hi1,v2,lo2,hi2) int3(f,v1,lo1,hi1,v2,lo2,hi2,v3,lo3,hi3) cov2(f,g1,g2,lo1,hi1,lo2,hi2) cov3(f,g1,g2,g3,lo1,hi1,lo2,hi2,lo3,hi3) polar(f,rlo,rhi,tlo,thi) cyl(f,rlo,rhi,tlo,thi,zlo,zhi) sph(f,rlo,rhi,tlo,thi,plo,phi) lint(F1,F2,px,py,lo,hi) lint(F1,F2,F3,px,py,pz,lo,hi) surf(f,px,py,pz,lo1,hi1,lo2,hi2) surf(F1,F2,F3,px,py,pz,lo1,hi1,lo2,hi2) surfarea(f,xlo,xhi,ylo,yhi) crit(f[,s[,c]]) critval(f,s) critclass(f,s) boxmin/boxmax(f,xlo,xhi,ylo,yhi[,zlo,zhi]) boxargmin/boxargmax(f,c,box...) globmin/globmax(f) globargmin/globargmax(f,c) (polynomial f with an attainment proof) lagr(f,g[,s[,c]]) lagrval(f,g,s) lagrmin/lagrmax(f,g[,box...]) lagrargmin/lagrargmax(f,g,c[,box...]) (no box: polynomial f,g with an attainment proof) (non-polynomial: add a box, crit(f,s,c,xlo,xhi,ylo,yhi[,zlo,zhi]) / lagr(f,g,s,c,xlo,xhi,ylo,yhi[,zlo,zhi]), numeric scan) mtaylor(f,ax,ay,n) mtaylor3(f,ax,ay,az,n) tangentplane(f,ax,ay[,az]) mlimit(f,ax,ay) mlimit3(f,ax,ay,az) solve(f,a,b[,k]) lsolve2/3/4 lsolve solve2 simplify(f) expand(f) factor(f[,k]) groebner(f1,f2,...[,k]) gsolve(f1,f2,...[,s[,c]]) gcsolve(f1,f2,...[,s[,k]])\n");
+        std::printf("  det logabsdet signdet inv trace matsum matprod transpose mmul kron dot cross vecnorm diag eye ones zeros tril triu hadamard balance balancescale charpoly eig eigvec geig geigvec lyap dlyap sylvester svd svdu svdv cond rank pinv nullspace nullity orth rref qrq qrr chol ldltl ldltd ldltp matnorm lul luu lup linsolve lstsq lstsqres hessen hessenq schur schurz expm sqrtm logm powm sinm cosm sinhm coshm tanm tanhm asinm acosm atanm asinhm acoshm atanhm secm cscm cotm sechm cschm cothm (matrices) cabs carg cadd/csub/cmul/cdiv\n");
         std::printf("  cinv cconj cexp clog csqrt csin ccos ctan csinh ccosh ctanh cpow csolve\n");
         std::printf("  limit taylor erfi ei li si ci dilog clausen fresnelc fresnels\n");
-        std::printf("  ode ode2 odesys odesysn odelin odesyslin odesyslinf dsolve dsolve2\n");
+        std::printf("  ode ode2 odesys odesysn odelin odesyslin odesyslinf dsolve dsolveimp dsolve2 dsolve2euler dsolve2var dsolve2nl dsolve3nl dsolve4nl dsolve3 dsolve4 dsolve3var dsolve4var dsolvesys2/3/4\n");
         std::printf("  normpdf/normcdf(x[,mu,sigma]) norminv(p[,mu,sigma]) binompmf/binomcdf(k,n,p) binominv(p,n,prob) poispmf/poiscdf(k,lambda) poisinv(p,lambda) exppdf/expcdf(x,lambda) expinv(p,lambda) tpdf/tcdf(x,nu) tinv(p,nu) chi2pdf/chi2cdf(x,k) chi2inv(p,k) mean/var/varp/sd/sdp/median(x1,...) corr/regresslope/regressintercept(x1,y1,...)\n");
-        std::printf("  laplace(f) ilaplace(F) fourier(f[,p]) ifourier(F[,p]) ztrans(f) iztrans(F): transformadas enxutas, x faz todos os papeis (t/s, t/w, n/z); fourier p=1 real, p=2 imag\n");
-        std::printf("  heat(f,L,alpha[,N|x0,t0]) heatn(f,L,alpha[,N|x0,t0]) heatb(f,L,alpha,u0,u1[,N|x0,t0]) wave(f,g,L,c[,N|x0,t0]) laprect(f,L,H[,N|x0,y0]): EDP enxuta por separacao de variaveis (serie em x,y com N termos, padrao 50; ou valor numerico no ponto)\n");
-        std::printf("  findroot(f,x0) nsolve2(f,g,x0,y0[,k]) nsolve3(f,g,h,x0,y0,z0[,k]): equacoes gerais (Newton amortecido / LM a partir do chute, k=componente); solve isola com varredura 1024, rejeita polo e acha raiz de multiplicidade par\n");
-        std::printf("  seriesum(f,a[,b]) seriesconv(f,a): series (x=indice; b omitido/inf=infinita: formas fechadas classicas, Euler alternante, Euler-Maclaurin; conv 1/0, inconclusivo=erro)\n");
-        std::printf("  gamma/lgamma/digamma/trigamma/erfc/zeta(x) beta(a,b) gammainc/gammaincu/gammap/gammaq(a,x) betainc(a,b,x) besselj/bessely/besseli/besselk(nu,x) polylog(s,z) hyp2f1(a,b,c,z) chyp2f1(ar,ai,br,bi,cr,ci,zr,zi[,k]) schyp2f1(ar,ai,br,bi,cr,ci,zr,zi[,k]) appellf1(a,b1,b2,a+1,u,v) cgammainc(a,z[,k]): funcoes especiais numericas (argumentos livres de x; gammainc=incompleta inferior, gammap/gammaq=regularizadas P/Q, betainc=I_x regularizada, polylog z em [-1,1])\n");
-        std::printf("ambiente: CALC_TOL=1e-12 (quadratura) CALC_VMATH=0 (desliga vmath, usa libm)\n");
-        std::printf("  CALC_PRECISE=1 (liga o modo preciso) CALC_VEXP=1 (vmath tambem em exp/ln)\n");
-        std::printf("  CALC_VSCALAR=0 (sin/cos/atan escalares: libm em vez do vmath)\n");
-        std::printf("  CALC_CHEB=0 (sem Chebyshev nas integrais internas) CALC_WARMUP=ms (padrao 300)\n");
-        std::printf("  CALC_DIGITS=N (tol=10^-N) CALC_SYMBOLIC=0 (desliga o simbolico)\n");
+        std::printf("  laplace(f) ilaplace(F) fourier(f[,p]) ifourier(F[,p]) ztrans(f) iztrans(F): lean transforms, x plays every role (t/s, t/w, n/z); fourier p=1 real, p=2 imag\n");
+        std::printf("  heat(f,L,alpha[,N|x0,t0]) heatn(f,L,alpha[,N|x0,t0]) heatb(f,L,alpha,u0,u1[,N|x0,t0]) wave(f,g,L,c[,N|x0,t0]) laprect(f,L,H[,N|x0,y0]): lean PDE by separation of variables (series in x,y with N terms, default 50; or numeric value at the point)\n");
+        std::printf("  findroot(f,x0) nsolve2(f,g,x0,y0[,k]) nsolve3(f,g,h,x0,y0,z0[,k]): general equations (damped Newton / LM from the guess, k=component); solve isolates with a 65536-point scan, rejects poles and finds even-multiplicity roots\n");
+        std::printf("  seriesum(f,a[,b]) seriesconv(f,a): series (x=index; b omitted/inf=infinite: classic closed forms, alternating Euler, Euler-Maclaurin; conv 1/0, inconclusive=error)\n");
+        std::printf("  gamma/lgamma/digamma/trigamma/erfc/zeta(x) beta(a,b) gammainc/gammaincu/gammap/gammaq(a,x) betainc(a,b,x) besselj/bessely/besseli/besselk(nu,x) polylog(s,z) hyp2f1(a,b,c,z) chyp2f1(ar,ai,br,bi,cr,ci,zr,zi[,k]) schyp2f1(ar,ai,br,bi,cr,ci,zr,zi[,k]) appellf1(a,b1,b2,a+1,u,v) cgammainc(a,z[,k]): numeric special functions (arguments free of x; gammainc=lower incomplete, gammap/gammaq=regularized P/Q, betainc=regularized I_x, polylog z in [-1,1])\n");
+        std::printf("environment: CALC_TOL=1e-12 (quadrature) CALC_VMATH=0 (disables vmath, uses libm)\n");
+        std::printf("  CALC_PRECISE=1 (enables precise mode) CALC_VEXP=1 (vmath also in exp/ln)\n");
+        std::printf("  CALC_VSCALAR=0 (scalar sin/cos/atan/tan/tanh: libm instead of vmath)\n");
+        std::printf("  CALC_CHEB=0 (no Chebyshev in the inner integrals) CALC_WARMUP=ms (default 300)\n");
+        std::printf("  CALC_DIGITS=N (tol=10^-N) CALC_SYMBOLIC=0 (disables symbolic)\n");
         return 0;
     };
     if (argc < 2) {
-        std::fprintf(stderr, "uso: %s \"expr\" [x] [N] | --gen | --rand | --selftest | --help\n", argv[0]);
+        std::fprintf(stderr, "usage: %s \"expr\" [x] [N] | --gen | --rand | --selftest | --help\n", argv[0]);
         return 1;
     }
-    kVscalar = true;  // sin/cos/atan escalares de linha reta ligados por padrao (CALC_VSCALAR=0 desliga)
-    if (const char* s = std::getenv("CALC_TOL")) kTol = std::strtod(s, nullptr);
-    if (const char* s = std::getenv("CALC_VEXP")) kVexp = std::strtol(s, nullptr, 10) != 0;
-    if (const char* s = std::getenv("CALC_VSCALAR")) kVscalar = std::strtol(s, nullptr, 10) != 0;
-    if (const char* s = std::getenv("CALC_VMATH")) kVmath = std::strtol(s, nullptr, 10) != 0;
-    if (const char* s = std::getenv("CALC_SYMBOLIC")) kSymbolicDefault = std::strtol(s, nullptr, 10) != 0;
-    if (const char* s = std::getenv("CALC_CHEB")) kCheb = std::strtol(s, nullptr, 10) != 0;
-    if (const char* s = std::getenv("CALC_WARMUP")) kWarmMs = std::strtol(s, nullptr, 10);
-    if (const char* s = std::getenv("CALC_DIGITS")) kTol = std::pow(10.0, -std::strtod(s, nullptr));
-    if (const char* s = std::getenv("CALC_PRECISE")) kPrecise = std::strtol(s, nullptr, 10) != 0;
+    kVscalar = true;  // straight-line scalar sin/cos/atan/tan/tanh enabled by default (CALC_VSCALAR=0 disables)
+    {   // environment numbers, strict (round 994): junk is an error
+        // naming the variable, not a silent 0/default.
+        auto envTol = [&](const char* name, bool digits) {
+            const char* s = std::getenv(name);
+            if (!s) return true;
+            double v = 0.0;
+            if (!parseCliDouble(s, v) ||
+                (digits ? !tolFromDigits(v, kTol)
+                        : !(std::isfinite(v) && v > 0.0 && (kTol = v, true)))) {
+                std::fprintf(stderr, "error: %s expects %s\n", name,
+                             digits ? "a digit count N >= 0 (tol = 10^-N)"
+                                    : "a positive finite tolerance");
+                return false;
+            }
+            return true;
+        };
+        auto envFlag = [&](const char* name, bool& dst) {
+            const char* s = std::getenv(name);
+            if (!s) return true;
+            long v = 0;
+            if (!parseCliLong(s, v, -1000000L, 1000000L)) {
+                std::fprintf(stderr, "error: %s expects an integer (0 or 1)\n", name);
+                return false;
+            }
+            dst = v != 0;
+            return true;
+        };
+        if (!envTol("CALC_TOL", false)) return 1;
+        if (!envFlag("CALC_VEXP", kVexp)) return 1;
+        if (!envFlag("CALC_VSCALAR", kVscalar)) return 1;
+        if (!envFlag("CALC_VMATH", kVmath)) return 1;
+        if (!envFlag("CALC_SYMBOLIC", kSymbolicDefault)) return 1;
+        if (!envFlag("CALC_CHEB", kCheb)) return 1;
+        if (const char* s = std::getenv("CALC_WARMUP")) {
+            long v = 0;
+            if (!parseCliLong(s, v, 0L, 3600000L)) {
+                std::fprintf(stderr, "error: CALC_WARMUP expects milliseconds >= 0\n");
+                return 1;
+            }
+            kWarmMs = v;
+        }
+        if (!envTol("CALC_DIGITS", true)) return 1;
+        if (!envFlag("CALC_PRECISE", kPrecise)) return 1;
+        if (const std::string bad = validateInternalEnv(); !bad.empty()) {
+            std::fprintf(stderr, "error: %s\n", bad.c_str());
+            return 1;
+        }
+    }
     bool showTime = false;
     std::vector<std::pair<std::string, long double>> bindings;  // --set a=2 / a=2 (symbolic parameters, part 1)
     std::vector<std::pair<std::string, int>> assumptions;  // --assume a>0 (part 24): name -> sign mask
@@ -837,20 +1067,26 @@ int main(int argc, char** argv) {
     // --assume a+b>0 / sin(a)>0 / a+b>c (part 27): lhs text, kind, rhs text,
     // parsed with the main Parser once the Engine exists.
     std::vector<std::tuple<std::string, int, std::string>> exprAssumptions;
-    {   // opções de precisão na linha de comando
+    {   // precision options on the command line
         int w = 1;
         for (int i = 1; i < argc; ++i) {
             const std::string a = argv[i];
             if (a == "--time") showTime = true;
             else if (a == "--help" || a == "-h") return printHelp(argv[0]);
             else if (a == "--precise") kPrecise = true;
-            else if (a.rfind("--digits=", 0) == 0) kTol = std::pow(10.0, -std::strtod(a.c_str() + 9, nullptr));
-            else if (a.rfind("--tol=", 0) == 0) kTol = std::strtod(a.c_str() + 6, nullptr);
+            else if (a.rfind("--digits=", 0) == 0) {
+                double v = 0.0;
+                if (!parseCliDouble(a.substr(9), v) || !tolFromDigits(v, kTol)) { std::fprintf(stderr, "error: --digits expects a digit count N >= 0 (tol = 10^-N)\n"); return 1; }
+            } else if (a.rfind("--tol=", 0) == 0) {
+                double v = 0.0;
+                if (!parseCliDouble(a.substr(6), v) || !std::isfinite(v) || v <= 0.0) { std::fprintf(stderr, "error: --tol expects a positive finite tolerance\n"); return 1; }
+                kTol = v;
+            }
             else if (a.rfind("--set=", 0) == 0 || a == "--set") {
                 const std::string kv = a == "--set" ? (i + 1 < argc ? argv[++i] : "") : a.substr(6);
-                const std::size_t eq = kv.find('=');
-                if (eq == std::string::npos || eq == 0) { std::fprintf(stderr, "erro: --set espera nome=valor\n"); return 1; }
-                bindings.emplace_back(kv.substr(0, eq), std::strtold(kv.c_str() + eq + 1, nullptr));
+                std::string nm; long double val = 0.0L;
+                if (!parseSetBinding(kv, nm, val)) { std::fprintf(stderr, "error: --set expects name=value with a numeric value (finite literal in long-double range, or explicit inf; nan cannot be bound; name not reserved)\n"); return 1; }
+                bindings.emplace_back(nm, val);
             } else if (a.rfind("--assume=", 0) == 0 || a == "--assume") {
                 const std::string kv = a == "--assume" ? (i + 1 < argc ? argv[++i] : "") : a.substr(9);
                 // name (> | >= | < | <= | !=) (0 | name | number)
@@ -887,13 +1123,34 @@ int main(int argc, char** argv) {
                         v.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_") == std::string::npos &&
                         !(v[0] >= '0' && v[0] <= '9');
                 };
+                errno = 0;
                 char* endp = nullptr;
                 const long double rhsNum = rhs.empty() ? 0.0L
                     : std::strtold(rhs.c_str(), &endp);
-                const bool numOk = endp && *endp == '\0' && endp != rhs.c_str() &&
+                const int rhsErrno = errno;
+                const bool numFull = endp && *endp == '\0' && endp != rhs.c_str();
+                const bool numOk = numFull &&
                                    std::isfinite(static_cast<double>(rhsNum));
                 if (!mask || nm.empty() || rhs.empty()) {
-                    std::fprintf(stderr, "erro: --assume espera nome>0, nome>=0, nome<0, nome<=0, nome!=0, nome>nome, nome>numero ou expressao>expressao sem x (idem >=, <, <=, !=)\n");
+                    std::fprintf(stderr, "error: --assume expects name>0, name>=0, name<0, name<=0, name!=0, name>name, name>number or expression>expression without x (same for >=, <, <=, !=)\n");
+                    return 1;
+                }
+                // Round 1001: dead/non-finite assumptions were
+                // silently accepted ("a>nan", "a>1e9999" becoming
+                // a>inf, "a>1e-9999" becoming a>0, "x>0"/"a>pi"
+                // about a dead parameter).  Reject them cleanly;
+                // compound forms are checked after parsing below.
+                if (nameOk(nm) && (rhs == "0" || nameOk(rhs) || numOk) &&
+                    (assumeNameReserved(nm) ||
+                     (nameOk(rhs) && assumeNameReserved(rhs)))) {
+                    std::fprintf(stderr, "error: --assume name '%s' is reserved and cannot be assumed as a parameter (write it as an expression, e.g. 'a > pi', if the constant is meant; nan/inf cannot be assumed against)\n",
+                                 assumeNameReserved(nm) ? nm.c_str() : rhs.c_str());
+                    return 1;
+                }
+                if (nameOk(nm) && numFull && !nameOk(rhs) &&
+                    (!std::isfinite(static_cast<double>(rhsNum)) ||
+                     (rhsErrno == ERANGE && rhsNum == 0.0L))) {
+                    std::fprintf(stderr, "error: --assume numeric bound '%s' is not a finite number in double range (nan/inf and literals overflowing or underflowing to 0 cannot be assumed against)\n", rhs.c_str());
                     return 1;
                 }
                 if (nameOk(nm) && rhs == "0") assumptions.emplace_back(nm, mask);
@@ -903,41 +1160,124 @@ int main(int argc, char** argv) {
             } else if (i > 1 && a.find('=') != std::string::npos &&
                        ((a[0] >= 'a' && a[0] <= 'z') || (a[0] >= 'A' && a[0] <= 'Z') || a[0] == '_') &&
                        a.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_", 0) == a.find('=')) {
-                const std::size_t eq = a.find('=');
-                bindings.emplace_back(a.substr(0, eq), std::strtold(a.c_str() + eq + 1, nullptr));
+                std::string nm; long double val = 0.0L;
+                if (!parseSetBinding(a, nm, val)) { std::fprintf(stderr, "error: --set expects name=value with a numeric value (finite literal in long-double range, or explicit inf; nan cannot be bound; name not reserved)\n"); return 1; }
+                bindings.emplace_back(nm, val);
             } else if (a.rfind("--prec=", 0) == 0) {
                 const std::string p = a.substr(7);
-                kTol = p == "max" ? 1e-14 : p == "std" ? 1e-12 : p == "fast" ? 1e-9 : p == "turbo" ? 1e-6 : kTol;
-            } else argv[w++] = argv[i];
+                if (p == "max") kTol = 1e-14;
+                else if (p == "std") kTol = 1e-12;
+                else if (p == "fast") kTol = 1e-9;
+                else if (p == "turbo") kTol = 1e-6;
+                else { std::fprintf(stderr, "error: --prec expects max|std|fast|turbo\n"); return 1; }
+            } else {
+                // Round 998: an option-shaped token no branch above
+                // claimed ("--precisee", bare "--tol" missing its
+                // "=value", "--unknown=3") used to fall through to
+                // the expression parser and print as a symbolic
+                // double negation with rc 0 -- a typo silently
+                // succeeding. Reject "--" + letter +
+                // [A-Za-z0-9_-]* + optional "=...", except the
+                // command modes handled after this scan. A real
+                // double-negation expression keeps working with
+                // parentheses or a non-identifier ("--(x+1)",
+                // "--sin(x)", "--1", "---x"), as do single-dash
+                // expressions ("-x", "-foo") and "--a+b".
+                bool optShape = a.size() > 2 && a[0] == '-' && a[1] == '-' &&
+                    ((a[2] >= 'a' && a[2] <= 'z') ||
+                     (a[2] >= 'A' && a[2] <= 'Z'));
+                if (optShape) {
+                    std::size_t j = 3;
+                    while (j < a.size() &&
+                           ((a[j] >= 'a' && a[j] <= 'z') ||
+                            (a[j] >= 'A' && a[j] <= 'Z') ||
+                            (a[j] >= '0' && a[j] <= '9') ||
+                            a[j] == '-' || a[j] == '_'))
+                        ++j;
+                    optShape = j == a.size() || a[j] == '=';
+                }
+                if (optShape && a != "--selftest" && a != "--vmtest" &&
+                    a != "--table" && a != "--gen" && a != "--rand") {
+                    std::fprintf(stderr,
+                        "error: unknown option '%s' (see --help; a "
+                        "double-negation expression needs parentheses, "
+                        "e.g. --(x) or --sin(x))\n", a.c_str());
+                    return 1;
+                }
+                argv[w++] = argv[i];
+            }
         }
         argc = w;
-        if (argc < 2) { std::fprintf(stderr, "uso: %s \"expr\" [x] [N] | --gen | --rand | --selftest | --vmtest\n", argv[0]); return 1; }
+        if (argc < 2) { std::fprintf(stderr, "usage: %s \"expr\" [x] [N] | --gen | --rand | --selftest | --vmtest\n", argv[0]); return 1; }
     }
-    auto num = [&](int i, double def) { return argc > i ? std::strtod(argv[i], nullptr) : def; };
+    // Positional numbers, strict (round 994): junk throws naming
+    // the argument instead of silently reading as 0.
+    auto intArg = [&](int i, long def, long lo, long hi, const char* what) {
+        if (argc <= i) return def;
+        long v = 0;
+        if (!parseCliLong(argv[i], v, lo, hi))
+            throw std::runtime_error(std::string(what) +
+                                     " expects an integer in range, got '" +
+                                     argv[i] + "'");
+        return v;
+    };
+    auto seedArg = [&](int i, std::uint64_t def) {
+        if (argc <= i) return def;
+        std::uint64_t v = 0;
+        if (!parseCliSeed(argv[i], v))
+            throw std::runtime_error(std::string("seed expects a non-negative integer, got '") +
+                                     argv[i] + "'");
+        return v;
+    };
     try {
-        if (std::strcmp(argv[1], "--selftest") == 0) return selftest();
-        if (std::strcmp(argv[1], "--vmtest") == 0) return vmtest();
-        if (std::strcmp(argv[1], "--table") == 0) return argc > 2 ? tableTest(argv[2]) : 1;
+        // Round 998: extra arguments to the command modes were
+        // silently ignored ("--selftest extra" ran the selftest,
+        // "--table" alone exited 1 with no message).
+        if (std::strcmp(argv[1], "--selftest") == 0) {
+            if (argc != 2)
+                throw std::runtime_error("--selftest takes no arguments");
+            return selftest();
+        }
+        if (std::strcmp(argv[1], "--vmtest") == 0) {
+            if (argc != 2)
+                throw std::runtime_error("--vmtest takes no arguments");
+            return vmtest();
+        }
+        if (std::strcmp(argv[1], "--table") == 0) {
+            if (argc < 3)
+                throw std::runtime_error("--table expects a file.csv argument");
+            if (argc > 3)
+                throw std::runtime_error("--table takes exactly one file.csv argument");
+            return tableTest(argv[2]);
+        }
         if (std::strcmp(argv[1], "--gen") == 0) {
-            Rng r{static_cast<std::uint64_t>(num(2, 1))};
-            std::puts(genExpr(r, 10, static_cast<int>(num(3, 2)), static_cast<int>(num(4, 1))).c_str());
+            if (argc > 5) throw std::runtime_error("--gen takes at most [seed] [maxint] [ext]");
+            Rng r{seedArg(2, 1)};
+            std::puts(genExpr(r, 10, static_cast<int>(intArg(3, 2, -1000000L, 1000000L, "maxint")),
+                              static_cast<int>(intArg(4, 1, -1000000L, 1000000L, "ext"))).c_str());
             return 0;
         }
-        if (std::strcmp(argv[1], "--rand") == 0)
-            return runRand(static_cast<long>(num(2, 1000)), static_cast<std::uint64_t>(num(3, 1)),
-                           static_cast<long>(num(4, 200)), static_cast<int>(num(5, 2)),
-                           static_cast<int>(num(6, 1)), static_cast<int>(num(7, 1)));
+        if (std::strcmp(argv[1], "--rand") == 0) {
+            if (argc > 8) throw std::runtime_error("--rand takes at most [count] [seed] [reps] [maxint] [ext] [check]");
+            return runRand(intArg(2, 1000, 1L, 100000000L, "count"), seedArg(3, 1),
+                           intArg(4, 200, 1L, 100000000L, "reps"),
+                           static_cast<int>(intArg(5, 2, -1000000L, 1000000L, "maxint")),
+                           static_cast<int>(intArg(6, 1, -1000000L, 1000000L, "ext")),
+                           static_cast<int>(intArg(7, 1, -1000000L, 1000000L, "check")));
+        }
+        if (argc > 4)
+            throw std::runtime_error("too many arguments: usage is \"expr\" [x] [N]");
 
-        if (kPrecise)  // modo preciso (item 9, parte 1): aviso ao usuário, como pede a Cat
-            std::fprintf(stderr, "aviso: modo preciso — avaliação em long double (~19 dígitos decimais), mais lenta que o padrão; use quando precisar de precisão absoluta.\n");
+        if (kPrecise)  // precise mode (item 9, part 1): warning to the user, as Cat asked
+            std::fprintf(stderr, "warning: precise mode - evaluation in long double (~19 decimal digits), slower than the default; use it when you need absolute precision.\n");
         Engine e;
         for (const auto& [nm, val] : bindings) e.bindParam(nm, val);
         for (const auto& [nm, mask] : assumptions)
             if (!e.assumeParam(nm, mask))
-                throw std::runtime_error("assuncoes contraditorias para o parametro " + nm);
+                throw std::runtime_error("contradictory assumptions for parameter " + nm);
         for (const auto& [nm, kind, rhs, c] : relAssumptions)
             if (!e.assumeRel(nm, kind, rhs, c))
-                throw std::runtime_error("assuncoes contraditorias envolvendo o parametro " + nm);
+                throw std::runtime_error("contradictory assumptions involving parameter " + nm);
         for (const auto& [lhs, kind, rhs] : exprAssumptions) {
             // Composite assumption (part 27): parse both sides as
             // plain parameter expressions -- no x/y/z, no int node,
@@ -949,7 +1289,7 @@ int main(int argc, char** argv) {
                 l = Parser(e, lhs).parse();
                 r = Parser(e, rhs).parse();
             } catch (const std::exception& ex) {
-                throw std::runtime_error("erro: --assume invalido (" + lhs +
+                throw std::runtime_error("error: invalid --assume (" + lhs +
                                          " / " + rhs + "): " + ex.what());
             }
             auto hasInt = [&](Id root) {
@@ -961,6 +1301,26 @@ int main(int argc, char** argv) {
                     seen[i] = 1;
                     const Node& nd = e.t[i];
                     if (nd.op == Op::Int) return true;
+                    // Round 1001: a non-finite constant anywhere in
+                    // a compound assumption ("sin(a)>inf",
+                    // "a>1/0", "a>0/0", "a+b>1e400") makes it
+                    // unsatisfiable, tautological or undefined --
+                    // it used to be stored silently.  Same for a
+                    // parameter named nan (see assumeNameReserved).
+                    if (nd.op == Op::Const && !std::isfinite(nd.v))
+                        return true;
+                    // A constant subtree that does not fold to a
+                    // Const node ("0/0") is just as undefined.
+                    if (nd.op != Op::Const && nd.op != Op::Param &&
+                        !e.hasParam(i)) {
+                        try {
+                            if (!std::isfinite(e.evalL(i))) return true;
+                        } catch (...) { return true; }
+                    }
+                    if (nd.op == Op::Param && nd.n >= 0 &&
+                        static_cast<std::size_t>(nd.n) < e.paramNames.size() &&
+                        e.paramNames[static_cast<std::size_t>(nd.n)] == "nan")
+                        return true;
                     if (nd.op == Op::Const || nd.op == Op::Var ||
                         nd.op == Op::VarY || nd.op == Op::VarYp ||
                         nd.op == Op::VarZ || nd.op == Op::VarU ||
@@ -983,16 +1343,23 @@ int main(int argc, char** argv) {
                 e.conds.size() != condsBefore ||
                 (!e.hasParam(l) && !e.hasParam(r)))
                 throw std::runtime_error(
-                    "erro: --assume composto espera expressoes de parametros sem x: " + text);
+                    "error: compound --assume expects parameter expressions without x: " + text);
             if (!e.assumeExpr(l, r, kind, text))
-                throw std::runtime_error("assuncoes contraditorias: " + text);
+                throw std::runtime_error("contradictory assumptions: " + text);
         }
         if (!e.assumptionsConsistent())
-            throw std::runtime_error("assuncoes contraditorias");
+            throw std::runtime_error("contradictory assumptions");
         if (const std::string bad = e.assumptionViolation(); !bad.empty())
-            throw std::runtime_error("assuncao violada: " + bad);
-        const double x0 = num(2, 0.0);
-        const long bench = static_cast<long>(num(3, 0));
+            throw std::runtime_error("violated assumption: " + bad);
+        // In precise mode x is read as long double below, so the
+        // double read must not reject a finite long-double literal.
+        double x0 = 0.0;
+        long double x0L = 0.0L;
+        if (argc > 2 && kPrecise && !parseCliLongDouble(argv[2], x0L))
+            throw std::runtime_error(std::string("x expects a number, got '") + argv[2] + "'");
+        if (argc > 2 && !kPrecise && !parseCliDouble(argv[2], x0))
+            throw std::runtime_error(std::string("x expects a number, got '") + argv[2] + "'");
+        const long bench = intArg(3, 0, 0L, 1000000000L, "N");
         auto t0 = clk::now();
         Id root = Parser(e, argv[1]).parse();
         auto t1 = clk::now();
@@ -1000,8 +1367,8 @@ int main(int argc, char** argv) {
         // (solve/lsolve/dsolve2) that bound values violate is a clear
         // error, not a silent inf/NaN or a root outside its interval.
         if (const std::string bad = e.violatedCond(); !bad.empty())
-            throw std::runtime_error("condicao violada: " + bad +
-                                     " (resultado condicional nao vale com os valores ligados)");
+            throw std::runtime_error("violated condition: " + bad +
+                                     " (conditional result does not hold with the bound values)");
         // Free y/z also prints symbolically (multivariable part 1):
         // the CLI only supplies x, so evaluating at a silent y = z = 0
         // would hide the expression pd/grad/simplify/factor returned.
@@ -1012,47 +1379,46 @@ int main(int argc, char** argv) {
             std::printf("%s\n", e.toString(root).c_str());
             const std::vector<std::string> conds = e.conditionsOf(root);
             if (!conds.empty()) {
-                std::printf("condicoes: ");
+                std::printf("conditions: ");
                 for (std::size_t i = 0; i < conds.size(); ++i)
                     std::printf("%s%s", i ? ", " : "", conds[i].c_str());
                 std::printf("\n");
             }
-            if (showTime) std::printf("[simbolico] parse+resolve: %.1f us\n", std::chrono::duration<double, std::micro>(clk::now() - t0).count());
+            if (showTime) std::printf("[symbolic] parse+solve: %.1f us\n", std::chrono::duration<double, std::micro>(clk::now() - t0).count());
             return 0;
         }
-        if (kPrecise) {  // modo preciso: árvore em long double, sem fita (a fita é double)
-            const long double x0L = argc > 2 ? std::strtold(argv[2], nullptr) : 0.0L;
+        if (kPrecise) {  // precise mode: tree in long double, no tape (the tape is double)
             e.xvl = x0L;
             const long double v = e.evalL(root);
             std::printf("%.19Lg\n", v);
-            if (showTime) std::printf("[preciso] parse+resolve: %.1f us\n", std::chrono::duration<double, std::micro>(clk::now() - t0).count());
+            if (showTime) std::printf("[precise] parse+solve: %.1f us\n", std::chrono::duration<double, std::micro>(clk::now() - t0).count());
             if (bench > 0) {
                 long double acc = 0;
                 auto b0 = clk::now();
                 for (long i = 0; i < bench; ++i) { e.xvl = x0L + 1e-9L * static_cast<long double>(i); acc += e.evalL(root); }
                 auto b1 = clk::now();
                 if (acc == 12345.678L) std::puts("");
-                std::printf("preciso: escalar: %.1f ns/eval\n",
+                std::printf("precise: scalar: %.1f ns/eval\n",
                             std::chrono::duration<double, std::nano>(b1 - b0).count() / static_cast<double>(bench));
             }
             return 0;
         }
-        if (((bench == 0 || e.t[root].hasY) && !hasInt(e, root)) || hasPint(e, root)) {  // conta avulsa sem integral: avalia a árvore, sem compilar
-            // (a fita nao conhece y: VarY cairia no ramo default do
-            // compilador e avaliaria errado — expressoes com y/z, so as
-            // devolvidas por groebner, avaliam sempre a arvore, com y = z = 0)
+        if (((bench == 0 || e.t[root].hasY) && !hasInt(e, root)) || hasPint(e, root)) {  // standalone computation without an integral: evaluates the tree, without compiling
+            // (the tape does not know y: VarY would fall into the compiler's default branch
+            // and evaluate wrongly — expressions with y/z, such as those
+            // returned by groebner, always evaluate the tree, with y = z = 0)
             e.xv = x0;
             const double v = e.eval(root);
             auto t3 = clk::now();
             std::printf("%.15g\n", v);
-            if (showTime) std::printf("[arvore direta] parse+resolve: %.1f us\n", std::chrono::duration<double, std::micro>(t3 - t0).count());
-            if (bench > 0) {  // mede o escalar na arvore (sem lote: a fita nao avalia y)
+            if (showTime) std::printf("[direct tree] parse+solve: %.1f us\n", std::chrono::duration<double, std::micro>(t3 - t0).count());
+            if (bench > 0) {  // measures the scalar on the tree (no batch: the tape does not evaluate y)
                 double acc = 0;
                 auto b0 = clk::now();
                 for (long i = 0; i < bench; ++i) { e.xv = x0 + 1e-9 * static_cast<double>(i); acc += e.eval(root); }
                 auto b1 = clk::now();
                 if (acc == 12345.678) std::puts("");
-                std::printf("arvore: escalar: %.1f ns/eval\n",
+                std::printf("tree: scalar: %.1f ns/eval\n",
                             std::chrono::duration<double, std::nano>(b1 - b0).count() / static_cast<double>(bench));
             }
             return 0;
@@ -1060,7 +1426,7 @@ int main(int argc, char** argv) {
         Tape tape(e, root);
         auto t2 = clk::now();
         std::printf("%.15g\n", tape.eval1(x0));
-        if (showTime) std::printf("[fita] parse+compila+resolve: %.1f us\n", std::chrono::duration<double, std::micro>(clk::now() - t0).count());
+        if (showTime) std::printf("[tape] parse+compile+solve: %.1f us\n", std::chrono::duration<double, std::micro>(clk::now() - t0).count());
         if (bench > 0) {
             double acc = 0;
             auto b0 = clk::now();
@@ -1072,14 +1438,14 @@ int main(int argc, char** argv) {
             tape.evalMany(xs.data(), out.data(), xs.size());
             auto c1 = clk::now();
             for (double v : out) acc += v;
-            std::printf("parse: %.1f us | compila: %.1f us | escalar: %.1f ns/eval | lote(16): %.1f ns/eval (soma=%g)\n",
+            std::printf("parse: %.1f us | compile: %.1f us | scalar: %.1f ns/eval | batch(16): %.1f ns/eval (sum=%g)\n",
                         std::chrono::duration<double, std::micro>(t1 - t0).count(),
                         std::chrono::duration<double, std::micro>(t2 - t1).count(),
                         std::chrono::duration<double, std::nano>(b1 - b0).count() / static_cast<double>(bench),
                         std::chrono::duration<double, std::nano>(c1 - c0).count() / static_cast<double>(bench), acc);
         }
     } catch (const std::exception& ex) {
-        std::fprintf(stderr, "erro: %s\n", ex.what());
+        std::fprintf(stderr, "error: %s\n", ex.what());
         return 1;
     }
 }

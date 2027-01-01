@@ -5713,7 +5713,7 @@ template <typename TT> inline Id Engine::atanLinPowRatAntiderT(Id i) {
     if (rem == NIL) return NIL;
     return mul(C(cf), sub(mul(F, V), rem));
 }
-// expoente de x num fator: Var/PowI(X,n)/Pow(X,r)/Sqrt(X) -> m; -1 via Div tratada fora
+// exponent of x in a factor: Var/PowI(X,n)/Pow(X,r)/Sqrt(X) -> m; -1 via Div handled outside
 template <typename TT> inline bool Engine::xPowExpT(Id f, TT& m) const {
     const Node fn = t[f];
     if (fn.op == Op::Var) { m = TT(1); return true; }
@@ -5743,7 +5743,7 @@ template <typename TT> inline Id Engine::monoLnPowAntider(TT cf, TT m, Id w, TT 
     if (ds == TT(0) || !std::isfinite(static_cast<double>(ds))) return NIL;
     return mul(cst(cf / ds), mul(wp, sum));
 }
-// polinomio em `var` (coeficientes em TT, menor grau primeiro), grau <= 16
+// polynomial in `var` (coefficients in TT, lowest degree first), degree <= 16
 template <typename TT> inline bool Engine::polyInNodeT(Id i, Id var, std::vector<TT>& c, int depth) const {
     if (depth > 40) return false;
     if (i == var) { c = {TT(0), TT(1)}; return true; }
@@ -5789,7 +5789,7 @@ template <typename TT> inline bool Engine::polyInNodeT(Id i, Id var, std::vector
         default: return false;
     }
 }
-// cf·x^m·ln(w)^k no antiderMul (k >= 2; k = 1 fica nas partes antigas)
+// cf·x^m·ln(w)^k in antiderMul (k >= 2; k = 1 stays in the old parts)
 template <typename TT> inline Id Engine::monoLnPowMulT(Node nd) {
     for (int side = 0; side < 2; ++side) {
         const Id f = side == 0 ? nd.a : nd.b, g = side == 0 ? nd.b : nd.a;
@@ -5813,10 +5813,10 @@ template <typename TT> inline Id Engine::monoLnPowMulT(Node nd) {
     }
     return NIL;
 }
-// no caso Div (fim, antes de divSpecial): P(ln w)/(c·x) e
-// cf·ln(w)^k/x^m (k >= 2, m != 1; m = 1 cai no P(ln w) acima)
+// in the Div case (end, before divSpecial): P(ln w)/(c·x) and
+// cf·ln(w)^k/x^m (k >= 2, m != 1; m = 1 falls into the P(ln w) above)
 template <typename TT> inline Id Engine::monoLnPowDivT(Node nd) {
-    // denominador c·x: escala tal que o integrando vira escala·P(U)/x
+    // denominator c·x: scale such that the integrand becomes scale·P(U)/x
     TT scale = TT(0);
     bool isCx = false;
     const Node dn = t[nd.b];
@@ -5831,11 +5831,11 @@ template <typename TT> inline Id Engine::monoLnPowDivT(Node nd) {
         const Id U = findLnNode(nd.a);
         if (U != NIL) {
             TT d;
-            // aninhado (rodada 343): U = ln(V), V = ln(w), w = d·x:
-            // ∫P(U)/x dx com t = V (dt = dx/x) vira ∫P(ln t) dt, a
-            // forma monoLnPow com m = 0 na variavel t — fecha
-            // ln(ln x)^k/x do Timofeev (antes: quadratura errada
-            // atravessando a singularidade em x = 1).
+            // nested (round 343): U = ln(V), V = ln(w), w = d·x:
+            // ∫P(U)/x dx with t = V (dt = dx/x) becomes ∫P(ln t) dt, the
+            // monoLnPow form with m = 0 in variable t — closes
+            // Timofeev's ln(ln x)^k/x (before: wrong quadrature
+            // crossing the singularity at x = 1).
             if (!cxOfT<TT>(t[U].a, d) && t[t[U].a].op == Op::Ln) {
                 const Id V = t[U].a;
                 TT d2;
@@ -5862,7 +5862,7 @@ template <typename TT> inline Id Engine::monoLnPowDivT(Node nd) {
                         if (co[j] == TT(0)) continue;
                         sum = plus(sum, mul(cst(co[j] / TT(static_cast<int>(j) + 1)), ipw(U, static_cast<int>(j) + 1)));
                     }
-                    // termo constante j=0: ∫co[0]/x dx = co[0]·ln|x|
+                    // constant term j=0: ∫co[0]/x dx = co[0]·ln|x|
                     if (co[0] != TT(0)) sum = plus(sum, mul(cst(co[0]), lnAbs(X)));
                     if (sum != NIL) return mul(cst(scale), sum);
                 }
@@ -5895,9 +5895,9 @@ template <typename TT> inline Id Engine::monoLnPowDivT(Node nd) {
     }
     return NIL;
 }
-// base constante positiva em Pow(c, L), L linear em x com a != 0 ?
-// (c^x, e^x: o integrador so conhece Exp(L); sem normalizar, tudo cai
-// em quadratura — rodada 352.)
+// positive constant base in Pow(c, L), L linear in x with a != 0?
+// (c^x, e^x: the integrator only knows Exp(L); without normalizing, everything falls
+// into quadrature — round 352.)
 inline bool Engine::hasExpNode(Id i, int depth) const {
     if (depth > 40) return false;
     const Node nd = t[i];
@@ -5923,10 +5923,10 @@ inline bool Engine::hasExpBasePow(Id i, int depth) const {
         double a, b;
         if (cv > 0 && cv != 1.0L && lin(nd.b, a, b) && a != 0) return true;
     }
-    // Rodada 357: os mesmos padroes com Exp() escrito por extenso
-    // (sem Pow(c, L) a normalizacao da 352/356 nem disparava):
-    // PowI(Exp, n), Pow(Exp, r const), (Exp +- Exp/const)^n n em
-    // [2,4], Exp*Exp / Exp/Exp e (soma com Exp)*Exp.
+    // Round 357: the same patterns with Exp() spelled out
+    // (without Pow(c, L) the 352/356 normalization never even fired):
+    // PowI(Exp, n), Pow(Exp, r const), (Exp +- Exp/const)^n n in
+    // [2,4], Exp*Exp / Exp/Exp and (sum with Exp)*Exp.
     if (nd.op == Op::PowI && nd.n != 0 && t[nd.a].op == Op::Exp) return true;
     if (nd.op == Op::Pow && t[nd.a].op == Op::Exp && t[nd.b].op == Op::Const) return true;
     if (nd.op == Op::PowI && nd.n >= 2 && nd.n <= 4 &&
@@ -5948,12 +5948,12 @@ inline bool Engine::hasExpBasePow(Id i, int depth) const {
             return hasExpBasePow(nd.a, depth + 1);
     }
 }
-// Funde produtos/quocientes/potencias de Exp num so Exp (rodada 356):
+// Merges products/quotients/powers of Exp into a single Exp (round 356):
 // PowI(Exp(L),n) -> Exp(n*L); Exp(a)*Exp(b) -> Exp(a+b);
-// Exp(a)/Exp(b) -> Exp(a-b). So mexe no que casa; o resto volta igual.
-// Exp de argumento linear nulo (cancelamento exato na fusao, ex.:
-// 2^(-4x)*2^(4x)) vira cst(1) — a regra de Exp exige inclinacao != 0
-// e devolveria NIL (rodada 356).
+// Exp(a)/Exp(b) -> Exp(a-b). Only touches what matches; the rest returns unchanged.
+// Exp of a null linear argument (exact cancellation in the merge, e.g.:
+// 2^(-4x)*2^(4x)) becomes cst(1) — the Exp rule requires slope != 0
+// and would return NIL (round 356).
 inline Id Engine::mkExpM(Id arg) {
     double a, b;
     if (lin(arg, a, b) && a == 0 && b == 0) return cst(1);
@@ -5977,9 +5977,9 @@ inline Id Engine::expMerge(Id i, bool& changed, int depth) {
         return mkExpM( mul(cst((long double)nd.n), t[nd.a].a));
     }
     if (nd.op == Op::Mul) {
-        // Achata a arvore de Mul (aninhada a esquerda: 2*E1*E2 chega
-        // como Mul(Mul(2,E1),E2)), processa cada fator e funde todos
-        // os Exp num so (rodada 356, correcao da 1a versao).
+        // Flattens the Mul tree (left-nested: 2*E1*E2 arrives
+        // as Mul(Mul(2,E1),E2)), processes each factor and merges all
+        // the Exps into one (round 356, fix of the 1st version).
         std::vector<Id> fac;
         bool neg = false;
         collectMul(i, fac, 0, neg);
@@ -6004,8 +6004,8 @@ inline Id Engine::expMerge(Id i, bool& changed, int depth) {
             return neg ? ng(r) : r;
         }
         const Id E = mkExpM( expArg);
-        // Exp fundido * (soma) -> soma de produtos (cada um funde de
-        // novo): (E1+E2)*E3 vira Exp(L1+L3)+Exp(L2+L3) (rodada 356).
+        // Merged Exp * (sum) -> sum of products (each merges
+        // again): (E1+E2)*E3 becomes Exp(L1+L3)+Exp(L2+L3) (round 356).
         for (size_t k = 0; k < rest.size(); ++k) {
             if (t[rest[k]].op == Op::Add || t[rest[k]].op == Op::Sub) {
                 Id P = E;
@@ -6043,8 +6043,8 @@ inline Id Engine::expMerge(Id i, bool& changed, int depth) {
     }
     return i;
 }
-// Pow(c, L) -> Exp(ln(c) * L) recursivo; subarvores sem conversao
-// devolvem o Id original (changed=false).
+// Pow(c, L) -> Exp(ln(c) * L) recursive; subtrees without conversion
+// return the original Id (changed=false).
 inline Id Engine::expBaseNorm(Id i, int depth, bool& changed) {
     if (depth > 40) return i;
     const Node nd = t[i];
@@ -6068,9 +6068,9 @@ inline Id Engine::expBaseNorm(Id i, int depth, bool& changed) {
         case Op::Mul: {
             Id a2 = rec(nd.a), b2 = rec(nd.b);
             const bool chRec = changed;
-            // Rodada 357: fundir mesmo sem conversao nos filhos
-            // (exp(x)*exp(2x) escritos por extenso); expMerge so
-            // marca changed quando funde/distribui de fato.
+            // Round 357: merge even without conversion in the children
+            // (exp(x)*exp(2x) spelled out); expMerge only
+            // marks changed when it actually merges/distributes.
             bool cm = false;
             Id r = expMerge(mul(a2, b2), cm);
             if (cm) changed = true;
@@ -6079,9 +6079,9 @@ inline Id Engine::expBaseNorm(Id i, int depth, bool& changed) {
         case Op::Div: {
             Id a2 = rec(nd.a), b2 = rec(nd.b);
             const bool chRec = changed;
-            // a/Exp(L) -> a*Exp(-L): as regras de Mul (expTrig etc.)
-            // so casam com o fator no numerador (sin(x)/e^x, rodada 352;
-            // sin(x)/exp(x) por extenso, rodada 357).
+            // a/Exp(L) -> a*Exp(-L): the Mul rules (expTrig etc.)
+            // only match with the factor in the numerator (sin(x)/e^x, round 352;
+            // sin(x)/exp(x) spelled out, round 357).
             Id r;
             bool conv = false;
             if (t[b2].op == Op::Exp) { r = mul(a2, mkExpM( ng(t[b2].a))); conv = true; }
@@ -6093,7 +6093,7 @@ inline Id Engine::expBaseNorm(Id i, int depth, bool& changed) {
         }
         case Op::Pow: {
             Id a2 = rec(nd.a), b2 = rec(nd.b);
-            // Pow(Exp(L), r) com r constante -> Exp(r*L) (rodada 356).
+            // Pow(Exp(L), r) with r constant -> Exp(r*L) (round 356).
             if (t[a2].op == Op::Exp && t[b2].op == Op::Const) {
                 changed = true;
                 return mkExpM( mul(cst(t[b2].v), t[a2].a));
@@ -6107,15 +6107,15 @@ inline Id Engine::expBaseNorm(Id i, int depth, bool& changed) {
         case Op::PowI: {
             Id a2 = rec(nd.a);
             const Node ab = t[a2];
-            // PowI(Exp(L), n) -> Exp(n*L) (rodada 356: (2^x)^2, (e^x)^3...)
+            // PowI(Exp(L), n) -> Exp(n*L) (round 356: (2^x)^2, (e^x)^3...)
             if (nd.n != 0 && ab.op == Op::Exp) {
                 changed = true;
                 return mkExpM( mul(cst((long double)nd.n), ab.a));
             }
-            // (Exp +- Exp/const)^n, n em [2,4]: expansao binomial com
-            // cada termo fundido num so Exp (rodada 356:
-            // (2^(23x)+2^(41x))^2, (2^x-3^x)^2/(2^x*3^x)...). Exata —
-            // se nao integrar, o chamador volta a arvore original.
+            // (Exp +- Exp/const)^n, n in [2,4]: binomial expansion with
+            // each term merged into a single Exp (round 356:
+            // (2^(23x)+2^(41x))^2, (2^x-3^x)^2/(2^x*3^x)...). Exact —
+            // if it does not integrate, the caller returns to the original tree.
             if (nd.n >= 2 && nd.n <= 4 && (ab.op == Op::Add || ab.op == Op::Sub)) {
                 auto okSide = [&](Id s) { return t[s].op == Op::Exp || !t[s].hasX; };
                 if (okSide(ab.a) && okSide(ab.b)) {
@@ -6149,10 +6149,12 @@ inline Id Engine::expBaseNorm(Id i, int depth, bool& changed) {
         // Binary special-function nodes: rebuild with both
         // children (round 503; unary default would corrupt).
         case Op::CDilog: { Id a2 = rec(nd.a), b2 = rec(nd.b); return changed ? cdilogNode(a2, b2, nd.v == 2.0L ? 2 : 1) : i; }
-        case Op::CGammaInc: { Id a2 = rec(nd.a), b2 = rec(nd.b); return changed ? cgammaincNode(a2, b2, nd.v == 2.0L ? 2 : 1) : i; }
+        case Op::CGammaInc: { Id a2 = rec(nd.a), b2 = rec(nd.b); return changed ? cgammaincNode(a2, b2, static_cast<int>(nd.v)) : i; }
         case Op::Hyp2F1: { Id a2 = rec(nd.a), b2 = rec(nd.b); return changed ? hypNode(hypParams[static_cast<std::size_t>(nd.n)], a2, b2, nd.v == 2.0L ? 2 : 1) : i; }
         case Op::AppellF1: { Id a2 = rec(nd.a), b2 = rec(nd.b); return changed ? appellNode(appellParams[static_cast<std::size_t>(nd.n)], a2, b2) : i; }
         case Op::SHyp2F1: { const auto p = symHypParams[static_cast<std::size_t>(nd.n)]; Id a2 = rec(nd.a); return changed ? shypNode(p[0], p[1], p[2], a2) : i; }
+        case Op::SBessel: { Id a2 = rec(nd.a); return changed ? sbesselNode(static_cast<int>(nd.v), symBesselParams[static_cast<std::size_t>(nd.n)], a2) : i; }
+        case Op::SHyp1F1: { const auto p = symHyp1Params[static_cast<std::size_t>(nd.n)]; Id a2 = rec(nd.a); return changed ? shyp1Node(p[0], p[1], a2) : i; }
         case Op::SCHyp2F1: { const auto p = symCHypParams[static_cast<std::size_t>(nd.n)]; Id a2 = rec(nd.a), b2 = rec(nd.b); return changed ? schypNode(p, a2, b2, nd.v == 2.0L ? 2 : 1) : i; }
         default: { Id a2 = rec(nd.a); return changed ? mk(nd.op, a2) : i; }
     }
@@ -6468,4 +6470,8142 @@ template <typename TT> inline Id Engine::perfectSquarePowAntiderT(Id i, int dept
     const Id ni = rw(i, 0);
     if (!changed) return NIL;
     return antider(ni, depth + 1);
+}
+
+// Round 529 (heavy pass, grade-A hunt): polynomial in sin/cos (or
+// sinh/cosh) of integer multiples of one affine angle L = a*x+b,
+// integrated as a finite Fourier series. The integrand is read as
+// a Laurent polynomial in z = e^(iL) (trig) or z = e^L
+// (hyperbolic): cos(mL) = (z^m+z^-m)/2, sin(mL) = (z^m-z^-m)/(2i),
+// cosh/sinh likewise without the i. Products are Laurent
+// convolutions (degree capped at 32), then each harmonic is
+// integrated in closed form and paired back into real
+// A*cos(kL)+B*sin(kL) (resp. cosh/sinh) terms. This replaces the
+// Weierstrass t=tan(L/2) forms for pure trig polynomials, which
+// were correct but bloated (sin(x)*cos(x)^3 printed 58 leaves vs
+// the 4-leaf optimum; sin(x)^8*cos(x)^8 printed 648 vs 60):
+// the Fourier form is the textbook lean form and is smooth on
+// the whole line, so no branch/jump correction is ever needed.
+// Domain/branch: entire in x for both families; no conditions.
+// Refuses: mixed trig+hyperbolic, tan/tanh, non-integer or
+// incommensurate multiples, division by a non-constant,
+// fractional/negative powers, symbolic parameters, degree > 32.
+template <typename TT> inline Id Engine::trigPolyFourierAntiderT(Id i) {
+    using Cx = std::complex<TT>;
+    using Series = std::map<int, Cx>;
+    auto C = [this](TT v) { return cst(static_cast<long double>(v)); };
+    // Pass 1: collect atoms, fix family and base angle L.
+    bool hyp = false, trig = false;
+    TT a0 = TT(0), b0 = TT(0);
+    bool haveBase = false;
+    std::function<bool(Id, int)> collect = [&](Id f, int depth) -> bool {
+        if (depth > 64) return false;
+        const Node fn = t[f];
+        switch (fn.op) {
+            case Op::Sin: case Op::Cos: case Op::Sinh: case Op::Cosh: {
+                const bool h = fn.op == Op::Sinh || fn.op == Op::Cosh;
+                if (h) hyp = true; else trig = true;
+                TT a, b;
+                if (!linT<TT>(fn.a, a, b) || a == TT(0)) return false;
+                if (!haveBase || fabsl(static_cast<long double>(a)) <
+                                     fabsl(static_cast<long double>(a0))) {
+                    haveBase = true; a0 = a; b0 = b;
+                }
+                return true;
+            }
+            case Op::Const: return true;
+            case Op::Add: case Op::Sub: case Op::Mul: case Op::Div:
+                return collect(fn.a, depth + 1) && collect(fn.b, depth + 1);
+            case Op::Neg: case Op::PowI:
+                return collect(fn.a, depth + 1);
+            case Op::Pow:
+                return collect(fn.a, depth + 1) && t[fn.b].op == Op::Const;
+            default: return !fn.hasX && !fn.hasY;
+        }
+    };
+    if (!collect(i, 0) || !haveBase || (hyp && trig)) return NIL;
+    // Multiple of L for an atom argument, or 0 when not an integer
+    // multiple (argument must equal m*L exactly, phase included).
+    auto multiple = [&](Id arg) -> int {
+        TT a, b;
+        if (!linT<TT>(arg, a, b)) return 0;
+        const long double r = static_cast<long double>(a / a0);
+        const long m = std::lround(r);
+        if (m == 0 || m < -16 || m > 16) return 0;
+        const long double tol = 1e-12L;
+        if (fabsl(r - static_cast<long double>(m)) > tol) return 0;
+        if (fabsl(static_cast<long double>(b) -
+                  static_cast<long double>(m) * static_cast<long double>(b0)) >
+            tol * (1.0L + fabsl(static_cast<long double>(b)))) return 0;
+        return static_cast<int>(m);
+    };
+    // Pass 2: evaluate the Laurent series.
+    std::function<bool(Id, Series&, int)> eval =
+        [&](Id f, Series& out, int depth) -> bool {
+        if (depth > 64) return false;
+        const Node fn = t[f];
+        if (!fn.hasX && !fn.hasY) {
+            // x-free subtree: only plain constants (parameters refuse
+            // via hasX/hasY flags on Param nodes reaching here only
+            // when truly constant-folded by the parser).
+            if (fn.op != Op::Const) {
+                // Constant arithmetic the parser left unfolded:
+                // evaluate through the series algebra below only for
+                // the arithmetic ops; anything else refuses.
+                if (fn.op != Op::Add && fn.op != Op::Sub && fn.op != Op::Mul &&
+                    fn.op != Op::Div && fn.op != Op::Neg && fn.op != Op::PowI &&
+                    fn.op != Op::Pow) return false;
+            } else {
+                out = {{0, Cx(static_cast<TT>(fn.v), TT(0))}};
+                return true;
+            }
+        }
+        switch (fn.op) {
+            case Op::Const:
+                out = {{0, Cx(static_cast<TT>(fn.v), TT(0))}};
+                return true;
+            case Op::Sin: case Op::Cos: case Op::Sinh: case Op::Cosh: {
+                const int m = multiple(fn.a);
+                if (m == 0) return false;
+                const bool isSin = fn.op == Op::Sin || fn.op == Op::Sinh;
+                if (!isSin) {
+                    out = {{m, Cx(TT(0.5), TT(0))}, {-m, Cx(TT(0.5), TT(0))}};
+                } else if (hyp) {
+                    out = {{m, Cx(TT(0.5), TT(0))}, {-m, Cx(TT(-0.5), TT(0))}};
+                } else {
+                    out = {{m, Cx(TT(0), TT(-0.5))}, {-m, Cx(TT(0), TT(0.5))}};
+                }
+                return true;
+            }
+            case Op::Neg: {
+                if (!eval(fn.a, out, depth + 1)) return false;
+                for (auto& [k, v] : out) v = -v;
+                return true;
+            }
+            case Op::Add: case Op::Sub: {
+                Series A, B;
+                if (!eval(fn.a, A, depth + 1) || !eval(fn.b, B, depth + 1))
+                    return false;
+                out = A;
+                const TT s = fn.op == Op::Add ? TT(1) : TT(-1);
+                for (auto& [k, v] : B) out[k] += s * v;
+                return true;
+            }
+            case Op::Mul: case Op::Div: {
+                Series A, B;
+                if (!eval(fn.a, A, depth + 1) || !eval(fn.b, B, depth + 1))
+                    return false;
+                if (fn.op == Op::Div) {
+                    if (B.size() != 1 || !B.count(0) || B[0] == Cx(0, 0))
+                        return false;
+                    out = A;
+                    for (auto& [k, v] : out) v /= B[0];
+                    return true;
+                }
+                out.clear();
+                for (auto& [ka, va] : A)
+                    for (auto& [kb, vb] : B) {
+                        const int k = ka + kb;
+                        if (k < -32 || k > 32) return false;
+                        out[k] += va * vb;
+                    }
+                return true;
+            }
+            case Op::PowI: case Op::Pow: {
+                long e;
+                if (fn.op == Op::PowI) e = fn.n;
+                else {
+                    if (t[fn.b].op != Op::Const) return false;
+                    const long double ev = t[fn.b].v;
+                    e = std::lround(ev);
+                    if (fabsl(ev - static_cast<long double>(e)) > 1e-12L)
+                        return false;
+                }
+                if (e < 0 || e > 32) return false;
+                Series A;
+                if (!eval(fn.a, A, depth + 1)) return false;
+                out = {{0, Cx(TT(1), TT(0))}};
+                for (long j = 0; j < e; ++j) {
+                    Series P;
+                    for (auto& [ka, va] : out)
+                        for (auto& [kb, vb] : A) {
+                            const int k = ka + kb;
+                            if (k < -32 || k > 32) return false;
+                            P[k] += va * vb;
+                        }
+                    out = P;
+                }
+                return true;
+            }
+            default: return false;
+        }
+    };
+    Series S;
+    if (!eval(i, S, 0)) return NIL;
+    TT scale = TT(0);
+    for (auto& [k, v] : S) scale = std::max(scale, std::abs(v));
+    if (!(scale > TT(0)) || !std::isfinite(static_cast<double>(scale)))
+        return NIL;
+    const TT drop = scale * (sizeof(TT) > 8 ? TT(1e-17L) : TT(1e-14));
+    // Base angle node L = a0*x + b0, rebuilt canonically.
+    Id L = mul(C(a0), X);
+    if (b0 != TT(0)) L = add(L, C(b0));
+    Id res = NIL;
+    auto term = [&](TT coef, Id node) {
+        if (fabsl(static_cast<long double>(coef)) <=
+            static_cast<long double>(drop)) return;
+        const Id tnode = mul(C(coef), node);
+        res = res == NIL ? tnode : add(res, tnode);
+    };
+    if (S.count(0)) term(S[0].real(), X);
+    for (auto& [k, v] : S) {
+        if (k <= 0) continue;
+        const Cx vm = S.count(-k) ? S[-k] : Cx(0, 0);
+        TT A, B;  // integrand harmonic A*cos(kL)+B*sin(kL) (or hyp)
+        if (hyp) {
+            A = v.real() + vm.real();
+            B = v.real() - vm.real();
+        } else {
+            A = TT(2) * v.real();
+            B = TT(-2) * v.imag();
+        }
+        const Id kL = k == 1 ? L : mul(C(TT(k)), L);
+        const TT d = TT(k) * a0;
+        if (hyp) {
+            term(A / d, mk(Op::Sinh, kL));
+            term(B / d, mk(Op::Cosh, kL));
+        } else {
+            term(A / d, mk(Op::Sin, kL));
+            term(-B / d, mk(Op::Cos, kL));
+        }
+    }
+    if (res == NIL) return cst(0);
+    return res;
+}
+
+// Rational trig monomials (round 530, grade-A hunt): a sum of terms
+// coef*sin(L)^p*cos(L)^q with integer p, q (at least one negative),
+// L = a*x+b one affine angle, atoms sin/cos/tan of integer multiples
+// of L expanded as polynomials in sin L, cos L (Chebyshev).  The
+// Weierstrass t=tan(L/2) route is correct but bloated here
+// (cos(4x)/cos(x)^5: 245 leaves vs optimum 18).  Each monomial is
+// integrated by parity, collecting like basis terms so cancellations
+// stay lean:
+//   p>0 odd: u=cos L, -(1-u^2)^((p-1)/2)*u^q du (poly/rational in u)
+//   q>0 odd: u=sin L,  (1-u^2)^((q-1)/2)*u^p du
+//   p<0 odd, q even: expand cos^q=(1-sin^2)^(q/2) into csc^(odd)
+//     powers; csc^(2k+1) reduction down to ln|tan(L/2)|
+//   q<0 odd, p even: expand sin^p=(1-cos^2)^(p/2) into sec^(odd)
+//     powers; sec^(2k+1) reduction down to ln|(1+sin L)/cos L|
+//   p,q even: sec^(even)/csc^(even) as polynomials in tan L / cot L,
+//     sin^(even) by the usual reduction; both negative via the
+//     (sin^2+cos^2)^(k+j-1) numerator trick; both odd negative via
+//     (sin^2+cos^2)^(k+j) down to ln|tan L|.
+// Domain/branch: valid on any interval where sin L and cos L keep the
+// integrand defined (the printed form is singular exactly there);
+// log terms use ln|.|, no jump corrections needed.
+template <typename TT> inline Id Engine::trigMonomialRatAntiderT(Id i) {
+    using Mono = std::map<std::pair<int, int>, TT>;  // (p,q) -> coef
+    auto C = [this](TT v) { return cst(static_cast<long double>(v)); };
+    // Pass 1: collect atoms, fix base angle L (smallest |a|).
+    TT a0 = TT(0), b0 = TT(0);
+    bool haveBase = false;
+    std::function<bool(Id, int)> collect = [&](Id f, int depth) -> bool {
+        if (depth > 64) return false;
+        const Node fn = t[f];
+        switch (fn.op) {
+            case Op::Sin: case Op::Cos: case Op::Tan: {
+                TT a, b;
+                if (!linT<TT>(fn.a, a, b) || a == TT(0)) return false;
+                if (!haveBase || fabsl(static_cast<long double>(a)) <
+                                     fabsl(static_cast<long double>(a0))) {
+                    haveBase = true; a0 = a; b0 = b;
+                }
+                return true;
+            }
+            case Op::Const: return true;
+            case Op::Add: case Op::Sub: case Op::Mul: case Op::Div:
+                return collect(fn.a, depth + 1) && collect(fn.b, depth + 1);
+            case Op::Neg: case Op::PowI:
+                return collect(fn.a, depth + 1);
+            case Op::Pow:
+                return collect(fn.a, depth + 1) && t[fn.b].op == Op::Const;
+            default: return !fn.hasX && !fn.hasY;
+        }
+    };
+    if (!collect(i, 0) || !haveBase) return NIL;
+    auto multiple = [&](Id arg) -> int {
+        TT a, b;
+        if (!linT<TT>(arg, a, b)) return 0;
+        const long double r = static_cast<long double>(a / a0);
+        const long m = std::lround(r);
+        if (m == 0 || m < -12 || m > 12) return 0;
+        const long double tol = 1e-12L;
+        if (fabsl(r - static_cast<long double>(m)) > tol) return 0;
+        if (fabsl(static_cast<long double>(b) -
+                  static_cast<long double>(m) * static_cast<long double>(b0)) >
+            tol * (1.0L + fabsl(static_cast<long double>(b)))) return 0;
+        return static_cast<int>(m);
+    };
+    auto binom = [](int n, int k) -> TT {
+        TT r = TT(1);
+        for (int j = 1; j <= k; ++j) r = r * TT(n - k + j) / TT(j);
+        return r;
+    };
+    auto prune = [](Mono& m) {
+        for (auto it = m.begin(); it != m.end();)
+            if (it->second == TT(0)) it = m.erase(it); else ++it;
+    };
+    // Pass 2: evaluate as a monomial sum in s=sin L, c=cos L.
+    std::function<bool(Id, Mono&, int)> eval =
+        [&](Id f, Mono& out, int depth) -> bool {
+        if (depth > 64) return false;
+        const Node fn = t[f];
+        if (!fn.hasX && !fn.hasY && fn.op != Op::Const &&
+            fn.op != Op::Add && fn.op != Op::Sub && fn.op != Op::Mul &&
+            fn.op != Op::Div && fn.op != Op::Neg && fn.op != Op::PowI &&
+            fn.op != Op::Pow)
+            return false;  // parameters / x-free specials refuse
+        switch (fn.op) {
+            case Op::Const:
+                out = {{{0, 0}, static_cast<TT>(fn.v)}};
+                return true;
+            case Op::Sin: case Op::Cos: {
+                const int m = multiple(fn.a);
+                if (m == 0) return false;
+                const int am = m < 0 ? -m : m;
+                out.clear();
+                // (c + i s)^am = cos(am L) + i sin(am L)
+                for (int j = 0; j <= am; ++j) {
+                    const TT coef = binom(am, j) *
+                        ((j % 4 == 2 || j % 4 == 3) ? TT(-1) : TT(1));
+                    if (fn.op == Op::Cos) {
+                        if (j % 2 == 0) out[{j, am - j}] += coef;
+                    } else {
+                        if (j % 2 == 1)
+                            out[{j, am - j}] += coef * TT(m < 0 ? -1 : 1);
+                    }
+                }
+                prune(out);
+                return true;
+            }
+            case Op::Tan: {
+                const int m = multiple(fn.a);
+                if (m != 1 && m != -1) return false;
+                out = {{{1, -1}, TT(m)}};
+                return true;
+            }
+            case Op::Neg: {
+                if (!eval(fn.a, out, depth + 1)) return false;
+                for (auto& [k, v] : out) v = -v;
+                return true;
+            }
+            case Op::Add: case Op::Sub: {
+                Mono A, B;
+                if (!eval(fn.a, A, depth + 1) || !eval(fn.b, B, depth + 1))
+                    return false;
+                out = A;
+                const TT s = fn.op == Op::Add ? TT(1) : TT(-1);
+                for (auto& [k, v] : B) out[k] += s * v;
+                prune(out);
+                return out.size() <= 64;
+            }
+            case Op::Mul: case Op::Div: {
+                Mono A, B;
+                if (!eval(fn.a, A, depth + 1) || !eval(fn.b, B, depth + 1))
+                    return false;
+                if (fn.op == Op::Div) {
+                    if (B.size() != 1) return false;  // monomial denom only
+                    const auto [bk, bv] = *B.begin();
+                    if (bv == TT(0)) return false;
+                    out.clear();
+                    for (auto& [k, v] : A) {
+                        const int p = k.first - bk.first;
+                        const int q = k.second - bk.second;
+                        if (p < -20 || p > 20 || q < -20 || q > 20)
+                            return false;
+                        out[{p, q}] += v / bv;
+                    }
+                    prune(out);
+                    return true;
+                }
+                out.clear();
+                for (auto& [ka, va] : A)
+                    for (auto& [kb, vb] : B) {
+                        const int p = ka.first + kb.first;
+                        const int q = ka.second + kb.second;
+                        if (p < -20 || p > 20 || q < -20 || q > 20)
+                            return false;
+                        out[{p, q}] += va * vb;
+                    }
+                prune(out);
+                return out.size() <= 64;
+            }
+            case Op::PowI: case Op::Pow: {
+                long e;
+                if (fn.op == Op::PowI) e = fn.n;
+                else {
+                    if (t[fn.b].op != Op::Const) return false;
+                    const long double ev = t[fn.b].v;
+                    e = std::lround(ev);
+                    if (fabsl(ev - static_cast<long double>(e)) > 1e-12L)
+                        return false;
+                }
+                if (e < -20 || e > 20) return false;
+                Mono A;
+                if (!eval(fn.a, A, depth + 1)) return false;
+                if (e < 0) {
+                    if (A.size() != 1) return false;
+                    const auto [ak, av] = *A.begin();
+                    if (av == TT(0)) return false;
+                    const int p = static_cast<int>(e) * ak.first;
+                    const int q = static_cast<int>(e) * ak.second;
+                    if (p < -20 || p > 20 || q < -20 || q > 20) return false;
+                    TT coef = TT(1);
+                    for (long j = 0; j < -e; ++j) coef /= av;
+                    out = {{{p, q}, coef}};
+                    return true;
+                }
+                out = {{{0, 0}, TT(1)}};
+                for (long j = 0; j < e; ++j) {
+                    Mono P;
+                    for (auto& [ka, va] : out)
+                        for (auto& [kb, vb] : A) {
+                            const int p = ka.first + kb.first;
+                            const int q = ka.second + kb.second;
+                            if (p < -20 || p > 20 || q < -20 || q > 20)
+                                return false;
+                            P[{p, q}] += va * vb;
+                        }
+                    out = P;
+                    prune(out);
+                    if (out.size() > 64) return false;
+                }
+                return true;
+            }
+            default: return false;
+        }
+    };
+    Mono M;
+    if (!eval(i, M, 0) || M.empty()) return NIL;
+    bool anyNeg = false;
+    for (auto& [k, v] : M)
+        if (k.first < 0 || k.second < 0) anyNeg = true;
+    if (!anyNeg) return NIL;  // pure polynomial: Fourier rule's turf
+    // Basis-term accumulator: coef * num / denBase^denPow.
+    struct BTerm { TT coef; Id num; Id denBase; int denPow; };
+    std::map<std::string, BTerm> acc;
+    Id L = mul(C(a0), X);
+    if (b0 != TT(0)) L = add(L, C(b0));
+    const Id sN = mk(Op::Sin, L), cN = mk(Op::Cos, L);
+    const Id tanN = mk(Op::Tan, L), cotN = dv(cN, sN);
+    auto addB = [&](const std::string& key, TT coef, Id num,
+                    Id denBase, int denPow) {
+        if (coef == TT(0)) return;
+        auto it = acc.find(key);
+        if (it == acc.end()) acc[key] = {coef, num, denBase, denPow};
+        else it->second.coef += coef;
+    };
+    const TT ia = TT(1) / a0;  // 1/a; the x term is NOT divided
+    std::function<void(int, int, TT)> integMono = [&](int p, int q, TT coef) {
+        if (coef == TT(0)) return;
+        if (p == 0 && q == 0) { addB("x", coef, X, NIL, 0); return; }
+        if (p > 0 && p % 2 == 1) {  // u = cos L
+            const int h = (p - 1) / 2;
+            for (int j = 0; j <= h; ++j) {
+                const TT cc = -coef * ia * binom(h, j) *
+                              (j % 2 ? TT(-1) : TT(1));
+                const int e = q + 2 * j;  // integrand u^e du
+                if (e == -1) addB("lnc", cc, lnAbs(cN), NIL, 0);
+                else if (e >= 0)
+                    addB("c" + std::to_string(e + 1), cc / TT(e + 1),
+                         ipw(cN, e + 1), NIL, 0);
+                else
+                    addB("c" + std::to_string(e + 1), cc / TT(e + 1),
+                         cst(1), cN, -(e + 1));
+            }
+            return;
+        }
+        if (q > 0 && q % 2 == 1) {  // u = sin L
+            const int h = (q - 1) / 2;
+            for (int j = 0; j <= h; ++j) {
+                const TT cc = coef * ia * binom(h, j) *
+                              (j % 2 ? TT(-1) : TT(1));
+                const int e = p + 2 * j;
+                if (e == -1) addB("lns", cc, lnAbs(sN), NIL, 0);
+                else if (e >= 0)
+                    addB("s" + std::to_string(e + 1), cc / TT(e + 1),
+                         ipw(sN, e + 1), NIL, 0);
+                else
+                    addB("s" + std::to_string(e + 1), cc / TT(e + 1),
+                         cst(1), sN, -(e + 1));
+            }
+            return;
+        }
+        if (p < 0 && p % 2 != 0 && q < 0 && q % 2 != 0) {
+            if (p == -1 && q == -1) {
+                addB("lntan", coef * ia, lnAbs(tanN), NIL, 0);
+                return;
+            }
+            const int k = (-p - 1) / 2, jj = (-q - 1) / 2;
+            for (int t2 = 0; t2 <= k + jj; ++t2)
+                integMono(2 * (t2 - k) - 1, 2 * (k - t2) - 1,
+                          coef * binom(k + jj, t2));
+            return;
+        }
+        if (p < 0 && p % 2 != 0 && q < 0) {  // q even < 0: (s^2+c^2) trick
+            const int k = (-p - 1) / 2, jj = -q / 2;
+            for (int t2 = 0; t2 <= k + jj; ++t2)
+                integMono(2 * (t2 - k) - 1, 2 * (k - t2),
+                          coef * binom(k + jj, t2));
+            return;
+        }
+        if (q < 0 && q % 2 != 0 && p < 0) {  // p even < 0: (s^2+c^2) trick
+            const int k = -p / 2, jj = (-q - 1) / 2;
+            for (int t2 = 0; t2 <= k + jj; ++t2)
+                integMono(2 * (t2 - k), 2 * (k - t2) - 1,
+                          coef * binom(k + jj, t2));
+            return;
+        }
+        if (p < 0 && p % 2 != 0) {  // q even >= 0: csc^(odd) sum
+            const int h = q / 2;
+            for (int j = 0; j <= h; ++j) {
+                const TT cc = coef * binom(h, j) * (j % 2 ? TT(-1) : TT(1));
+                const int pp = p + 2 * j;  // sin^pp, pp odd
+                if (pp > 0) { integMono(pp, 0, cc); continue; }
+                // csc^(2k+1), k = (-pp-1)/2: reduction to ln|tan(L/2)|
+                TT w = cc;
+                for (int k = (-pp - 1) / 2; k >= 1; --k) {
+                    addB("cs" + std::to_string(2 * k),
+                         -w * ia / TT(2 * k), cN, sN, 2 * k);
+                    w = w * TT(2 * k - 1) / TT(2 * k);
+                }
+                Id half = mul(cst(0.5L), L);
+                addB("lntanhalf", w * ia, lnAbs(mk(Op::Tan, half)), NIL, 0);
+            }
+            return;
+        }
+        if (q < 0 && q % 2 != 0) {  // p even >= 0: sec^(odd) sum
+            const int h = p / 2;
+            for (int j = 0; j <= h; ++j) {
+                const TT cc = coef * binom(h, j) * (j % 2 ? TT(-1) : TT(1));
+                const int qq = q + 2 * j;  // cos^qq, qq odd
+                if (qq > 0) { integMono(0, qq, cc); continue; }
+                TT w = cc;
+                for (int k = (-qq - 1) / 2; k >= 1; --k) {
+                    addB("sc" + std::to_string(2 * k),
+                         w * ia / TT(2 * k), sN, cN, 2 * k);
+                    w = w * TT(2 * k - 1) / TT(2 * k);
+                }
+                addB("lnsec", w * ia,
+                     lnAbs(dv(add(cst(1), sN), cN)), NIL, 0);
+            }
+            return;
+        }
+        // p, q both even from here.
+        if (p < 0 && q < 0) {
+            const int k = -p / 2, jj = -q / 2;
+            for (int t2 = 0; t2 <= k + jj - 1; ++t2)
+                integMono(2 * (t2 - k), 2 * (k - t2 - 1),
+                          coef * binom(k + jj - 1, t2));
+            return;
+        }
+        if (p < 0) {  // q >= 0 even: csc^(even) -> poly in cot L
+            const int h = q / 2;
+            for (int j = 0; j <= h; ++j) {
+                const TT cc = coef * binom(h, j) * (j % 2 ? TT(-1) : TT(1));
+                const int pp = p + 2 * j;  // sin^pp, pp even
+                if (pp >= 0) { integMono(pp, 0, cc); continue; }
+                const int k = -pp / 2;  // csc^(2k) = (1+cot^2)^(k-1) csc^2
+                for (int t2 = 0; t2 <= k - 1; ++t2)
+                    addB("cot" + std::to_string(2 * t2 + 1),
+                         -cc * ia * binom(k - 1, t2) / TT(2 * t2 + 1),
+                         ipw(cotN, 2 * t2 + 1), NIL, 0);
+            }
+            return;
+        }
+        if (q < 0) {  // p >= 0 even: sec^(even) -> poly in tan L
+            const int h = p / 2;
+            for (int j = 0; j <= h; ++j) {
+                const TT cc = coef * binom(h, j) * (j % 2 ? TT(-1) : TT(1));
+                const int qq = q + 2 * j;  // cos^qq, qq even
+                if (qq >= 0) { integMono(0, qq, cc); continue; }
+                const int k = -qq / 2;  // sec^(2k) = (1+tan^2)^(k-1) sec^2
+                for (int t2 = 0; t2 <= k - 1; ++t2)
+                    addB("tan" + std::to_string(2 * t2 + 1),
+                         cc * ia * binom(k - 1, t2) / TT(2 * t2 + 1),
+                         ipw(tanN, 2 * t2 + 1), NIL, 0);
+            }
+            return;
+        }
+        // p, q >= 0 even: expand cos^q, sin^(even) reduction.
+        const int h = q / 2;
+        for (int j = 0; j <= h; ++j) {
+            const TT cc = coef * binom(h, j) * (j % 2 ? TT(-1) : TT(1));
+            const int m = (p + 2 * j) / 2;  // sin^(2m)
+            TT w = cc;
+            for (int t2 = m; t2 >= 1; --t2) {
+                addB("soddc" + std::to_string(2 * t2 - 1),
+                     -w * ia / TT(2 * t2), mul(ipw(sN, 2 * t2 - 1), cN),
+                     NIL, 0);
+                w = w * TT(2 * t2 - 1) / TT(2 * t2);
+            }
+            addB("x", w, X, NIL, 0);
+        }
+    };
+    for (auto& [k, v] : M) integMono(k.first, k.second, v);
+    TT scale = TT(0);
+    for (auto& [k, v] : acc) scale = std::max(scale, std::abs(v.coef));
+    if (!(scale > TT(0)) || !std::isfinite(static_cast<double>(scale)))
+        return NIL;
+    const TT drop = scale * (sizeof(TT) > 8 ? TT(1e-17L) : TT(1e-14));
+    Id res = NIL;
+    for (auto& [k, v] : acc) {
+        if (std::abs(v.coef) <= drop) continue;
+        Id term = mul(C(v.coef), v.num);
+        if (v.denPow > 0) term = dv(term, ipw(v.denBase, v.denPow));
+        res = res == NIL ? term : add(res, term);
+    }
+    if (res == NIL) return cst(0);
+    return res;
+}
+
+// Rational functions of sin/cos of one angle, derivative
+// substitution decomposition (round 531, grade-A hunt).  The
+// integrand is read as P(s,c)/Q(s,c), s = sin L, c = cos L,
+// L = a*x+b (atoms sin/cos/tan of integer multiples of L expanded
+// as in round 530; tan only at multiple +-1).  Writing, for
+// u = cos L (resp. sin L) and o = sin L (resp. cos L),
+//   P = A1(u) + o*B1(u),  Q = A2(u) + o*B2(u)   (o^2 = 1-u^2),
+// the conjugate trick gives
+//   P/Q = U(u)/D(u) + o*V(u)/D(u),
+//   D = A2^2-(1-u^2)B2^2, U = A1*A2-(1-u^2)B1*B2, V = B1*A2-A1*B2,
+// after cancelling gcd(U,V,D).  The o*V/D part is a plain rational
+// integral under u = cos L (du = -a*o dx) or u = sin L
+// (du = a*o dx); the U/D part is accepted only when it is a
+// Laurent polynomial in u (D a monomial after cancellation),
+// whose terms are monomials in sin/cos handled by rounds 529/530;
+// a Laurent part with negative powers is accepted only when
+// u = 0 is a genuine pole of the integrand at both o = +-1
+// points, else the printed form would carry a spurious
+// singularity where the parts cancel (sec-tan at L = pi/2).
+// This covers sin(L)/(2-3cos L), cos(L)/(4+-9sin^2 L),
+// cos^2(L)/cos(3L) = cos(L)/(1-4sin^2 L) after cancellation,
+// sin(L)/sin(4L), cos(L)/sin(3L) etc., which previously fell to
+// the bloated Weierstrass t=tan(L/2) form.  Both orientations are
+// scored (pure o*R(u) first, then smaller denominator degree) and
+// only the winner is built, so no spurious conditions register.
+// Domain/branch: valid on any interval where the integrand is
+// defined; the rational part's log/atan terms are in u = sin/cos
+// L (no tan(L/2) jump), the Laurent part is singular exactly
+// where its monomials are.  Refuses: monomial denominator
+// (round 530 turf), pure polynomial (round 529), U/D not Laurent
+// in either orientation (e.g. 1/(2+3cos^2 L), 1/(2+sin L) stay
+// with the older rules), fractional powers, hyperbolic,
+// parameters, x/exp factors, incommensurate angles, large degrees.
+template <typename TT> inline Id Engine::trigRatDecompAntiderT(Id i, int depth) {
+    using Mono = std::map<std::pair<int, int>, TT>;  // (p,q) -> coef
+    using Poly = std::vector<TT>;
+    struct RatM { Mono N, D; };
+    auto C = [this](TT v) { return cst(static_cast<long double>(v)); };
+    // Pass 1: collect atoms, fix base angle L (smallest |a|).
+    TT a0 = TT(0), b0 = TT(0);
+    bool haveBase = false;
+    std::function<bool(Id, int)> collect = [&](Id f, int depth2) -> bool {
+        if (depth2 > 64) return false;
+        const Node fn = t[f];
+        switch (fn.op) {
+            case Op::Sin: case Op::Cos: case Op::Tan: {
+                TT a, b;
+                if (!linT<TT>(fn.a, a, b) || a == TT(0)) return false;
+                if (!haveBase || fabsl(static_cast<long double>(a)) <
+                                     fabsl(static_cast<long double>(a0))) {
+                    haveBase = true; a0 = a; b0 = b;
+                }
+                return true;
+            }
+            case Op::Const: return true;
+            case Op::Add: case Op::Sub: case Op::Mul: case Op::Div:
+                return collect(fn.a, depth2 + 1) && collect(fn.b, depth2 + 1);
+            case Op::Neg: case Op::PowI:
+                return collect(fn.a, depth2 + 1);
+            case Op::Pow:
+                return collect(fn.a, depth2 + 1) && t[fn.b].op == Op::Const;
+            default: return !fn.hasX && !fn.hasY;
+        }
+    };
+    if (!collect(i, 0) || !haveBase) return NIL;
+    auto multiple = [&](Id arg) -> int {
+        TT a, b;
+        if (!linT<TT>(arg, a, b)) return 0;
+        const long double r = static_cast<long double>(a / a0);
+        const long m = std::lround(r);
+        if (m == 0 || m < -12 || m > 12) return 0;
+        const long double tol = 1e-12L;
+        if (fabsl(r - static_cast<long double>(m)) > tol) return 0;
+        if (fabsl(static_cast<long double>(b) -
+                  static_cast<long double>(m) * static_cast<long double>(b0)) >
+            tol * (1.0L + fabsl(static_cast<long double>(b)))) return 0;
+        return static_cast<int>(m);
+    };
+    auto binom = [](int n, int k) -> TT {
+        TT r = TT(1);
+        for (int j = 1; j <= k; ++j) r = r * TT(n - k + j) / TT(j);
+        return r;
+    };
+    auto prune = [](Mono& m) {
+        for (auto it = m.begin(); it != m.end();)
+            if (it->second == TT(0)) it = m.erase(it); else ++it;
+    };
+    auto mulMono = [&](const Mono& A, const Mono& B, Mono& out) -> bool {
+        out.clear();
+        for (auto& [ka, va] : A)
+            for (auto& [kb, vb] : B) {
+                const int p = ka.first + kb.first;
+                const int q = ka.second + kb.second;
+                if (p < -16 || p > 16 || q < -16 || q > 16) return false;
+                out[{p, q}] += va * vb;
+            }
+        prune(out);
+        return out.size() <= 96;
+    };
+    auto addMono = [&](const Mono& A, const Mono& B, TT sgn, Mono& out) -> bool {
+        out = A;
+        for (auto& [k, v] : B) out[k] += sgn * v;
+        prune(out);
+        return out.size() <= 96;
+    };
+    // Pass 2: evaluate as a rational function in s = sin L, c = cos L.
+    std::function<bool(Id, RatM&, int)> eval =
+        [&](Id f, RatM& out, int depth2) -> bool {
+        if (depth2 > 64) return false;
+        const Node fn = t[f];
+        if (!fn.hasX && !fn.hasY && fn.op != Op::Const &&
+            fn.op != Op::Add && fn.op != Op::Sub && fn.op != Op::Mul &&
+            fn.op != Op::Div && fn.op != Op::Neg && fn.op != Op::PowI &&
+            fn.op != Op::Pow)
+            return false;  // parameters / x-free specials refuse
+        switch (fn.op) {
+            case Op::Const:
+                if (fn.v == 0.0L) return false;
+                out = RatM{{{{0, 0}, static_cast<TT>(fn.v)}},
+                           {{{0, 0}, TT(1)}}};
+                return true;
+            case Op::Sin: case Op::Cos: {
+                const int m = multiple(fn.a);
+                if (m == 0) return false;
+                const int am = m < 0 ? -m : m;
+                Mono num;
+                for (int j = 0; j <= am; ++j) {
+                    const TT coef = binom(am, j) *
+                        ((j % 4 == 2 || j % 4 == 3) ? TT(-1) : TT(1));
+                    if (fn.op == Op::Cos) {
+                        if (j % 2 == 0) num[{j, am - j}] += coef;
+                    } else {
+                        if (j % 2 == 1)
+                            num[{j, am - j}] += coef * TT(m < 0 ? -1 : 1);
+                    }
+                }
+                prune(num);
+                out = RatM{num, {{{0, 0}, TT(1)}}};
+                return !num.empty();
+            }
+            case Op::Tan: {
+                const int m = multiple(fn.a);
+                if (m != 1 && m != -1) return false;
+                out = RatM{{{{1, 0}, TT(m)}}, {{{0, 1}, TT(1)}}};
+                return true;
+            }
+            case Op::Neg: {
+                if (!eval(fn.a, out, depth2 + 1)) return false;
+                for (auto& [k, v] : out.N) v = -v;
+                return true;
+            }
+            case Op::Add: case Op::Sub: {
+                RatM A, B;
+                if (!eval(fn.a, A, depth2 + 1) || !eval(fn.b, B, depth2 + 1))
+                    return false;
+                Mono t1, t2;
+                if (!mulMono(A.N, B.D, t1) || !mulMono(B.N, A.D, t2) ||
+                    !addMono(t1, t2, fn.op == Op::Add ? TT(1) : TT(-1),
+                             out.N) ||
+                    !mulMono(A.D, B.D, out.D))
+                    return false;
+                return !out.N.empty() && !out.D.empty();
+            }
+            case Op::Mul: case Op::Div: {
+                RatM A, B;
+                if (!eval(fn.a, A, depth2 + 1) || !eval(fn.b, B, depth2 + 1))
+                    return false;
+                if (fn.op == Op::Div) std::swap(B.N, B.D);
+                return mulMono(A.N, B.N, out.N) && mulMono(A.D, B.D, out.D) &&
+                       !out.N.empty() && !out.D.empty();
+            }
+            case Op::PowI: case Op::Pow: {
+                long e;
+                if (fn.op == Op::PowI) e = fn.n;
+                else {
+                    if (t[fn.b].op != Op::Const) return false;
+                    const long double ev = t[fn.b].v;
+                    e = std::lround(ev);
+                    if (fabsl(ev - static_cast<long double>(e)) > 1e-12L)
+                        return false;
+                }
+                if (e < -12 || e > 12) return false;
+                RatM A;
+                if (!eval(fn.a, A, depth2 + 1)) return false;
+                if (e < 0) { std::swap(A.N, A.D); e = -e; }
+                out = RatM{{{{0, 0}, TT(1)}}, {{{0, 0}, TT(1)}}};
+                for (long j = 0; j < e; ++j) {
+                    Mono nN, nD;
+                    if (!mulMono(out.N, A.N, nN) || !mulMono(out.D, A.D, nD))
+                        return false;
+                    out.N = nN; out.D = nD;
+                }
+                return !out.N.empty() && !out.D.empty();
+            }
+            default: return false;
+        }
+    };
+    RatM R;
+    if (!eval(i, R, 0)) return NIL;
+    // Clear negative exponents: P, Q polynomials in s, c.
+    int shP = 0, shQ = 0;
+    for (auto& [k, v] : R.N) {
+        shP = std::max(shP, -k.first);
+        shQ = std::max(shQ, -k.second);
+    }
+    for (auto& [k, v] : R.D) {
+        shP = std::max(shP, -k.first);
+        shQ = std::max(shQ, -k.second);
+    }
+    Mono P, Q;
+    for (auto& [k, v] : R.N) P[{k.first + shP, k.second + shQ}] = v;
+    for (auto& [k, v] : R.D) Q[{k.first + shP, k.second + shQ}] = v;
+    if (Q.size() <= 1) return NIL;  // monomial denom: rounds 529/530
+    int degP = 0, degQ = 0;
+    for (auto& [k, v] : P) degP = std::max(degP, k.first + k.second);
+    for (auto& [k, v] : Q) degQ = std::max(degQ, k.first + k.second);
+    if (degP > 16 || degQ > 16) return NIL;
+    // Polynomial helpers in u.
+    auto norm = [](Poly& p) {
+        ptrim<TT>(p);
+        if (p.empty()) p = {TT(0)};
+    };
+    auto clean = [&](Poly& p) {
+        TT mx = TT(0);
+        for (TT v : p) mx = std::max(mx, std::abs(v));
+        if (mx > TT(0))
+            for (TT& v : p)
+                if (std::abs(v) <= mx * TT(1e-13L)) v = TT(0);
+        norm(p);
+    };
+    // F(s,c) = A(u) + o*B(u); orient 0: u = cos, o = sin;
+    // orient 1: u = sin, o = cos.
+    auto split = [&](const Mono& F, int orient, Poly& A, Poly& B) {
+        A = {TT(0)};
+        B = {TT(0)};
+        for (auto& [k, v] : F) {
+            const int po = orient == 0 ? k.first : k.second;   // o exponent
+            const int pu = orient == 0 ? k.second : k.first;   // u exponent
+            const int h = po / 2;
+            Poly term(pu + 2 * h + 1, TT(0));
+            for (int j = 0; j <= h; ++j)
+                term[static_cast<std::size_t>(pu + 2 * j)] +=
+                    v * binom(h, j) * (j % 2 ? TT(-1) : TT(1));
+            Poly& dst = (po % 2 == 0) ? A : B;
+            dst = paddsub<TT>(dst, term, TT(1));
+        }
+        clean(A);
+        clean(B);
+    };
+    struct Cand {
+        int orient;
+        Poly U, V, D;
+        int score;
+    };
+    std::vector<Cand> cands;
+    for (int orient = 0; orient < 2; ++orient) {
+        Poly A1, B1, A2, B2;
+        split(P, orient, A1, B1);
+        split(Q, orient, A2, B2);
+        const Poly oneMinusU2{TT(1), TT(0), TT(-1)};
+        Poly D = paddsub<TT>(pmul<TT>(A2, A2),
+                             pmul<TT>(oneMinusU2, pmul<TT>(B2, B2)), TT(-1));
+        Poly U = paddsub<TT>(pmul<TT>(A1, A2),
+                             pmul<TT>(oneMinusU2, pmul<TT>(B1, B2)), TT(-1));
+        Poly V = paddsub<TT>(pmul<TT>(B1, A2), pmul<TT>(A1, B2), TT(-1));
+        clean(D); clean(U); clean(V);
+        if (pzero<TT>(D)) continue;
+        // Cancel gcd(U, V, D) (skipping zero entries).
+        Poly g;
+        bool haveG = false;
+        for (const Poly* pp : {&U, &V, &D}) {
+            if (pzero<TT>(*pp)) continue;
+            if (!haveG) { g = *pp; haveG = true; }
+            else {
+                Poly ng = polyGCDT<TT>(g, *pp);
+                if (ng.empty()) { haveG = false; break; }
+                g = ng;
+            }
+        }
+        if (!haveG) continue;
+        if (g.size() > 1) {
+            bool ok = true;
+            for (Poly* pp : {&U, &V, &D}) {
+                if (pzero<TT>(*pp)) continue;
+                auto qr = polyDivModT<TT>(*pp, g);
+                const TT sc = std::max(polyNormT<TT>(*pp), TT(1));
+                if (!pzero<TT>(qr.second) &&
+                    polyNormT<TT>(qr.second) > TT(1e-9L) * sc)
+                    ok = false;
+                *pp = qr.first;
+                clean(*pp);
+            }
+            if (!ok || pzero<TT>(D)) continue;
+        }
+        const bool uZero = pzero<TT>(U);
+        const bool vZero = pzero<TT>(V);
+        if (uZero && vZero) continue;
+        if (D.size() > 10 || V.size() > 12 || U.size() > 14) continue;
+        if (!uZero) {
+            // U/D must be Laurent in u: D a single monomial.
+            int nz = 0;
+            for (TT v : D) if (v != TT(0)) ++nz;
+            if (nz != 1) continue;
+        }
+        // Spurious-pole guard: a Laurent part with negative powers
+        // (or a V/D pole at u = 0) makes the printed F singular at
+        // u = 0, where the two parts may cancel (csc-cot for
+        // 1/(1+cos L), sec-tan for sin L/(1+sin L)): definite
+        // integrals ending exactly there (L = pi/2) then break.
+        // Accept only when u = 0 is a genuine pole of the integrand
+        // at both o = +-1 points (Q = 0 at both); the pure o*V/D
+        // part needs no guard (oddness forces genuine poles).
+        bool laurentNeg = false;
+        if (!uZero) {
+            int k = 0;
+            for (std::size_t j = 0; j < D.size(); ++j)
+                if (D[j] != TT(0)) k = static_cast<int>(j);
+            for (std::size_t j = 0; j < U.size(); ++j)
+                if (U[j] != TT(0) && static_cast<int>(j) < k)
+                    laurentNeg = true;
+        }
+        if (laurentNeg || (!vZero && D[0] == TT(0))) {
+            TT qscale = TT(0);
+            for (auto& [kk, v] : Q) qscale += std::abs(v);
+            bool genuine = true;
+            for (TT oSign : {TT(1), TT(-1)}) {
+                TT val = TT(0);
+                for (auto& [kk, v] : Q) {
+                    const int po = orient == 0 ? kk.first : kk.second;
+                    const int pu = orient == 0 ? kk.second : kk.first;
+                    if (pu > 0) continue;  // u = 0 factor
+                    val += v * (po % 2 == 0 ? TT(1) : oSign);
+                }
+                if (std::abs(val) > qscale * TT(1e-12L)) genuine = false;
+            }
+            if (!genuine) continue;
+        }
+        // A Laurent part with many terms tends to print fatter
+        // than the Weierstrass form it replaces (measured:
+        // (2+3sin L)/(sin L (1-cos L)) 16 -> 23 leaves); cap it.
+        if (!uZero) {
+            int terms = 0;
+            for (TT v : U) if (v != TT(0)) ++terms;
+            if (terms > 1) continue;
+        }
+        int score = (uZero ? 0 : 100) +
+                    static_cast<int>(D.size()) * 4 +
+                    static_cast<int>(V.size()) +
+                    static_cast<int>(U.size());
+        // V proportional to D' integrates to a single ln|D| term:
+        // prefer that orientation (sin(2L)/(4+9sin^2 L) via
+        // u = sin L, not the two-log u = cos L form).
+        if (!vZero && D.size() > 1) {
+            Poly Dp(D.size() - 1, TT(0));
+            for (std::size_t j = 1; j < D.size(); ++j)
+                Dp[j - 1] = D[j] * TT(static_cast<long>(j));
+            clean(Dp);
+            const TT sc = std::max(polyNormT<TT>(V), polyNormT<TT>(Dp));
+            bool prop = sc > TT(0);
+            TT r = TT(0);
+            bool haveR = false;
+            for (std::size_t j = 0; prop && j < std::max(V.size(), Dp.size()); ++j) {
+                const TT vv = j < V.size() ? V[j] : TT(0);
+                const TT dd = j < Dp.size() ? Dp[j] : TT(0);
+                if (!haveR && dd != TT(0)) { r = vv / dd; haveR = true; }
+                if (std::abs(vv - r * dd) > sc * TT(1e-12L)) prop = false;
+            }
+            if (!haveR) prop = false;
+            if (prop && r != TT(0)) score -= 50;
+        }
+        cands.push_back(Cand{orient, U, V, D, score});
+    }
+    if (cands.empty()) return NIL;
+    std::sort(cands.begin(), cands.end(),
+              [](const Cand& x, const Cand& y) { return x.score < y.score; });
+    const Cand& cd = cands[0];
+    Id L = mul(C(a0), X);
+    if (b0 != TT(0)) L = add(L, C(b0));
+    const Id uNode = mk(cd.orient == 0 ? Op::Cos : Op::Sin, L);
+    Id res = NIL;
+    if (!pzero<TT>(cd.U)) {
+        // Laurent part: sum coef * u^m, integrated by rounds 529/530
+        // (antider already accounts for L = a0*x+b0).
+        int k = 0;
+        TT dc = TT(0);
+        for (std::size_t j = 0; j < cd.D.size(); ++j)
+            if (cd.D[j] != TT(0)) { k = static_cast<int>(j); dc = cd.D[j]; }
+        if (dc == TT(0) || k > 12) return NIL;
+        Id node = NIL;
+        for (std::size_t j = 0; j < cd.U.size(); ++j) {
+            if (cd.U[j] == TT(0)) continue;
+            const int m = static_cast<int>(j) - k;
+            Id term = mul(C(cd.U[j] / dc),
+                          m >= 0 ? ipw(uNode, m)
+                                 : dv(cst(1), ipw(uNode, -m)));
+            node = node == NIL ? term : add(node, term);
+        }
+        if (node == NIL) return NIL;
+        const Id F = antider(node, depth + 1);
+        if (F == NIL) return NIL;
+        res = F;
+    }
+    if (!pzero<TT>(cd.V)) {
+        // o*V(u)/D(u): du = (orient 0 ? -a0 : a0) * o dx.
+        Poly N = cd.V;
+        const TT scale = (cd.orient == 0 ? TT(-1) : TT(1)) / a0;
+        for (TT& v : N) v *= scale;
+        Id G;
+        // V = r*D' exactly: single ln|D(u)| term, leaner than the
+        // partial-fraction split ratIntegrate would print for real
+        // roots of D (sin(2L)/(4+9sin^2 L) -> (1/9)ln|4+9sin^2 L|).
+        bool propDone = false;
+        if (cd.D.size() > 1) {
+            Poly Dp(cd.D.size() - 1, TT(0));
+            for (std::size_t j = 1; j < cd.D.size(); ++j)
+                Dp[j - 1] = cd.D[j] * TT(static_cast<long>(j));
+            const TT sc = std::max(polyNormT<TT>(cd.V), polyNormT<TT>(Dp));
+            bool prop = sc > TT(0);
+            TT r = TT(0);
+            bool haveR = false;
+            for (std::size_t j = 0; prop && j < std::max(cd.V.size(), Dp.size()); ++j) {
+                const TT vv = j < cd.V.size() ? cd.V[j] : TT(0);
+                const TT dd = j < Dp.size() ? Dp[j] : TT(0);
+                if (!haveR && dd != TT(0)) { r = vv / dd; haveR = true; }
+                if (std::abs(vv - r * dd) > sc * TT(1e-12L)) prop = false;
+            }
+            if (!haveR) prop = false;
+            if (prop && r != TT(0)) {
+                Id dNode = NIL;
+                for (std::size_t j = 0; j < cd.D.size(); ++j) {
+                    if (cd.D[j] == TT(0)) continue;
+                    Id term = mul(C(cd.D[j]), ipw(uNode, static_cast<int>(j)));
+                    dNode = dNode == NIL ? term : add(dNode, term);
+                }
+                G = mul(C(scale * r), lnAbs(dNode));
+                propDone = true;
+            }
+        }
+        if (propDone) {
+            res = res == NIL ? G : add(res, G);
+            return res;
+        }
+        if (cd.D.size() == 1) {
+            Poly Nc = N;
+            for (TT& v : Nc) v /= cd.D[0];
+            G = fromCoefT<TT>(Nc, 1);
+        } else {
+            G = ratIntegrateT<TT>(N, cd.D);
+        }
+        if (G == NIL) return NIL;
+        std::unordered_map<Id, Id> memo;
+        const Id F = substX(G, uNode, memo);
+        if (F == NIL) return NIL;
+        res = res == NIL ? F : add(res, F);
+    }
+    return res;
+}
+
+// Even rational functions of sin/cos of one angle via t = tan(L)
+// (round 532, grade-A hunt).  The integrand is read as P(s,c)/Q(s,c),
+// s = sin L, c = cos L, L = a*x+b (atoms sin/cos/tan of integer
+// multiples of L expanded as in rounds 530/531; tan only at
+// multiple +-1).  When every monomial of P has the same total-degree
+// parity and every monomial of Q has that same parity, the ratio is
+// invariant under L -> L+pi, hence a rational function of t = tan L:
+// s^p*c^q = t^p*c^(p+q) and c^2 = 1/(1+t^2), so with H_F the max of
+// (deg-parity)/2 over the monomials of F,
+//   P/Q = [P1(t)/(1+t^2)^H_P] / [Q1(t)/(1+t^2)^H_Q]
+// (the common c^parity factor cancels), and dx = dt/(a*(1+t^2)).
+// This covers 1/(2+3cos^2 L), 1/(4-3cos^2 L+5sin^2 L),
+// sin^2 L/cos(2L) and sin(2L)/(cos^4 L+sin^4 L), which fell to the
+// bloated Weierstrass t=tan(L/2) form (45/40/42/33 leaves) or to the
+// round-531 decomposition.  Lean integration of the t-rational:
+// N odd / D even substitutes w = t^2 (sin(2L)/(cos^4+sin^4) becomes
+// (1/2)*atan(tan^2 L), continuous across L = pi/2, no jump term);
+// a quadratic denominator gets the textbook ln/atan/log form with
+// no tiny partial-fraction residues; anything else goes through
+// ratIntegrateT.  The atan(tan L) jump at L = pi/2 mod pi is
+// cancelled by the floor correction of round 430, so definite
+// integrals across pi/2 are correct where the integrand is smooth;
+// log/polynomial singularities in t occur only where the integrand
+// itself has a pole (t -> infinity with a non-vanishing log or
+// polynomial part forces the integrand to blow up at cos L = 0).
+// Domain/branch: valid on any interval where the integrand is
+// defined; logs use ln|.|.  Refuses: monomial or constant Q
+// (rounds 529/530 turf), mixed parity (round 531 / Weierstrass
+// turf), fractional powers, hyperbolic, parameters, x/exp factors,
+// incommensurate angles, a repeated (1+t^2) denominator factor
+// (repeated +-i root, as in round 380), large degrees.
+template <typename TT> inline Id Engine::trigEvenRatAntiderT(Id i, bool wOnly) {
+    using Mono = std::map<std::pair<int, int>, TT>;  // (p,q) -> coef
+    using Poly = std::vector<TT>;
+    struct RatM { Mono N, D; };
+    auto C = [this](TT v) { return cst(static_cast<long double>(v)); };
+    // Pass 1: collect atoms, fix base angle L (smallest |a|).
+    TT a0 = TT(0), b0 = TT(0);
+    bool haveBase = false;
+    std::function<bool(Id, int)> collect = [&](Id f, int depth2) -> bool {
+        if (depth2 > 64) return false;
+        const Node fn = t[f];
+        switch (fn.op) {
+            case Op::Sin: case Op::Cos: case Op::Tan: {
+                TT a, b;
+                if (!linT<TT>(fn.a, a, b) || a == TT(0)) return false;
+                if (!haveBase || fabsl(static_cast<long double>(a)) <
+                                     fabsl(static_cast<long double>(a0))) {
+                    haveBase = true; a0 = a; b0 = b;
+                }
+                return true;
+            }
+            case Op::Const: return true;
+            case Op::Add: case Op::Sub: case Op::Mul: case Op::Div:
+                return collect(fn.a, depth2 + 1) && collect(fn.b, depth2 + 1);
+            case Op::Neg: case Op::PowI:
+                return collect(fn.a, depth2 + 1);
+            case Op::Pow:
+                return collect(fn.a, depth2 + 1) && t[fn.b].op == Op::Const;
+            default: return !fn.hasX && !fn.hasY;
+        }
+    };
+    if (!collect(i, 0) || !haveBase) return NIL;
+    auto multiple = [&](Id arg) -> int {
+        TT a, b;
+        if (!linT<TT>(arg, a, b)) return 0;
+        const long double r = static_cast<long double>(a / a0);
+        const long m = std::lround(r);
+        if (m == 0 || m < -12 || m > 12) return 0;
+        const long double tol = 1e-12L;
+        if (fabsl(r - static_cast<long double>(m)) > tol) return 0;
+        if (fabsl(static_cast<long double>(b) -
+                  static_cast<long double>(m) * static_cast<long double>(b0)) >
+            tol * (1.0L + fabsl(static_cast<long double>(b)))) return 0;
+        return static_cast<int>(m);
+    };
+    auto binom = [](int n, int k) -> TT {
+        TT r = TT(1);
+        for (int j = 1; j <= k; ++j) r = r * TT(n - k + j) / TT(j);
+        return r;
+    };
+    auto prune = [](Mono& m) {
+        for (auto it = m.begin(); it != m.end();)
+            if (it->second == TT(0)) it = m.erase(it); else ++it;
+    };
+    auto mulMono = [&](const Mono& A, const Mono& B, Mono& out) -> bool {
+        out.clear();
+        for (auto& [ka, va] : A)
+            for (auto& [kb, vb] : B) {
+                const int p = ka.first + kb.first;
+                const int q = ka.second + kb.second;
+                if (p < -16 || p > 16 || q < -16 || q > 16) return false;
+                out[{p, q}] += va * vb;
+            }
+        prune(out);
+        return out.size() <= 96;
+    };
+    auto addMono = [&](const Mono& A, const Mono& B, TT sgn, Mono& out) -> bool {
+        out = A;
+        for (auto& [k, v] : B) out[k] += sgn * v;
+        prune(out);
+        return out.size() <= 96;
+    };
+    // Pass 2: evaluate as a rational function in s = sin L, c = cos L.
+    std::function<bool(Id, RatM&, int)> eval =
+        [&](Id f, RatM& out, int depth2) -> bool {
+        if (depth2 > 64) return false;
+        const Node fn = t[f];
+        if (!fn.hasX && !fn.hasY && fn.op != Op::Const &&
+            fn.op != Op::Add && fn.op != Op::Sub && fn.op != Op::Mul &&
+            fn.op != Op::Div && fn.op != Op::Neg && fn.op != Op::PowI &&
+            fn.op != Op::Pow)
+            return false;  // parameters / x-free specials refuse
+        switch (fn.op) {
+            case Op::Const:
+                if (fn.v == 0.0L) return false;
+                out = RatM{{{{0, 0}, static_cast<TT>(fn.v)}},
+                           {{{0, 0}, TT(1)}}};
+                return true;
+            case Op::Sin: case Op::Cos: {
+                const int m = multiple(fn.a);
+                if (m == 0) return false;
+                const int am = m < 0 ? -m : m;
+                Mono num;
+                for (int j = 0; j <= am; ++j) {
+                    const TT coef = binom(am, j) *
+                        ((j % 4 == 2 || j % 4 == 3) ? TT(-1) : TT(1));
+                    if (fn.op == Op::Cos) {
+                        if (j % 2 == 0) num[{j, am - j}] += coef;
+                    } else {
+                        if (j % 2 == 1)
+                            num[{j, am - j}] += coef * TT(m < 0 ? -1 : 1);
+                    }
+                }
+                prune(num);
+                out = RatM{num, {{{0, 0}, TT(1)}}};
+                return !num.empty();
+            }
+            case Op::Tan: {
+                const int m = multiple(fn.a);
+                if (m != 1 && m != -1) return false;
+                out = RatM{{{{1, 0}, TT(m)}}, {{{0, 1}, TT(1)}}};
+                return true;
+            }
+            case Op::Neg: {
+                if (!eval(fn.a, out, depth2 + 1)) return false;
+                for (auto& [k, v] : out.N) v = -v;
+                return true;
+            }
+            case Op::Add: case Op::Sub: {
+                RatM A, B;
+                if (!eval(fn.a, A, depth2 + 1) || !eval(fn.b, B, depth2 + 1))
+                    return false;
+                Mono t1, t2;
+                if (!mulMono(A.N, B.D, t1) || !mulMono(B.N, A.D, t2) ||
+                    !addMono(t1, t2, fn.op == Op::Add ? TT(1) : TT(-1),
+                             out.N) ||
+                    !mulMono(A.D, B.D, out.D))
+                    return false;
+                return !out.N.empty() && !out.D.empty();
+            }
+            case Op::Mul: case Op::Div: {
+                RatM A, B;
+                if (!eval(fn.a, A, depth2 + 1) || !eval(fn.b, B, depth2 + 1))
+                    return false;
+                if (fn.op == Op::Div) std::swap(B.N, B.D);
+                return mulMono(A.N, B.N, out.N) && mulMono(A.D, B.D, out.D) &&
+                       !out.N.empty() && !out.D.empty();
+            }
+            case Op::PowI: case Op::Pow: {
+                long e;
+                if (fn.op == Op::PowI) e = fn.n;
+                else {
+                    if (t[fn.b].op != Op::Const) return false;
+                    const long double ev = t[fn.b].v;
+                    e = std::lround(ev);
+                    if (fabsl(ev - static_cast<long double>(e)) > 1e-12L)
+                        return false;
+                }
+                if (e < -12 || e > 12) return false;
+                RatM A;
+                if (!eval(fn.a, A, depth2 + 1)) return false;
+                if (e < 0) { std::swap(A.N, A.D); e = -e; }
+                out = RatM{{{{0, 0}, TT(1)}}, {{{0, 0}, TT(1)}}};
+                for (long j = 0; j < e; ++j) {
+                    Mono nN, nD;
+                    if (!mulMono(out.N, A.N, nN) || !mulMono(out.D, A.D, nD))
+                        return false;
+                    out.N = nN; out.D = nD;
+                }
+                return !out.N.empty() && !out.D.empty();
+            }
+            default: return false;
+        }
+    };
+    RatM R;
+    if (!eval(i, R, 0)) return NIL;
+    // Clear negative exponents: P, Q polynomials in s, c.
+    int shP = 0, shQ = 0;
+    for (auto& [k, v] : R.N) {
+        shP = std::max(shP, -k.first);
+        shQ = std::max(shQ, -k.second);
+    }
+    for (auto& [k, v] : R.D) {
+        shP = std::max(shP, -k.first);
+        shQ = std::max(shQ, -k.second);
+    }
+    Mono P, Q;
+    for (auto& [k, v] : R.N) P[{k.first + shP, k.second + shQ}] = v;
+    for (auto& [k, v] : R.D) Q[{k.first + shP, k.second + shQ}] = v;
+    if (Q.size() <= 1) return NIL;  // monomial denom: rounds 529/530
+    // Uniform total-degree parity, equal in P and Q.
+    auto parityOf = [](const Mono& F, int& par, int& H) -> bool {
+        par = -1; H = 0;
+        for (auto& [k, v] : F) {
+            const int d = k.first + k.second;
+            if (d > 16) return false;
+            if (par < 0) par = d % 2;
+            else if (d % 2 != par) return false;
+            H = std::max(H, (d - par) / 2);
+        }
+        return par >= 0;
+    };
+    int parP, parQ, HP, HQ;
+    if (!parityOf(P, parP, HP) || !parityOf(Q, parQ, HQ) || parP != parQ)
+        return NIL;
+    // F1(t): sum coef * t^p * (1+t^2)^(H - (d-par)/2).
+    auto toT = [&](const Mono& F, int par, int H) {
+        Poly out{TT(0)};
+        const Poly onePlusT2{TT(1), TT(0), TT(1)};
+        for (auto& [k, v] : F) {
+            const int d = k.first + k.second;
+            Poly term(static_cast<std::size_t>(k.first) + 1, TT(0));
+            term[static_cast<std::size_t>(k.first)] = v;
+            for (int j = 0; j < H - (d - par) / 2; ++j)
+                term = pmul<TT>(term, onePlusT2);
+            out = paddsub<TT>(out, term, TT(1));
+        }
+        return out;
+    };
+    Poly P1 = toT(P, parP, HP), Q1 = toT(Q, parQ, HQ);
+    // Integral in t: P1/Q1 * (1+t^2)^(HQ-HP-1) dt, divided by a0.
+    Poly N = P1, D = Q1;
+    const Poly onePlusT2{TT(1), TT(0), TT(1)};
+    const int e = HQ - HP - 1;
+    for (int j = 0; j < e; ++j) N = pmul<TT>(N, onePlusT2);
+    for (int j = 0; j < -e; ++j) D = pmul<TT>(D, onePlusT2);
+    auto clean = [](Poly& p) {
+        TT mx = TT(0);
+        for (TT v : p) mx = std::max(mx, std::abs(v));
+        if (mx > TT(0))
+            for (TT& v : p)
+                if (std::abs(v) <= mx * TT(1e-13L)) v = TT(0);
+        ptrim<TT>(p);
+        if (p.empty()) p = {TT(0)};
+    };
+    clean(N); clean(D);
+    if (pzero<TT>(N) || pzero<TT>(D)) return NIL;
+    // Cancel gcd(N, D), quotients reconfirmed.
+    {
+        Poly g = polyGCDT<TT>(N, D);
+        if (!g.empty() && g.size() > 1) {
+            auto qn = polyDivModT<TT>(N, g);
+            auto qd = polyDivModT<TT>(D, g);
+            const TT sc = std::max(polyNormT<TT>(N), polyNormT<TT>(D));
+            if ((!pzero<TT>(qn.second) &&
+                 polyNormT<TT>(qn.second) > TT(1e-9L) * sc) ||
+                (!pzero<TT>(qd.second) &&
+                 polyNormT<TT>(qd.second) > TT(1e-9L) * sc))
+                return NIL;
+            N = qn.first; D = qd.first;
+            clean(N); clean(D);
+            if (pzero<TT>(N) || pzero<TT>(D)) return NIL;
+        }
+    }
+    if (N.size() > 9 || D.size() > 9) return NIL;  // degrees <= 8
+    // Repeated (1+t^2) factor in D: repeated +-i root (round 380).
+    {
+        auto divBy1pt2 = [](Poly p, Poly& q) -> bool {
+            if (p.size() < 3) return false;
+            q.assign(p.size() - 2, TT(0));
+            for (long x = static_cast<long>(p.size()) - 1; x >= 2; --x) {
+                const TT c = p[static_cast<std::size_t>(x)];
+                q[static_cast<std::size_t>(x - 2)] = c;
+                p[static_cast<std::size_t>(x)] = TT(0);
+                p[static_cast<std::size_t>(x - 2)] -= c;
+            }
+            long double mx = 0;
+            for (TT v : q) mx = std::max(mx, fabsl((long double)v));
+            return fabsl((long double)p[0]) <= 1e-12L * (1.0L + mx) &&
+                   fabsl((long double)p[1]) <= 1e-12L * (1.0L + mx);
+        };
+        Poly q1, q2;
+        if (divBy1pt2(D, q1) && divBy1pt2(q1, q2)) return NIL;
+    }
+    // Lean rational integral in the placeholder variable X:
+    // quadratic denominator in textbook form, else ratIntegrateT.
+    std::function<Id(Poly, Poly)> ratIntLean = [&](Poly n, Poly d) -> Id {
+        clean(n); clean(d);
+        if (pzero<TT>(d)) return NIL;
+        if (d.size() == 1) {
+            Poly nc = n;
+            for (TT& v : nc) v /= d[0];
+            return fromCoefT<TT>(nc, 1);
+        }
+        if (d.size() == 3 && n.size() <= 2) {
+            const TT d0 = d[0], d1 = d[1], d2 = d[2];
+            const TT n0 = n.size() > 0 ? n[0] : TT(0);
+            const TT n1 = n.size() > 1 ? n[1] : TT(0);
+            const TT scale = std::max({std::abs(n0), std::abs(n1),
+                                       std::abs(d0), std::abs(d1),
+                                       std::abs(d2), TT(1)});
+            Id res = NIL;
+            auto addTerm = [&](TT coef, Id node) {
+                if (std::abs(coef) <= scale * TT(1e-14L)) return;
+                const Id term = mul(C(coef), node);
+                res = res == NIL ? term : add(res, term);
+            };
+            // (n1/(2 d2)) * ln|D|
+            if (n1 != TT(0)) {
+                Id dNode = NIL;
+                for (std::size_t j = 0; j < 3; ++j) {
+                    if (d[j] == TT(0)) continue;
+                    const Id term = mul(C(d[j]), ipw(X, static_cast<int>(j)));
+                    dNode = dNode == NIL ? term : add(dNode, term);
+                }
+                addTerm(n1 / (TT(2) * d2), lnAbs(dNode));
+            }
+            const TT K = n0 - n1 * d1 / (TT(2) * d2);
+            if (std::abs(K) > scale * TT(1e-14L)) {
+                const TT disc = d1 * d1 - TT(4) * d2 * d0;
+                const TT dscale = std::max(d1 * d1,
+                                           std::abs(TT(4) * d2 * d0));
+                if (disc < -dscale * TT(1e-13L)) {
+                    const TT sq = std::sqrt(-disc);
+                    const Id arg = dv(add(mul(C(TT(2) * d2), X), C(d1)),
+                                      C(sq));
+                    addTerm(K * TT(2) / sq, mk(Op::Atan, arg));
+                } else if (disc > dscale * TT(1e-13L)) {
+                    const TT sq = std::sqrt(disc);
+                    const TT r1 = (-d1 + sq) / (TT(2) * d2);
+                    const TT r2 = (-d1 - sq) / (TT(2) * d2);
+                    const TT cf = K / (d2 * (r1 - r2));
+                    addTerm(cf, lnAbs(sub(X, C(r1))));
+                    addTerm(-cf, lnAbs(sub(X, C(r2))));
+                } else {
+                    const Id den = add(mul(C(TT(2) * d2), X), C(d1));
+                    addTerm(-K * TT(2), dv(cst(1), den));
+                }
+            }
+            return res == NIL ? cst(0) : res;
+        }
+        return ratIntegrateT<TT>(n, d);
+    };
+    if (wOnly) {
+        // Pre-decomposition call: only the lean w = t^2 quadratic
+        // case may jump the round-531 queue (its ln|D(sin/cos L)|
+        // forms are leaner elsewhere, e.g. sin(2L)/(4+9sin^2 L)).
+        bool nOddW = true, dEvenW = true;
+        for (std::size_t j = 0; j < N.size(); ++j)
+            if (j % 2 == 0 && N[j] != TT(0)) nOddW = false;
+        for (std::size_t j = 0; j < D.size(); ++j)
+            if (j % 2 == 1 && D[j] != TT(0)) dEvenW = false;
+        // Only N = c*t over an irreducible quadratic in w = t^2
+        // (pure atan(tan^2 L) form): the log forms lose to the
+        // decomposition's ln|D(sin/cos L)| (measured A->B on
+        // sin^3 L/cos(3L), leaf 9->16 on sin(2L)/(4+9sin^2 L)).
+        if (!nOddW || !dEvenW || N.size() != 2 || D.size() != 5 ||
+            D[2] * D[2] - TT(4) * D[4] * D[0] >= TT(0))
+            return NIL;
+    }
+    const Id Lnode = linNodeT<TT>(a0, b0);
+    const Id tanL = mk(Op::Tan, Lnode);
+    Id res;
+    // N odd / D even: w = t^2, integral (1/2) * G(w), w = tan^2 L.
+    bool nOdd = true, dEven = true;
+    for (std::size_t j = 0; j < N.size(); ++j)
+        if (j % 2 == 0 && N[j] != TT(0)) nOdd = false;
+    for (std::size_t j = 0; j < D.size(); ++j)
+        if (j % 2 == 1 && D[j] != TT(0)) dEven = false;
+    if (nOdd && dEven && N.size() >= 2) {
+        Poly Nw, Dw;
+        for (std::size_t j = 1; j < N.size(); j += 2) Nw.push_back(N[j]);
+        for (std::size_t j = 0; j < D.size(); j += 2) Dw.push_back(D[j]);
+        const Id G = ratIntLean(Nw, Dw);
+        if (G == NIL) return NIL;
+        std::unordered_map<Id, Id> memo;
+        res = substX(G, ipw(tanL, 2), memo);
+        if (res == NIL) return NIL;
+        res = mul(C(TT(0.5L) / a0), res);
+        return res;
+    }
+    const Id G = ratIntLean(N, D);
+    if (G == NIL) return NIL;
+    {
+        std::unordered_map<Id, Id> memo;
+        res = substX(G, tanL, memo);
+    }
+    if (res == NIL) return NIL;
+    {   // branch correction (round 430): floor((L+pi/2)/pi)
+        const long double pi = std::numbers::pi_v<long double>;
+        const Id fArg = dv(add(Lnode, cst(pi / 2.0L)), cst(pi));
+        res = atanBranchCorr(res, G, fArg);
+    }
+    return mul(cst(static_cast<long double>(TT(1) / a0)), res);
+}
+
+// Rationalizing substitution for fractional powers of one affine
+// base (round 533, cheap step of the 12 independent suites): if
+// every fractional-power atom of the integrand is (c*L)^(p/q) with
+// the same affine L = a0*x+b0 up to a positive scale c (sqrt/cbrt
+// included), substitute u = L^(1/n), n = lcm of the denominators
+// (n <= 12), x = (u^n-b0)/a0, dx = n*u^(n-1)/a0 du, integrate the
+// rewritten integrand recursively with the existing engine (the
+// dummy variable reuses X) and substitute u = L^(1/n) back.  This
+// closes the textbook family exp/sin/cos/atan/ln(sqrt(x)),
+// sin(x^(1/3)), exp(x^(2/3)), ln(x)/sqrt(2x+3) and variants, which
+// used to fall to quadrature.  Dispatch is LATE: antider() calls
+// this only after antiderImpl returned NIL, so no existing lean
+// form is shadowed (grade-A guard); it also fires on NIL pieces
+// of sums and on nested radicals (sqrt(sqrt(x)) strips one layer
+// per recursion level, bounded by the antider depth cap).
+// Domain/branch: principal real root.  For even n, u >= 0 and the
+// form is valid where L > 0 (continuity at L = 0 when it extends);
+// (c*L)^(p/q) = c^(p/q)*u^(p*n/q) there.  For odd n every q is odd,
+// u is the real n-th root (cbrt node when n = 3) and the same
+// identity holds for L of either sign.  Domain conditions are
+// inferred from the printed tree (sqrt arg >= 0, ln arg > 0, ...)
+// as with the other rules.  Refuses: two incompatible affine bases
+// (sqrt(x)+sqrt(1+x)), parameters, free y/z/u variables, Int/Pw/
+// Floor/special-function nodes in the integrand, n > 12, large
+// exponents or trees.  A transformed integral that still fails,
+// or a back-substitution through an Int/Pw node, refuses cleanly
+// and quadrature keeps the case.
+template <typename TT> inline Id Engine::fracPowSubstAntiderT(Id i, int depth) {
+    if (depth > 36 || hasParam(i) || hasFreeYZ(i)) return NIL;
+    struct Atom { TT a, b; int p, q; };
+    auto ratExp = [](long double ev, int& p, int& q) -> bool {
+        for (int qq = 1; qq <= 12; ++qq) {
+            const long double pp = roundl(ev * qq);
+            if (fabsl(ev - pp / qq) <= 1e-12L * std::max(1.0L, fabsl(ev))) {
+                if (fabsl(pp) > 24.0L) return false;
+                p = static_cast<int>(pp); q = qq;
+                const int g = std::gcd(p < 0 ? -p : p, q);
+                if (g > 1) { p /= g; q /= g; }
+                return true;
+            }
+        }
+        return false;
+    };
+    // Atom test: Sqrt/Cbrt/Pow(.,p/q), q >= 2, of an affine base.
+    auto atomOf = [&](Id f, Atom& at) -> bool {
+        const Node fn = t[f];
+        int p, q;
+        Id base;
+        if (fn.op == Op::Sqrt) { p = 1; q = 2; base = fn.a; }
+        else if (fn.op == Op::Cbrt) { p = 1; q = 3; base = fn.a; }
+        else if (fn.op == Op::Pow && !t[fn.b].hasX &&
+                 ratExp(static_cast<long double>(t[fn.b].v), p, q) && q >= 2) {
+            base = fn.a;
+        } else return false;
+        TT a, b;
+        if (!linT<TT>(base, a, b) || a == TT(0)) return false;
+        at = {a, b, p, q};
+        return true;
+    };
+    auto binary = [](Op op) {
+        return op == Op::Add || op == Op::Sub || op == Op::Mul ||
+               op == Op::Div || op == Op::Pow || op == Op::Hypot ||
+               op == Op::Atan2 || op == Op::Max || op == Op::Min;
+    };
+    std::vector<Atom> atoms;
+    std::unordered_set<Id> seen;
+    std::function<bool(Id, int)> collect = [&](Id f, int d) -> bool {
+        if (d > 64) return false;
+        const Node fn = t[f];
+        if (!fn.hasX && !fn.hasY) return true;
+        if (!seen.insert(f).second) return true;
+        if (seen.size() > 400) return false;
+        switch (fn.op) {
+            case Op::Param: case Op::VarY: case Op::VarYp: case Op::VarZ:
+            case Op::VarU: case Op::Int: case Op::Pw: case Op::Floor:
+            case Op::Hyp2F1: case Op::CDilog: case Op::AppellF1:
+            case Op::SHyp2F1: case Op::CGammaInc: case Op::SCHyp2F1: case Op::SBessel:
+            case Op::SHyp1F1:
+                return false;
+            case Op::Var: return true;
+            default: break;
+        }
+        Atom at;
+        if (atomOf(f, at)) { atoms.push_back(at); return true; }
+        if (binary(fn.op))
+            return collect(fn.a, d + 1) && collect(fn.b, d + 1);
+        return collect(fn.a, d + 1);
+    };
+    if (!collect(i, 0) || atoms.empty()) return NIL;
+    // Base L: smallest |a| (then |b|) keeps u and x(u) lean.
+    Atom base = atoms[0];
+    for (const Atom& at : atoms)
+        if (fabsl(static_cast<long double>(at.a)) <
+                fabsl(static_cast<long double>(base.a)) ||
+            (at.a == base.a &&
+             fabsl(static_cast<long double>(at.b)) <
+                 fabsl(static_cast<long double>(base.b))))
+            base = at;
+    const TT a0 = base.a, b0 = base.b;
+    long long n = 1;
+    for (const Atom& at : atoms) {
+        const TT c = at.a / a0;
+        if (!(c > TT(0)) ||
+            fabsl(static_cast<long double>(at.b - c * b0)) >
+                1e-12L * std::max(1.0L, fabsl(static_cast<long double>(at.b))))
+            return NIL;  // incompatible affine bases
+        n = n / std::gcd(n, (long long)at.q) * at.q;
+        if (n > 12) return NIL;
+    }
+    const int nn = static_cast<int>(n);
+    for (const Atom& at : atoms)
+        if (std::abs(at.p * (nn / at.q)) > 48) return NIL;
+    const Id xRepl = add(mul(cst(static_cast<long double>(TT(1) / a0)),
+                             ipw(X, nn)),
+                         cst(static_cast<long double>(-b0 / a0)));
+    std::unordered_map<Id, Id> memo;
+    std::function<Id(Id, int)> rewrite = [&](Id f, int d) -> Id {
+        if (d > 64) return NIL;
+        const Node fn = t[f];
+        if (!fn.hasX) return f;
+        if (fn.op == Op::Var) return xRepl;
+        if (auto it = memo.find(f); it != memo.end()) return it->second;
+        Id r;
+        Atom at;
+        if (atomOf(f, at)) {
+            const long double c = static_cast<long double>(at.a / a0);
+            const long double cf = powl(c, (long double)at.p / at.q);
+            if (!std::isfinite(static_cast<double>(cf))) return NIL;
+            r = mul(cst(cf), ipw(X, at.p * (nn / at.q)));
+        } else if (fn.op == Op::Pow && !t[fn.a].hasX && !t[fn.a].hasY &&
+                   evalAtL(fn.a, 0.37L) > 0.0L &&
+                   std::isfinite(static_cast<double>(evalAtL(fn.a, 0.37L)))) {
+            // c^g(u) = exp(ln(c)*g(u)): the engine's exp families
+            // key on the Exp node (e^sqrt(x) parses as Pow(e,.),
+            // with e itself an Exp(1) node, not a Const).
+            const Id rb = rewrite(fn.b, d + 1);
+            if (rb == NIL) return NIL;
+            r = mk(Op::Exp, mul(cst(logl(evalAtL(fn.a, 0.37L))), rb));
+        } else if (binary(fn.op)) {
+            const Id ra = rewrite(fn.a, d + 1);
+            if (ra == NIL) return NIL;
+            const Id rb = rewrite(fn.b, d + 1);
+            if (rb == NIL) return NIL;
+            // Smart constructors: raw mk trees (x^2*exp(u))*(2u)
+            // miss the parts rules that the parsed form hits.
+            r = fn.op == Op::Add ? add(ra, rb)
+                : fn.op == Op::Sub ? sub(ra, rb)
+                : fn.op == Op::Mul ? mul(ra, rb)
+                : fn.op == Op::Div ? dv(ra, rb)
+                                   : mk(fn.op, ra, rb);
+        } else if (fn.op == Op::PowI) {
+            const Id ra = rewrite(fn.a, d + 1);
+            if (ra == NIL) return NIL;
+            r = ipw(ra, fn.n);
+        } else {
+            const Id ra = rewrite(fn.a, d + 1);
+            if (ra == NIL) return NIL;
+            r = mk(fn.op, ra);
+        }
+        memo[f] = r;
+        return r;
+    };
+    Id g0 = rewrite(i, 0);
+    if (g0 == NIL) return NIL;
+    // Cancel u powers in a lone denominator against the dx factor
+    // u^(nn-1): ln(x)/sqrt(2x+3) becomes ln((u^2-3)/2), not
+    // ln((u^2-3)/2)/u*u, which no rule simplifies.
+    int dxPow = nn - 1;
+    {
+        std::function<Id(Id, int&)> stripU = [&](Id f, int& k) -> Id {
+            if (k <= 0) return f;
+            const Node fn = t[f];
+            if (fn.op == Op::Var) { --k; return cst(1); }
+            if (fn.op == Op::PowI && t[fn.a].op == Op::Var && fn.n > 0) {
+                const int r = std::min(k, fn.n);
+                k -= r;
+                return ipw(X, fn.n - r);
+            }
+            if (fn.op == Op::Mul) {
+                const Id ra = stripU(fn.a, k);
+                const Id rb = stripU(fn.b, k);
+                return mul(ra, rb);
+            }
+            return f;
+        };
+        std::vector<Id> fac;
+        flatten(g0, fac);
+        int divAt = -1, divs = 0;
+        for (std::size_t j = 0; j < fac.size(); ++j)
+            if (t[fac[j]].op == Op::Div) { ++divs; divAt = (int)j; }
+        if (divs == 1 && dxPow > 0) {
+            const Node dn = t[fac[divAt]];
+            int k = dxPow;
+            const Id den = stripU(dn.b, k);
+            if (k < dxPow) {
+                fac[divAt] = dv(dn.a, den);
+                dxPow = k;
+                g0 = fac[0];
+                for (std::size_t j = 1; j < fac.size(); ++j)
+                    g0 = mul(g0, fac[j]);
+            }
+        }
+    }
+    Id g = mul(g0, mul(cst(static_cast<long double>(TT(nn) / a0)),
+                             ipw(X, dxPow)));
+    // Canonicalise like the parser does: raw (x^2*exp(u))*(2u)
+    // misses the monomial-parts rule that 2*u^3*exp(u) hits
+    // (x*exp(sqrt(x)), sqrt(2x+3)*exp(sqrt(2x+3))).
+    {
+        std::unordered_map<Id, Id> sm;
+        g = simplifyTree(g, sm);
+        // Merge constant and x-power factors into one monomial:
+        // (x^2*exp(u))*(2u) -> 2*u^3*exp(u), the spelling the
+        // monomial-parts rule matches (x*exp(sqrt(x)) and the
+        // nested-radical recursion exp(sqrt(sqrt(x)))).
+        if (t[g].op == Op::Mul) {
+            std::vector<Id> fac;
+            flatten(g, fac);
+            long double cf = 1.0L;
+            int kPow = 0;
+            std::vector<Id> rest;
+            bool ok = true;
+            for (Id f : fac) {
+                const Node fn = t[f];
+                if (fn.op == Op::Const) cf *= fn.v;
+                else if (fn.op == Op::Var) kPow += 1;
+                else if (fn.op == Op::PowI && t[fn.a].op == Op::Var)
+                    kPow += fn.n;
+                else rest.push_back(f);
+            }
+            if (ok && cf != 0.0L && std::isfinite((double)cf) &&
+                (kPow != 0 || cf != 1.0L)) {
+                Id r = rest.empty() ? cst(1.0L) : rest[0];
+                for (std::size_t j = 1; j < rest.size(); ++j)
+                    r = mul(r, rest[j]);
+                if (kPow != 0) r = mul(ipw(X, kPow), r);
+                g = cf == 1.0L ? r : mul(cst(cf), r);
+            }
+        }
+    }
+    const Id F = antider(g, depth + 1);
+    if (F == NIL) return NIL;
+    const Id Lnode = linNodeT<TT>(a0, b0);
+    const Id uExpr = nn == 2 ? mk(Op::Sqrt, Lnode)
+                     : nn == 3 ? mk(Op::Cbrt, Lnode)
+                               : mk(Op::Pow, Lnode, cst(1.0L / nn));
+    std::unordered_map<Id, Id> smemo;
+    const Id back = substX(F, uExpr, smemo);
+    return back;
+}
+
+// General substitution u = g(x) plus normalisation / expansion
+// rewrites (round 534, cheap step of the 12 independent suites,
+// block 1 remainder after the fractional-power substitution of
+// round 533).  Dispatch is LATE: antider() calls this only after
+// antiderImpl and fracPowSubstAntiderT returned NIL, so no existing
+// lean form is shadowed (grade-A guard).  Three identity rewrites
+// are tried first, in the original variable:
+//   * normalisation: ln(exp(g)) = g, ln(c^g) = g*ln(c),
+//     ln(h^m) = m*ln|h| (integer m), ln(sqrt/cbrt(h)) = ln(h)/2
+//     resp. /3 (the integrand is only defined for h > 0 there),
+//     exp(ln(h)) = h, exp(p+q) = exp(p)*exp(q) when a summand
+//     carries an exp/ln atom (e^(e^x+x) = e^x*exp(e^x)),
+//     c^g = exp(ln(c)*g) for constant c > 0, sqrt(h^2) = |h|,
+//     cbrt(h^3) = h, and conjugate rationalisation
+//     num/(sqrt(A) +- sqrt(B)) = num*(sqrt(A) -+ sqrt(B))/(A-B)
+//     (also sqrt(A) +- affine/constant), an identity wherever the
+//     integrand is defined (the conjugate denominator vanishes
+//     exactly where the original one does);
+//   * expansion as a polynomial in its atoms (expandPoly) when a
+//     power/product of sums is present: (x+sin(x))^2, (x+e^x)^2,
+//     (x+1/x)*ln(x), x*(e^x*sin(x)+1)^2.
+// Then general substitutions u = g(x) extracted from the integrand
+// atoms, with x(u) and dx/du substituted through the whole tree
+// (affine subexpressions are rewritten in closed form, the atom
+// itself becomes u), the transformed integrand integrated
+// recursively in the dummy variable X and u = g(x) substituted
+// back:
+//   * u = 1/L, L = a*x+b affine (sin(1/x)/x^2, (x+1)*e^(1/x)/x^4);
+//   * u = c^L, constant c > 0 (sin(e^x) -> Si, e^x/cosh(e^x));
+//   * u = ln(L) (sqrt(1+ln(x))/(x*ln(x)));
+//   * u = L^n, n >= 2, when L^n sits inside a transcendental
+//     (sin(x^2)/x -> Si(x^2)/2, exp(x^2)/x -> Ei(x^2)/2).  For even
+//     n the back-substituted form is only accepted when the
+//     transformed integrand has no fractional power of u left, so
+//     the derivative identity extends to x < 0 (sqrt(u) = |x|
+//     would flip the sign there); odd n uses the real root and is
+//     global.
+// A monomial merge cancels identical factors and collects powers
+// of u in the transformed integrand (sqrt(1+u)/(u*e^u)*e^u becomes
+// sqrt(1+u)/u).  Recursion safety: a stack of integrand ids
+// currently being rewritten (u = 1/x ping-pong refuses) plus an
+// attempt budget per chain; the global antider budget also caps
+// the whole session.  Refuses: parameters, free y/z/u variables,
+// Int/Pw/Floor/special-function nodes, trees over 400 nodes.  A
+// transformed integral that still fails refuses cleanly and
+// quadrature keeps the case.
+template <typename TT> inline Id Engine::lateSubstAntiderT(Id i, int depth) {
+    if (depth > 36 || hasParam(i) || hasFreeYZ(i)) return NIL;
+    auto binary = [](Op op) {
+        return op == Op::Add || op == Op::Sub || op == Op::Mul ||
+               op == Op::Div || op == Op::Pow || op == Op::Hypot ||
+               op == Op::Atan2 || op == Op::Max || op == Op::Min;
+    };
+    std::vector<Id> nodes;
+    bool largeConst = false;
+    {
+        std::unordered_set<Id> seen;
+        std::function<bool(Id, int)> collect = [&](Id f, int d) -> bool {
+            if (d > 64) return false;
+            const Node fn = t[f];
+            if (!fn.hasX && !fn.hasY) {
+                if (fn.op == Op::Const && std::fabs(fn.v) > 20.0L)
+                    largeConst = true;
+                return true;
+            }
+            if (!seen.insert(f).second) return true;
+            if (seen.size() > 400) return false;
+            // Fractional powers are fracPowSubstAntiderT turf
+            // (round 533): rewriting them here fattened three
+            // Timofeev forms, one A -> B (sin^6(x)*tan(x)/
+            // cos(2x)^(3/4), 63 -> 115 leaves).  Sqrt/Cbrt atoms
+            // stay eligible (conjugate rationalisation needs them).
+            if (fn.op == Op::Pow && !t[fn.b].hasX && !t[fn.b].hasY) {
+                const long double e = evalAtL(fn.b, 0.37L);
+                if (std::isfinite(static_cast<double>(e)) &&
+                    e != std::floor(e))
+                    return false;
+            }
+            switch (fn.op) {
+                case Op::Param: case Op::VarY: case Op::VarYp:
+                case Op::VarZ: case Op::VarU: case Op::Int:
+                case Op::Pw: case Op::Floor: case Op::Hyp2F1:
+                case Op::CDilog: case Op::AppellF1: case Op::SHyp2F1:
+                case Op::CGammaInc: case Op::SCHyp2F1: case Op::SBessel:
+                case Op::SHyp1F1:
+                    return false;
+                case Op::Var: nodes.push_back(f); return true;
+                default: break;
+            }
+            nodes.push_back(f);
+            if (binary(fn.op))
+                return collect(fn.a, d + 1) && collect(fn.b, d + 1);
+            return collect(fn.a, d + 1);
+        };
+        if (!collect(i, 0)) return NIL;
+    }
+    // Large constants in the integrand (e.g. a repeated
+    // antiderivative carrying a big offset/coefficients) close
+    // here only with heavy cancellation: --rand worst diff went
+    // 2.46e-15 -> 6.38e-13 on int(ln(1+(x+9)^2),4).  Refuse the
+    // whole rewrite; quadrature keeps those cases accurately.
+    if (largeConst) return NIL;
+    if (std::find(lateSubstStack.begin(), lateSubstStack.end(), i) !=
+        lateSubstStack.end())
+        return NIL;
+    if (lateSubstStack.empty()) lateSubstAttempts = 0;
+    if (lateSubstAttempts >= 48) return NIL;
+    lateSubstStack.push_back(i);
+    struct Guard {
+        Engine* e;
+        ~Guard() { e->lateSubstStack.pop_back(); }
+    } guard{this};
+    auto inStack = [&](Id g) {
+        return std::find(lateSubstStack.begin(), lateSubstStack.end(), g) !=
+               lateSubstStack.end();
+    };
+    std::function<Id(Id)> tryAntider = [&](Id g) -> Id {
+        if (g == NIL || inStack(g) || lateSubstAttempts >= 48) return NIL;
+        ++lateSubstAttempts;
+        return antider(g, depth + 1);
+    };
+    auto constVal = [&](Id f, long double& v) -> bool {
+        if (t[f].hasX || t[f].hasY) return false;
+        v = evalAtL(f, 0.37L);
+        return std::isfinite(static_cast<double>(v));
+    };
+    auto affine = [&](Id f, TT& a, TT& b) -> bool {
+        return linT<TT>(f, a, b);
+    };
+    // Bounded subtree scan with a predicate on node ids.
+    std::function<bool(Id, const std::function<bool(Id)>&)> scanAny =
+        [&](Id root, const std::function<bool(Id)>& pred) -> bool {
+        std::unordered_set<Id> seen;
+        std::function<bool(Id, int)> go = [&](Id f, int d) -> bool {
+            if (d > 64 || !t[f].hasX) return false;
+            if (!seen.insert(f).second) return false;
+            if (seen.size() > 600) return false;
+            if (pred(f)) return true;
+            const Node fn = t[f];
+            if (binary(fn.op)) return go(fn.a, d + 1) || go(fn.b, d + 1);
+            if (fn.op == Op::Var) return false;
+            return go(fn.a, d + 1);
+        };
+        return go(root, 0);
+    };
+    auto hasExpLnAtom = [&](Id f) -> bool {
+        return scanAny(f, [&](Id g) {
+            const Node gn = t[g];
+            if (gn.op == Op::Exp || gn.op == Op::Ln) return true;
+            long double c;
+            return gn.op == Op::Pow && constVal(gn.a, c) && c > 0.0L;
+        });
+    };
+    auto expandable = [&](Id f) -> bool {
+        return scanAny(f, [&](Id g) {
+            const Node gn = t[g];
+            auto isSum = [&](Id h) {
+                return t[h].op == Op::Add || t[h].op == Op::Sub;
+            };
+            if (gn.op == Op::PowI && gn.n >= 2 && isSum(gn.a)) return true;
+            if (gn.op == Op::Mul && (isSum(gn.a) || isSum(gn.b))) return true;
+            long double r;
+            return gn.op == Op::Pow && isSum(gn.a) && constVal(gn.b, r) &&
+                   r == std::floor(r) && r >= 2.0L && r <= 8.0L;
+        });
+    };
+    // exp(arg), splitting exp(p+q) when a summand carries an
+    // exp/ln atom (also scaled: exp(k*(p+q))).
+    std::function<Id(Id)> expOf = [&](Id arg) -> Id {
+        const Node an = t[arg];
+        if ((an.op == Op::Add || an.op == Op::Sub) && hasExpLnAtom(arg)) {
+            const Id q = an.op == Op::Add ? an.b : ng(an.b);
+            return mul(expOf(an.a), expOf(q));
+        }
+        long double k;
+        if (an.op == Op::Mul && constVal(an.a, k) && k != 0.0L &&
+            (t[an.b].op == Op::Add || t[an.b].op == Op::Sub) &&
+            hasExpLnAtom(an.b)) {
+            const Node bn = t[an.b];
+            const Id q = bn.op == Op::Add ? bn.b : ng(bn.b);
+            return mul(expOf(mul(cst(k), bn.a)), expOf(mul(cst(k), q)));
+        }
+        if (an.op == Op::Ln) return an.a;  // exp(ln(h)) = h
+        return mk(Op::Exp, arg);
+    };
+    // Normalisation rewrite (identities above); returns the tree
+    // and whether anything changed.
+    std::unordered_map<Id, std::pair<Id, bool>> nmemo;
+    std::function<std::pair<Id, bool>(Id, int)> norm =
+        [&](Id f, int d) -> std::pair<Id, bool> {
+        if (d > 64 || !t[f].hasX) return {f, false};
+        if (auto it = nmemo.find(f); it != nmemo.end()) return it->second;
+        const Node fn = t[f];
+        Id a = fn.a, b = fn.b;
+        bool ch = false;
+        if (binary(fn.op)) {
+            auto ra = norm(fn.a, d + 1), rb = norm(fn.b, d + 1);
+            a = ra.first; b = rb.first; ch = ra.second || rb.second;
+        } else if (fn.op != Op::Var) {
+            auto ra = norm(fn.a, d + 1);
+            a = ra.first; ch = ra.second;
+        }
+        Id r = NIL;
+        bool fired = false;
+        long double c;
+        if (fn.op == Op::Ln) {
+            const Node an = t[a];
+            if (an.op == Op::Exp) { r = an.a; fired = true; }
+            else if (an.op == Op::Pow && constVal(an.a, c) && c > 0.0L) {
+                r = mul(cst(logl(c)), an.b); fired = true;
+            } else if (an.op == Op::PowI && an.n != 0 &&
+                       std::abs(an.n) <= 12) {
+                r = mul(cst(static_cast<long double>(an.n)),
+                        mk(Op::Ln, mk(Op::Abs, an.a)));
+                fired = true;
+            } else if (an.op == Op::Sqrt) {
+                r = mul(cst(0.5L), mk(Op::Ln, an.a)); fired = true;
+            } else if (an.op == Op::Cbrt) {
+                r = mul(cst(1.0L / 3.0L), mk(Op::Ln, an.a)); fired = true;
+            }
+        } else if (fn.op == Op::Exp) {
+            if (t[a].op == Op::Ln) { r = t[a].a; fired = true; }
+            else if ((t[a].op == Op::Add || t[a].op == Op::Sub) &&
+                     hasExpLnAtom(a)) {
+                r = expOf(a); fired = true;
+            }
+        } else if (fn.op == Op::Pow && constVal(a, c) && c > 0.0L &&
+                   c != 1.0L && t[b].hasX) {
+            r = expOf(mul(cst(logl(c)), b)); fired = true;
+        } else if (fn.op == Op::Sqrt && t[a].op == Op::PowI &&
+                   t[a].n == 2) {
+            r = mk(Op::Abs, t[a].a); fired = true;
+        } else if (fn.op == Op::Cbrt && t[a].op == Op::PowI &&
+                   t[a].n == 3) {
+            r = t[a].a; fired = true;
+        } else if (fn.op == Op::PowI && fn.n == 2 &&
+                   t[a].op == Op::Sqrt) {
+            r = t[a].a; fired = true;
+        } else if (fn.op == Op::PowI && fn.n == 3 &&
+                   t[a].op == Op::Cbrt) {
+            r = t[a].a; fired = true;
+        } else if (fn.op == Op::Div &&
+                   (t[b].op == Op::Add || t[b].op == Op::Sub)) {
+            const Id p = t[b].a, q = t[b].b;
+            auto eligible = [&](Id h) {
+                TT ha, hb;
+                return t[h].op == Op::Sqrt || !t[h].hasX ||
+                       (affine(h, ha, hb) && ha != TT(0));
+            };
+            if ((t[p].op == Op::Sqrt || t[q].op == Op::Sqrt) &&
+                eligible(p) && eligible(q)) {
+                auto sq = [&](Id h) {
+                    return t[h].op == Op::Sqrt ? t[h].a : ipw(h, 2);
+                };
+                const Id D = sub(sq(p), sq(q));
+                long double dvv;
+                if (!(constVal(D, dvv) && dvv == 0.0L)) {
+                    const Id conj = t[b].op == Op::Add ? sub(p, q)
+                                                       : add(p, q);
+                    r = dv(mul(a, conj), D);
+                    fired = true;
+                }
+            }
+        }
+        if (!fired) {
+            switch (fn.op) {
+                case Op::Add: r = add(a, b); break;
+                case Op::Sub: r = sub(a, b); break;
+                case Op::Mul: r = mul(a, b); break;
+                case Op::Div: r = dv(a, b); break;
+                case Op::Pow: r = mk(Op::Pow, a, b); break;
+                case Op::PowI: r = ipw(a, fn.n); break;
+                case Op::Var: r = f; break;
+                default:
+                    r = binary(fn.op) ? mk(fn.op, a, b) : mk(fn.op, a);
+                    break;
+            }
+        }
+        auto out = std::pair<Id, bool>{r, ch || fired};
+        nmemo[f] = out;
+        return out;
+    };
+    // Cancel identical numerator/denominator factors and collect
+    // powers of X in a top-level product/quotient.
+    auto mergeXPowers = [&](Id g) -> Id {
+        std::vector<Id> num, den;
+        std::function<void(Id, bool)> split = [&](Id f, bool inv) {
+            const Node fn = t[f];
+            if (fn.op == Op::Mul) { split(fn.a, inv); split(fn.b, inv); }
+            else if (fn.op == Op::Div) {
+                split(fn.a, inv); split(fn.b, !inv);
+            } else (inv ? den : num).push_back(f);
+        };
+        split(g, false);
+        if (num.size() + den.size() < 2) return g;
+        long double coeff = 1.0L, xpow = 0.0L;
+        std::vector<Id> rn, rd;
+        auto classify = [&](Id f, long double s, std::vector<Id>& rest) {
+            const Node fn = t[f];
+            long double v;
+            if (constVal(f, v)) {
+                if (v == 0.0L) { coeff = 0.0L; return; }
+                coeff *= s > 0 ? v : 1.0L / v;
+            } else if (fn.op == Op::Var) xpow += s;
+            else if (fn.op == Op::PowI && t[fn.a].op == Op::Var)
+                xpow += s * fn.n;
+            else if (fn.op == Op::Pow && t[fn.a].op == Op::Var &&
+                     constVal(fn.b, v))
+                xpow += s * v;
+            else if (fn.op == Op::Sqrt && t[fn.a].op == Op::Var)
+                xpow += s * 0.5L;
+            else if (fn.op == Op::Cbrt && t[fn.a].op == Op::Var)
+                xpow += s / 3.0L;
+            else rest.push_back(f);
+        };
+        for (Id f : num) classify(f, 1.0L, rn);
+        for (Id f : den) classify(f, -1.0L, rd);
+        if (coeff == 0.0L || !std::isfinite(static_cast<double>(coeff)))
+            return g;
+        for (std::size_t j = 0; j < rn.size(); ++j) {
+            auto it = std::find_if(rd.begin(), rd.end(), [&](Id h) {
+                return sameTree(h, rn[j]);
+            });
+            if (it != rd.end()) {
+                rd.erase(it);
+                rn.erase(rn.begin() + static_cast<long>(j));
+                --j;
+            }
+        }
+        std::vector<Id> fac;
+        if (coeff != 1.0L) fac.push_back(cst(coeff));
+        if (xpow > 0.0L) {
+            if (xpow == std::floor(xpow) && xpow <= 64.0L)
+                fac.push_back(ipw(X, static_cast<int>(xpow)));
+            else
+                fac.push_back(mk(Op::Pow, X, cst(xpow)));
+        } else if (xpow < 0.0L) {
+            // Denominator spelling: sin(x)/x hits the Si rule,
+            // sin(x)*x^-1 does not.
+            if (xpow == std::floor(xpow) && xpow >= -64.0L)
+                rd.push_back(ipw(X, static_cast<int>(-xpow)));
+            else
+                rd.push_back(mk(Op::Pow, X, cst(-xpow)));
+        }
+        for (Id f : rn) fac.push_back(f);
+        Id r = fac.empty() ? cst(1.0L) : fac[0];
+        for (std::size_t j = 1; j < fac.size(); ++j) r = mul(r, fac[j]);
+        if (!rd.empty()) {
+            Id dd = rd[0];
+            for (std::size_t j = 1; j < rd.size(); ++j) dd = mul(dd, rd[j]);
+            r = dv(r, dd);
+        }
+        return r;
+    };
+    // Respell every product/quotient in the tree through
+    // mergeXPowers (expandPoly writes ln(x)*x^-1, whose piece no
+    // rule closes; ln(x)/x closes).
+    std::function<Id(Id)> respell = [&](Id g) -> Id {
+        std::unordered_map<Id, Id> memo;
+        std::function<Id(Id, int)> go = [&](Id f, int d) -> Id {
+            if (d > 64 || !t[f].hasX) return f;
+            if (auto it = memo.find(f); it != memo.end()) return it->second;
+            const Node fn = t[f];
+            Id r;
+            if (binary(fn.op)) {
+                const Id ra = go(fn.a, d + 1), rb = go(fn.b, d + 1);
+                r = fn.op == Op::Add ? add(ra, rb)
+                    : fn.op == Op::Sub ? sub(ra, rb)
+                    : fn.op == Op::Mul ? mul(ra, rb)
+                    : fn.op == Op::Div ? dv(ra, rb)
+                                       : mk(fn.op, ra, rb);
+            } else if (fn.op == Op::PowI) {
+                r = ipw(go(fn.a, d + 1), fn.n);
+            } else if (fn.op == Op::Var) {
+                r = f;
+            } else {
+                r = mk(fn.op, go(fn.a, d + 1));
+            }
+            if (fn.op == Op::Mul || fn.op == Op::Div) r = mergeXPowers(r);
+            memo[f] = r;
+            return r;
+        };
+        return go(g, 0);
+    };
+    std::function<Id(Id)> tryForm = [&](Id g) -> Id {
+        Id F = tryAntider(respell(g));
+        if (F != NIL) return F;
+        if (expandable(g)) {
+            const Id e = expandPoly(g);
+            if (!sameTree(e, g)) return tryAntider(respell(e));
+        }
+        return NIL;
+    };
+    // 1) normalisation in the original variable
+    {
+        auto [gn, changed] = norm(i, 0);
+        if (changed) {
+            if (Id F = tryForm(gn); F != NIL) return F;
+        }
+    }
+    // 2) expansion as a polynomial in its atoms
+    if (expandable(i)) {
+        const Id e = expandPoly(i);
+        if (!sameTree(e, i)) {
+            if (Id F = tryAntider(respell(e)); F != NIL) return F;
+            auto [en, ech] = norm(e, 0);
+            if (ech) {
+                if (Id F = tryForm(en); F != NIL) return F;
+            }
+        }
+    }
+    // 3) general substitutions u = g(x) from the integrand atoms
+    struct Cand { int kind; TT a, b; long double cbase; int n; };
+    // kind: 0 reciprocal 1/L, 1 exp c^L, 2 ln(L), 3 power L^n
+    std::vector<Cand> cands;
+    auto addCand = [&](Cand c) {
+        for (const Cand& o : cands)
+            if (o.kind == c.kind && o.a == c.a && o.b == c.b &&
+                o.cbase == c.cbase && o.n == c.n)
+                return;
+        if (cands.size() < 8) cands.push_back(c);
+    };
+    const long double eul = expl(1.0L);
+    for (Id f : nodes) {
+        const Node fn = t[f];
+        TT a, b;
+        long double c;
+        if (fn.op == Op::Div && !t[fn.a].hasX && affine(fn.b, a, b) &&
+            a != TT(0))
+            addCand({0, a, b, 0.0L, 0});
+        else if (fn.op == Op::PowI && fn.n < 0 && affine(fn.a, a, b) &&
+                 a != TT(0))
+            addCand({0, a, b, 0.0L, 0});
+        else if (fn.op == Op::Pow && affine(fn.a, a, b) && a != TT(0) &&
+                 constVal(fn.b, c) && c < 0.0L)
+            addCand({0, a, b, 0.0L, 0});
+        else if (fn.op == Op::Exp && affine(fn.a, a, b) && a != TT(0))
+            addCand({1, a, b, eul, 0});
+        else if (fn.op == Op::Pow && constVal(fn.a, c) && c > 0.0L &&
+                 c != 1.0L && affine(fn.b, a, b) && a != TT(0))
+            addCand({1, a, b, c, 0});
+        else if (fn.op == Op::Ln && affine(fn.a, a, b) && a != TT(0))
+            addCand({2, a, b, 0.0L, 0});
+        // L^n inside a transcendental: u = L^n
+        Id inner = NIL;
+        if (fn.op == Op::Sin || fn.op == Op::Cos || fn.op == Op::Tan ||
+            fn.op == Op::Exp || fn.op == Op::Ln || fn.op == Op::Atan ||
+            fn.op == Op::Sinh || fn.op == Op::Cosh || fn.op == Op::Tanh ||
+            fn.op == Op::Asin || fn.op == Op::Acos)
+            inner = fn.a;
+        else if (fn.op == Op::Pow && constVal(fn.a, c) && c > 0.0L)
+            inner = fn.b;
+        if (inner != NIL && t[inner].op == Op::PowI && t[inner].n >= 2 &&
+            t[inner].n <= 8 && affine(t[inner].a, a, b) && a != TT(0))
+            addCand({3, a, b, 0.0L, t[inner].n});
+    }
+    std::stable_sort(cands.begin(), cands.end(),
+                     [](const Cand& u, const Cand& v) {
+                         return u.kind < v.kind;
+                     });
+    for (const Cand& cand : cands) {
+        if (lateSubstAttempts >= 48) break;
+        auto matchL = [&](Id f) -> bool {
+            TT a, b;
+            return affine(f, a, b) && a == cand.a && b == cand.b;
+        };
+        std::unordered_map<Id, Id> tmemo;
+        std::function<Id(Id, int)> tr = [&](Id f, int d) -> Id {
+            if (d > 64) return NIL;
+            if (!t[f].hasX) return f;
+            if (auto it = tmemo.find(f); it != tmemo.end())
+                return it->second;
+            const Node fn = t[f];
+            Id r = NIL;
+            long double c;
+            // the candidate atom itself becomes u
+            if (cand.kind == 0 && fn.op == Op::Div && !t[fn.a].hasX &&
+                matchL(fn.b))
+                r = mul(fn.a, X);
+            else if (cand.kind == 0 && fn.op == Op::PowI && matchL(fn.a))
+                r = ipw(X, -fn.n);
+            else if (cand.kind == 0 && fn.op == Op::Pow && matchL(fn.a) &&
+                     constVal(fn.b, c))
+                r = mk(Op::Pow, X, cst(-c));
+            else if (cand.kind == 1 && fn.op == Op::Exp && matchL(fn.a))
+                r = cand.cbase == eul
+                        ? X
+                        : mk(Op::Pow, X, cst(1.0L / logl(cand.cbase)));
+            else if (cand.kind == 1 && fn.op == Op::Pow &&
+                     constVal(fn.a, c) && c > 0.0L && matchL(fn.b)) {
+                const long double ratio = logl(c) / logl(cand.cbase);
+                r = ratio == 1.0L ? X : mk(Op::Pow, X, cst(ratio));
+            } else if (cand.kind == 2 && fn.op == Op::Ln && matchL(fn.a))
+                r = X;
+            else if (cand.kind == 3 && fn.op == Op::PowI &&
+                     fn.n == cand.n && matchL(fn.a))
+                r = X;
+            if (r == NIL) {
+                TT aa, bb;
+                if (affine(f, aa, bb) && aa != TT(0)) {
+                    // affine L' = aa*x+bb in terms of u, closed form
+                    const long double sh =
+                        static_cast<long double>(bb - aa * cand.b / cand.a);
+                    if (cand.kind == 0)
+                        r = add(mul(cst(static_cast<long double>(aa / cand.a)),
+                                    dv(cst(1.0L), X)),
+                                cst(sh));
+                    else if (cand.kind == 1)
+                        r = add(mul(cst(static_cast<long double>(aa / cand.a) /
+                                        logl(cand.cbase)),
+                                    mk(Op::Ln, X)),
+                                cst(sh));
+                    else if (cand.kind == 2)
+                        r = add(mul(cst(static_cast<long double>(aa / cand.a)),
+                                    mk(Op::Exp, X)),
+                                cst(sh));
+                    else {
+                        const Id root = cand.n == 2 ? mk(Op::Sqrt, X)
+                                        : cand.n == 3 ? mk(Op::Cbrt, X)
+                                                      : mk(Op::Pow, X,
+                                                           cst(1.0L / cand.n));
+                        r = add(mul(cst(static_cast<long double>(aa / cand.a)),
+                                    root),
+                                cst(sh));
+                    }
+                } else if (binary(fn.op)) {
+                    const Id ra = tr(fn.a, d + 1), rb = tr(fn.b, d + 1);
+                    if (ra == NIL || rb == NIL) return NIL;
+                    r = fn.op == Op::Add ? add(ra, rb)
+                        : fn.op == Op::Sub ? sub(ra, rb)
+                        : fn.op == Op::Mul ? mul(ra, rb)
+                        : fn.op == Op::Div ? dv(ra, rb)
+                                           : mk(fn.op, ra, rb);
+                } else if (fn.op == Op::PowI) {
+                    const Id ra = tr(fn.a, d + 1);
+                    if (ra == NIL) return NIL;
+                    r = ipw(ra, fn.n);
+                } else {
+                    const Id ra = tr(fn.a, d + 1);
+                    if (ra == NIL) return NIL;
+                    r = mk(fn.op, ra);
+                }
+            }
+            tmemo[f] = r;
+            return r;
+        };
+        const Id tf = tr(i, 0);
+        if (tf == NIL) continue;
+        Id dxf;
+        if (cand.kind == 0)
+            dxf = dv(cst(static_cast<long double>(TT(-1) / cand.a)),
+                     ipw(X, 2));
+        else if (cand.kind == 1)
+            dxf = dv(cst(static_cast<long double>(TT(1) / cand.a) /
+                         logl(cand.cbase)),
+                     X);
+        else if (cand.kind == 2)
+            dxf = mul(cst(static_cast<long double>(TT(1) / cand.a)),
+                      mk(Op::Exp, X));
+        else
+            dxf = mul(cst(static_cast<long double>(TT(1) / cand.a) /
+                          cand.n),
+                      mk(Op::Pow, X, cst(1.0L / cand.n - 1.0L)));
+        Id g = mul(tf, dxf);
+        g = norm(g, 0).first;
+        {
+            std::unordered_map<Id, Id> sm;
+            g = simplifyTree(g, sm);
+        }
+        g = respell(g);
+        if (cand.kind == 3 && cand.n % 2 == 0) {
+            // even n: no fractional power of u may remain (sign)
+            const bool frac = scanAny(g, [&](Id h) {
+                const Node hn = t[h];
+                long double v;
+                if ((hn.op == Op::Sqrt || hn.op == Op::Cbrt) &&
+                    t[hn.a].op == Op::Var)
+                    return true;
+                return hn.op == Op::Pow && t[hn.a].op == Op::Var &&
+                       constVal(hn.b, v) && v != std::floor(v);
+            });
+            if (frac) continue;
+        }
+        const Id F = tryForm(g);
+        if (F == NIL) continue;
+        const Id Lnode = linNodeT<TT>(cand.a, cand.b);
+        Id uExpr;
+        if (cand.kind == 0) uExpr = dv(cst(1.0L), Lnode);
+        else if (cand.kind == 1)
+            uExpr = cand.cbase == eul ? mk(Op::Exp, Lnode)
+                                      : mk(Op::Pow, cst(cand.cbase), Lnode);
+        else if (cand.kind == 2) uExpr = mk(Op::Ln, Lnode);
+        else uExpr = ipw(Lnode, cand.n);
+        std::unordered_map<Id, Id> smemo;
+        const Id back = substX(F, uExpr, smemo);
+        if (back != NIL) return back;
+    }
+    return NIL;
+}
+
+// Composition of the special-function nodes (round 535, cheap step
+// of the 12 independent suites, block 2: Ei/Si/Ci/erfi/dilog in
+// composition).  Dispatch is LATE: antider() calls this only after
+// antiderImpl, fracPowSubstAntiderT and lateSubstAntiderT returned
+// NIL, so no existing lean form is shadowed (grade-A guard); the
+// substitutions of rounds 533/534 also feed it (1/(1+e^sqrt(x))
+// becomes 2u/(1+e^u), sqrt(x)*e^(x^(1/3)) becomes 6u^8*e^(u^2),
+// 1/(x*ln(x))^2 becomes e^-u/u^2, ln(x)/(ln(x)+1)^2 becomes
+// u*e^u/(u+1)^2).  Families, all with a sampled derivative gate
+// against the original integrand before accepting:
+//   * (alpha*x+beta)/(1+s*e^(a*x+b)), s = +-1: dilog form
+//     alpha*(x^2/2 - x*ln(1+s*e^L)/a - Li2(-s*e^L)/a^2) plus the
+//     constant-numerator piece from the existing dispatch;
+//   * c*x^n*e^(a*x^2+b), n <= 12: two-step reduction down to
+//     e^(a*x^2+b) (erf/erfi node) or e^(a*x^2+b)/(2a);
+//   * sin/cos(a*x+b)/(x-r)^n, n <= 6, and sin^2/cos^2(a*x+b)/x:
+//     parts reduction down to Si/Ci of a*(x-r) (phase split
+//     sin(a*t+phi) = cos(phi) sin(a*t) + sin(phi) cos(a*t));
+//   * P(x)*e^(a*x+b)*ln(c*x+d): parts with V = e^(a*x+b)*Q(x),
+//     Q' + a*Q = P solved coefficientwise; the remainder
+//     c*e^(a*x+b)*Q(x)/(c*x+d) is exp-times-rational (below);
+//   * e^(a*x+b)*R(x) and plain R(x), R rational with denominator
+//     degree 1..8: partial fractions over the real linear factors
+//     (factorPolyT, multiplicities included) plus, for plain R,
+//     irreducible quadratic factors (basis 1/Q^j, x/Q^j); each
+//     piece e^L/(x-r)^k resp. basis/Q^j is closed by the existing
+//     dispatch (Ei node resp. rational rule) and summed.  This
+//     also closes high-multiplicity rationals the rational rule
+//     refuses (1/((x+1)(x+2)^2(x+3)^3)).
+// Domain/branch: every formula is a derivative identity wherever
+// the integrand is defined (ln of the dilog denominator is the
+// plain ln, defined exactly where 1+s*e^L > 0; for s = -1 the
+// integrand itself is the same expression, and Li2(e^L) for
+// e^L > 1 follows the kernel branch, checked by the gate on both
+// sides of the pole).  Refuses: parameters, free y/z/u, trivial
+// one-piece decompositions (recursion guard), exp times an
+// irreducible quadratic denominator (would need complex Ei).
+template <typename TT> inline Id Engine::specialComposeAntiderT(Id i, int depth) {
+    if (depth > 36 || hasParam(i) || hasFreeYZ(i)) return NIL;
+    // Flatten into coeff * prod atom^pw.
+    struct Fac { Id node; int pw; };
+    std::vector<Fac> facs;
+    long double coeff = 1.0L;
+    std::function<bool(Id, int, int)> collect = [&](Id f, int pw, int d) -> bool {
+        if (d > 64 || pw == 0) return pw == 0;
+        const Node fn = t[f];
+        if (fn.op == Op::Neg) {
+            if (pw % 2 != 0) coeff = -coeff;
+            return collect(fn.a, pw, d + 1);
+        }
+        if (fn.op == Op::Mul)
+            return collect(fn.a, pw, d + 1) && collect(fn.b, pw, d + 1);
+        if (fn.op == Op::Div)
+            return collect(fn.a, pw, d + 1) && collect(fn.b, -pw, d + 1);
+        if (fn.op == Op::PowI) {
+            const Op bo = t[fn.a].op;
+            if (bo == Op::Mul || bo == Op::Div || bo == Op::Neg ||
+                bo == Op::PowI)
+                return collect(fn.a, pw * fn.n, d + 1);
+            return collect(fn.a, pw * fn.n, d + 1) && fn.n != 0;
+        }
+        if (!fn.hasX) {
+            const long double v = evalAtL(f, 0.37L);
+            if (!std::isfinite(static_cast<double>(v))) return false;
+            coeff *= powl(v, static_cast<long double>(pw));
+            return std::isfinite(static_cast<double>(coeff));
+        }
+        if (pw < -8 || pw > 8) return false;
+        facs.push_back({f, pw});
+        return facs.size() <= 12;
+    };
+    if (!collect(i, 1, 0) || coeff == 0.0L ||
+        std::fabs(coeff) > 1.0e6L)
+        return NIL;
+    auto constVal = [&](Id f, long double& v) -> bool {
+        if (t[f].hasX || t[f].hasY) return false;
+        v = evalAtL(f, 0.37L);
+        return std::isfinite(static_cast<double>(v));
+    };
+    // Classify atoms.
+    bool hasExp = false, hasExpQuad = false, hasLn = false,
+         hasTrig = false, hasDilogDen = false;
+    TT expA(0), expB(0), quadA(0), quadB(0), lnA(0), lnB(0),
+       trigA(0), trigB(0), dilA(0), dilB(0);
+    long double dilS = 1.0L;
+    Op trigOp = Op::Sin;
+    int trigPw = 0;
+    Id lnArg = NIL;
+    std::vector<Fac> rest;
+    for (const Fac& fc : facs) {
+        const Node fn = t[fc.node];
+        TT a, b;
+        long double c;
+        // exp(affine) / c^(affine), pw = +-1
+        Id expArg = NIL;
+        long double expScale = 1.0L;
+        if (fn.op == Op::Exp) expArg = fn.a;
+        else if (fn.op == Op::Pow && constVal(fn.a, c) && c > 0.0L &&
+                 c != 1.0L) {
+            expArg = fn.b;
+            expScale = logl(c);
+        }
+        if (expArg != NIL) {
+            if (linT<TT>(expArg, a, b)) {
+                const long double s = expScale * fc.pw;
+                expA += static_cast<TT>(s) * a;
+                expB += static_cast<TT>(s) * b;
+                hasExp = true;
+                continue;
+            }
+            std::vector<TT> pc;
+            if (fc.pw == 1 && !hasExpQuad && polyCoefT<TT>(expArg, pc) &&
+                pc.size() == 3 && pc[1] == TT(0) && pc[2] != TT(0)) {
+                quadA = pc[2];
+                quadB = pc[0];
+                hasExpQuad = true;
+                continue;
+            }
+            return NIL;
+        }
+        if (fn.op == Op::Ln && fc.pw == 1 && !hasLn &&
+            linT<TT>(fn.a, a, b) && a != TT(0)) {
+            hasLn = true;
+            lnA = a; lnB = b; lnArg = fn.a;
+            continue;
+        }
+        if ((fn.op == Op::Sin || fn.op == Op::Cos) &&
+            (fc.pw == 1 || fc.pw == 2) && !hasTrig &&
+            linT<TT>(fn.a, a, b) && a != TT(0)) {
+            hasTrig = true;
+            trigOp = fn.op; trigPw = fc.pw; trigA = a; trigB = b;
+            continue;
+        }
+        if ((fn.op == Op::Add || fn.op == Op::Sub) && fc.pw == -1 &&
+            !hasDilogDen) {
+            // 1 + s*e^(a*x+b)  (either order / spelling)
+            auto termExp = [&](Id g, long double& s, TT& aa, TT& bb) -> bool {
+                long double k = 1.0L;
+                Id h = g;
+                if (t[h].op == Op::Neg) { k = -1.0L; h = t[h].a; }
+                if (t[h].op == Op::Mul) {
+                    long double m;
+                    if (constVal(t[h].a, m)) { k *= m; h = t[h].b; }
+                    else if (constVal(t[h].b, m)) { k *= m; h = t[h].a; }
+                }
+                Id arg = NIL;
+                long double sc = 1.0L;
+                long double cc;
+                if (t[h].op == Op::Exp) arg = t[h].a;
+                else if (t[h].op == Op::Pow && constVal(t[h].a, cc) &&
+                         cc > 0.0L && cc != 1.0L) {
+                    arg = t[h].b;
+                    sc = logl(cc);
+                }
+                if (arg == NIL || !linT<TT>(arg, aa, bb)) return false;
+                aa = static_cast<TT>(sc) * aa;
+                bb = static_cast<TT>(sc) * bb;
+                s = k;
+                return aa != TT(0);
+            };
+            const Id p = fn.a, q = fn.b;
+            const long double qSign = fn.op == Op::Add ? 1.0L : -1.0L;
+            long double s1, s2, v;
+            TT a1, b1, a2, b2;
+            bool ok = false;
+            if (constVal(p, v) && v == 1.0L &&
+                termExp(q, s2, a2, b2) &&
+                (qSign * s2 == 1.0L || qSign * s2 == -1.0L)) {
+                dilS = qSign * s2; dilA = a2; dilB = b2; ok = true;
+            } else if (constVal(q, v) && qSign * v == 1.0L &&
+                       termExp(p, s1, a1, b1) &&
+                       (s1 == 1.0L || s1 == -1.0L)) {
+                dilS = s1; dilA = a1; dilB = b1; ok = true;
+            }
+            if (ok) { hasDilogDen = true; continue; }
+        }
+        rest.push_back(fc);
+    }
+    Id restNode = cst(1.0L);
+    for (const Fac& fc : rest)
+        restNode = mul(restNode, ipw(fc.node, fc.pw));
+    auto finish = [&](Id F) -> Id {
+        if (F == NIL) return NIL;
+        if (coeff != 1.0L) F = mul(cst(coeff), F);
+        // Sampled derivative gate against the original integrand.
+        const Id dF = diff(F);
+        int good = 0;
+        for (long double x : {0.37L, 1.13L, 2.71L, -0.63L, -1.87L, 3.41L}) {
+            const long double fv = evalAtL(i, x);
+            if (!std::isfinite(static_cast<double>(fv))) continue;
+            const long double dvv = evalAtL(dF, x);
+            if (!std::isfinite(static_cast<double>(dvv))) return NIL;
+            if (fabsl(fv - dvv) > 1.0e-8L * std::max(1.0L, fabsl(fv)))
+                return NIL;
+            ++good;
+        }
+        return good >= 2 ? F : NIL;
+    };
+    const Id expNode = hasExp
+        ? mk(Op::Exp, linNodeT<TT>(expA, expB)) : cst(1.0L);
+    // (alpha*x+beta)/(1+s*e^L): dilog form.
+    if (hasDilogDen && !hasExp && !hasExpQuad && !hasLn && !hasTrig) {
+        TT alpha, beta;
+        if (!linT<TT>(restNode, alpha, beta)) return NIL;
+        const Id Lnode = linNodeT<TT>(dilA, dilB);
+        const Id eL = mk(Op::Exp, Lnode);
+        const Id den = add(cst(1.0L), mul(cst(dilS), eL));
+        Id F = cst(0.0L);
+        if (alpha != TT(0)) {
+            Id g = sub(mul(cst(0.5L), ipw(X, 2)),
+                       dv(mul(X, mk(Op::Ln, den)),
+                          cst(static_cast<long double>(dilA))));
+            g = sub(g, dv(mk(Op::Dilog, ng(mul(cst(dilS), eL))),
+                          cst(static_cast<long double>(dilA * dilA))));
+            F = add(F, mul(cst(static_cast<long double>(alpha)), g));
+        }
+        if (beta != TT(0)) {
+            const Id piece = antider(dv(cst(1.0L), den), depth + 1);
+            if (piece == NIL) return NIL;
+            F = add(F, mul(cst(static_cast<long double>(beta)), piece));
+        }
+        return finish(F);
+    }
+    if (hasDilogDen) return NIL;
+    // c*x^n*e^(a*x^2+b): two-step reduction.
+    if (hasExpQuad && !hasExp && !hasLn && !hasTrig) {
+        std::vector<TT> pc;
+        if (!polyCoefT<TT>(restNode, pc) || pc.empty() || pc.size() > 13)
+            return NIL;
+        int n = -1;
+        for (std::size_t k = 0; k < pc.size(); ++k)
+            if (pc[k] != TT(0)) {
+                if (n >= 0) return NIL;
+                n = static_cast<int>(k);
+            }
+        if (n < 0) return NIL;
+        const Id eQ = mk(Op::Exp, add(mul(cst(static_cast<long double>(quadA)),
+                                          ipw(X, 2)),
+                                      cst(static_cast<long double>(quadB))));
+        std::function<Id(int)> build = [&](int m) -> Id {
+            if (m == 0) return antider(eQ, depth + 1);
+            if (m == 1)
+                return dv(eQ, cst(static_cast<long double>(2 * quadA)));
+            const Id sub2 = build(m - 2);
+            if (sub2 == NIL) return NIL;
+            return sub(dv(mul(ipw(X, m - 1), eQ),
+                          cst(static_cast<long double>(2 * quadA))),
+                       mul(cst(static_cast<long double>(
+                               TT(m - 1) / (2 * quadA))),
+                           sub2));
+        };
+        const Id F = build(n);
+        if (F == NIL) return NIL;
+        return finish(mul(cst(static_cast<long double>(pc[n])), F));
+    }
+    if (hasExpQuad) return NIL;
+    // Trig over (x-r)^n, and trig^2/x.
+    if (hasTrig && !hasExp && !hasLn) {
+        std::vector<TT> N, D;
+        if (!ratCoefT<TT>(restNode, N, D)) return NIL;
+        ptrim(N); ptrim(D);
+        if (N.size() != 1 || D.empty()) return NIL;
+        const long double cN = static_cast<long double>(N[0]);
+        if (trigPw == 2) {
+            // rest = c/x exactly
+            if (D.size() != 2 || D[0] != TT(0)) return NIL;
+            const long double c = cN / static_cast<long double>(D[1]);
+            const Id aX = mul(cst(static_cast<long double>(2 * trigA)), X);
+            const long double ph = static_cast<long double>(2 * trigB);
+            Id ciSi = sub(mul(cst(cosl(ph)), mk(Op::Ci, aX)),
+                          mul(cst(sinl(ph)), mk(Op::Si, aX)));
+            Id g = trigOp == Op::Sin ? sub(lnAbs(X), ciSi)
+                                     : add(lnAbs(X), ciSi);
+            return finish(mul(cst(0.5L * c), g));
+        }
+        // D = lc*(x-r)^n, n = 1..6
+        const int n = static_cast<int>(D.size()) - 1;
+        if (n < 1 || n > 6 || D.back() == TT(0)) return NIL;
+        const TT r = -D[n - 1] / (TT(n) * D.back());
+        {
+            std::vector<TT> pw{TT(1)};
+            const std::vector<TT> lin{-r, TT(1)};
+            for (int k = 0; k < n; ++k) pw = pmul<TT>(pw, lin);
+            for (int k = 0; k <= n; ++k)
+                if (fabsl(static_cast<long double>(pw[k] * D.back() - D[k])) >
+                    1.0e-9L * std::max(1.0L, fabsl(static_cast<long double>(D[k]))))
+                    return NIL;
+        }
+        const long double c = cN / static_cast<long double>(D.back());
+        const Id Tnode = r == TT(0) ? X
+                                    : sub(X, cst(static_cast<long double>(r)));
+        const long double phi =
+            static_cast<long double>(trigA * r + trigB);
+        const long double av = static_cast<long double>(trigA);
+        std::function<Id(Op, long double, int)> build =
+            [&](Op op, long double sgn, int m) -> Id {
+            if (m == 1) {
+                const Id aT = mul(cst(av), Tnode);
+                Id g = op == Op::Sin
+                    ? add(mul(cst(cosl(phi)), mk(Op::Si, aT)),
+                          mul(cst(sinl(phi)), mk(Op::Ci, aT)))
+                    : sub(mul(cst(cosl(phi)), mk(Op::Ci, aT)),
+                          mul(cst(sinl(phi)), mk(Op::Si, aT)));
+                return mul(cst(sgn), g);
+            }
+            const Id Lnode = linNodeT<TT>(trigA, trigB);
+            const Id tNode = mk(op, Lnode);
+            const Op dop = op == Op::Sin ? Op::Cos : Op::Sin;
+            const long double dsgn = op == Op::Sin ? sgn : -sgn;
+            return add(mul(cst(-sgn / (m - 1)),
+                           dv(tNode, ipw(Tnode, m - 1))),
+                       mul(cst(av / (m - 1)), build(dop, dsgn, m - 1)));
+        };
+        return finish(mul(cst(c), build(trigOp, 1.0L, n)));
+    }
+    if (hasTrig) return NIL;
+    // P(x)*e^(a*x+b)*ln(c*x+d): parts, remainder exp-times-rational.
+    if (hasLn) {
+        if (!hasExp || expA == TT(0)) return NIL;
+        std::vector<TT> P;
+        if (!polyCoefT<TT>(restNode, P) || P.empty() || P.size() > 7)
+            return NIL;
+        ptrim(P);
+        const int deg = static_cast<int>(P.size()) - 1;
+        std::vector<TT> Q(P.size(), TT(0));
+        for (int k = deg; k >= 0; --k) {
+            TT v = P[k];
+            if (k + 1 <= deg) v -= TT(k + 1) * Q[k + 1];
+            Q[k] = v / expA;
+        }
+        const Id V = mul(expNode, fromCoefT<TT>(Q, 0));
+        const Id rem = dv(mul(mul(cst(static_cast<long double>(lnA)), expNode),
+                              fromCoefT<TT>(Q, 0)),
+                          lnArg);
+        const Id R = antider(rem, depth + 1);
+        if (R == NIL) return NIL;
+        return finish(sub(mul(V, mk(Op::Ln, lnArg)), R));
+    }
+    // e^(a*x+b)*R(x) / plain R(x): partial fractions.
+    {
+        std::vector<TT> N, D;
+        if (!ratCoefT<TT>(restNode, N, D)) return NIL;
+        ptrim(N); ptrim(D);
+        const int degD = static_cast<int>(D.size()) - 1;
+        if (degD < 1 || degD > 8 ||
+            static_cast<int>(N.size()) - 1 > 12)
+            return NIL;
+        struct Group { std::vector<TT> f; int mult; };
+        std::vector<Group> groups;
+        // Exact rational-root extraction first when D has (near-)
+        // integer coefficients: factorPolyT's Durand-Kerner fails
+        // validation on some degree-6 multiple-root denominators
+        // ((x+1)(x+2)^2(x+3)^3), and exact roots keep the Ei/rational
+        // pieces accurate.  Remainder degree <= 2 becomes one
+        // linear/quadratic group; anything else falls back.
+        bool exactDone = false;
+        {
+            std::vector<long long> Di;
+            bool intCoef = true;
+            for (TT v : D) {
+                const long double w = static_cast<long double>(v);
+                if (fabsl(w - roundl(w)) > 1.0e-9L * std::max(1.0L, fabsl(w)) ||
+                    fabsl(w) > 1.0e6L)
+                    intCoef = false;
+                Di.push_back(static_cast<long long>(roundl(w)));
+            }
+            if (intCoef) {
+                std::vector<TT> remD = D;
+                auto divisors = [](long long v) {
+                    std::vector<long long> ds;
+                    if (v == 0) return ds;
+                    v = v < 0 ? -v : v;
+                    for (long long d = 1; d * d <= v; ++d)
+                        if (v % d == 0) {
+                            ds.push_back(d);
+                            if (d * d != v) ds.push_back(v / d);
+                        }
+                    return ds;
+                };
+                std::vector<TT> cands;
+                if (Di[0] == 0) cands.push_back(TT(0));
+                for (long long pp : divisors(Di[0]))
+                    for (long long qq : divisors(Di.back())) {
+                        cands.push_back(static_cast<TT>(
+                            static_cast<long double>(pp) / qq));
+                        cands.push_back(static_cast<TT>(
+                            -static_cast<long double>(pp) / qq));
+                    }
+                for (TT r : cands) {
+                    int mult = 0;
+                    while (remD.size() > 1) {
+                        auto div = polyDivModT<TT>(remD, {-r, TT(1)});
+                        std::vector<TT> rr = div.second;
+                        ptrim(rr);
+                        const long double sc = std::max(
+                            1.0L, fabsl(static_cast<long double>(
+                                      polyNormT<TT>(remD))));
+                        if (rr.size() != 1 ||
+                            fabsl(static_cast<long double>(rr[0])) >
+                                1.0e-9L * sc)
+                            break;
+                        remD = div.first;
+                        ptrim(remD);
+                        ++mult;
+                    }
+                    if (mult > 0) {
+                        bool merged = false;
+                        for (auto& g : groups)
+                            if (g.f.size() == 2 && g.f[0] == -r) {
+                                g.mult += mult;
+                                merged = true;
+                            }
+                        if (!merged) groups.push_back({{-r, TT(1)}, mult});
+                    }
+                }
+                const int rd = static_cast<int>(remD.size()) - 1;
+                if (rd == 0) exactDone = true;
+                else if (rd == 1) {
+                    const TT r = -remD[0] / remD[1];
+                    groups.push_back({{-r, TT(1)}, 1});
+                    exactDone = true;
+                } else if (rd == 2) {
+                    std::vector<TT> q = remD;
+                    for (TT& v : q) v /= remD[2];
+                    groups.push_back({q, 1});
+                    exactDone = true;
+                } else groups.clear();
+            }
+        }
+        std::vector<std::vector<TT>> fac;
+        if (!exactDone) {
+            TT lc;
+            if (!factorPolyT<TT>(D, lc, fac)) return NIL;
+        }
+        for (const auto& f : fac) {
+            bool found = false;
+            for (auto& g : groups) {
+                if (g.f.size() != f.size()) continue;
+                bool same = true;
+                for (std::size_t k = 0; k < f.size(); ++k)
+                    if (fabsl(static_cast<long double>(g.f[k] - f[k])) >
+                        1.0e-9L)
+                        same = false;
+                if (same) { ++g.mult; found = true; break; }
+            }
+            if (!found) groups.push_back({f, 1});
+        }
+        struct Basis {
+            std::vector<TT> num;   // 1 or x
+            std::vector<TT> den;   // factor^j
+            Id denNode;            // factored spelling (x-r)^j / Q^j
+        };
+        std::vector<Basis> basis;
+        for (const Group& g : groups) {
+            if (g.f.size() == 2) {
+                // Snap the root to a simple rational when close
+                // (multiple roots from Durand-Kerner carry ~1e-8
+                // error; -1/3 must be exact for the Ei pieces).
+                TT r = -g.f[0];
+                for (int q = 1; q <= 20; ++q) {
+                    const long double cand =
+                        roundl(static_cast<long double>(r) * q) / q;
+                    if (fabsl(cand - static_cast<long double>(r)) < 1.0e-11L) {
+                        r = static_cast<TT>(cand);
+                        break;
+                    }
+                }
+                const std::vector<TT> lin{-r, TT(1)};
+                const Id linNode = r == TT(0)
+                    ? X : sub(X, cst(static_cast<long double>(r)));
+                std::vector<TT> den{TT(1)};
+                for (int k = 1; k <= g.mult; ++k) {
+                    den = pmul<TT>(den, lin);
+                    basis.push_back({{TT(1)}, den, ipw(linNode, k)});
+                }
+            } else if (g.f.size() == 3) {
+                if (hasExp) return NIL;  // complex Ei territory
+                std::vector<TT> den{TT(1)};
+                for (int k = 1; k <= g.mult; ++k) {
+                    den = pmul<TT>(den, g.f);
+                    const Id dn = ipw(fromCoefT<TT>(g.f, 0), k);
+                    basis.push_back({{TT(1)}, den, dn});
+                    basis.push_back({{TT(0), TT(1)}, den, dn});
+                }
+            } else return NIL;
+        }
+        if (static_cast<int>(basis.size()) != degD) return NIL;
+        auto qr = polyDivModT<TT>(N, D);
+        std::vector<TT> quot = qr.first, rem = qr.second;
+        ptrim(quot); ptrim(rem);
+        const bool remZero = rem.size() == 1 && rem[0] == TT(0);
+        if (basis.size() == 1 && (quot.size() == 1 && quot[0] == TT(0)))
+            return NIL;  // trivial decomposition: recursion guard
+        std::vector<TT> coef(basis.size(), TT(0));
+        if (!remZero) {
+            // rem = sum coef_j * num_j * (D / den_j); solve degD x degD.
+            const int m = degD;
+            std::vector<std::vector<TT>> A(m, std::vector<TT>(m, TT(0)));
+            std::vector<TT> rhs(m, TT(0));
+            for (int k = 0; k < m && k < static_cast<int>(rem.size()); ++k)
+                rhs[k] = rem[k];
+            for (int j = 0; j < m; ++j) {
+                auto div = polyDivModT<TT>(D, basis[j].den);
+                std::vector<TT> col = pmul<TT>(basis[j].num, div.first);
+                for (int k = 0; k < m && k < static_cast<int>(col.size()); ++k)
+                    A[k][j] = col[k];
+            }
+            for (int colI = 0; colI < m; ++colI) {
+                int piv = colI;
+                for (int rr = colI + 1; rr < m; ++rr)
+                    if (fabsl(static_cast<long double>(A[rr][colI])) >
+                        fabsl(static_cast<long double>(A[piv][colI])))
+                        piv = rr;
+                if (fabsl(static_cast<long double>(A[piv][colI])) < 1.0e-14L)
+                    return NIL;
+                std::swap(A[piv], A[colI]);
+                std::swap(rhs[piv], rhs[colI]);
+                for (int rr = colI + 1; rr < m; ++rr) {
+                    const TT f = A[rr][colI] / A[colI][colI];
+                    if (f == TT(0)) continue;
+                    for (int cc = colI; cc < m; ++cc) A[rr][cc] -= f * A[colI][cc];
+                    rhs[rr] -= f * rhs[colI];
+                }
+            }
+            for (int rr = m - 1; rr >= 0; --rr) {
+                TT v = rhs[rr];
+                for (int cc = rr + 1; cc < m; ++cc) v -= A[rr][cc] * coef[cc];
+                coef[rr] = v / A[rr][rr];
+            }
+        }
+        Id F = cst(0.0L);
+        bool any = false;
+        for (std::size_t k = 0; k < quot.size(); ++k) {
+            if (quot[k] == TT(0)) continue;
+            Id piece = mul(cst(static_cast<long double>(quot[k])),
+                           mul(expNode, ipw(X, static_cast<int>(k))));
+            const Id Fp = antider(piece, depth + 1);
+            if (Fp == NIL) return NIL;
+            F = add(F, Fp);
+            any = true;
+        }
+        for (std::size_t j = 0; j < basis.size(); ++j) {
+            if (fabsl(static_cast<long double>(coef[j])) < 1.0e-15L)
+                continue;
+            Id piece = dv(mul(cst(static_cast<long double>(coef[j])),
+                              mul(expNode, fromCoefT<TT>(basis[j].num, 0))),
+                          basis[j].denNode);
+            const Id Fp = antider(piece, depth + 1);
+            if (Fp == NIL) return NIL;
+            F = add(F, Fp);
+            any = true;
+        }
+        if (!any) return NIL;
+        return finish(F);
+    }
+}
+
+// Risch exponential exact-derivative step (round 536, cheap step of
+// the 12 independent suites, block 3: Hebisch + Bronstein).  Late
+// dispatch: antider() calls this only after antiderImpl,
+// fracPowSubstAntiderT and specialComposeAntiderT returned NIL, so
+// no existing lean form is shadowed (grade-A guard); the general
+// substitution of round 534 still runs after it and its transforms
+// reach this rule recursively.
+//
+// Family: f = R(x) * exp(G(x)) with R, G arbitrary x-expressions
+// (R may itself contain ln/exp/sqrt atoms, e.g. (e^x+1)/(e^x+x)).
+// The Risch equation for the exponential extension is
+//     h' + h*G' + c*G'/G = R,
+// whose solution gives F = h*exp(G) + c*Ei(G) (the c term is the
+// Ei reduction: d/dx Ei(G) = exp(G)*G'/G).  h is sought in a
+// finite basis -- tier 1: polynomials of degree <= 4; tier 2 adds
+// degree 5-6, 1/x, 1/x^2, ln x, (ln x)^2, x*ln x, sqrt(x),
+// 1/sqrt(x), G, 1/G and x^k/D (k = 0,1) for each denominator
+// factor D of R -- by solving the linear system obtained by
+// sampling the equation at 28 points.  Coefficients are snapped
+// to rationals with denominator <= 12 when within 1e-9, and the
+// candidate is accepted only if the sampled equation residual is
+// ~0 at every usable point AND the derivative of the assembled F
+// matches the original integrand at a fresh set of points
+// (relative 1e-9).  This closes the Hebisch family
+// (2-x^2)*exp(x/(x^2+2))/(x^3+2*x) = d/dx Ei(x/(x^2+2)) (c = 1,
+// h = 0), its polynomial-h sibling (h = x^2+2, c = 1),
+// (e^x+1)*exp(e^x+x)/(e^x+x) = d/dx Ei(e^x+x), the
+// exp(1/(x^2-1)) case (h = x+1) and the exp(a + 1/ln x) cases
+// (h = x).  Domain/branch: derivative identity wherever the
+// integrand and Ei(G) are defined; Ei follows the kernel branch
+// (checked by the gate on both sides where samples land).
+// Refuses: parameters, free y/z/u, no top-level exp factor,
+// constant G, Int/Pw/Floor nodes, oversized trees, and any
+// candidate failing the residual or derivative gates.
+template <typename TT> inline Id Engine::rischExpAntiderT(Id i, int depth) {
+    (void)sizeof(TT);
+    if (depth > 36 || hasParam(i) || hasFreeYZ(i)) return NIL;
+    // Tree scan: size cap + refuse Int/Pw/Floor.  Children of
+    // leaves default to 0, so walk by op arity with a seen set.
+    {
+        std::unordered_map<Id, char> seen;
+        std::vector<Id> stack{i};
+        std::size_t cnt = 0;
+        bool bad = false;
+        while (!stack.empty() && !bad) {
+            const Id g = stack.back();
+            stack.pop_back();
+            if (!seen.emplace(g, 1).second) continue;
+            if (++cnt > 600) { bad = true; break; }
+            const Node gn = t[g];
+            if (gn.op == Op::Int || gn.op == Op::Pw ||
+                gn.op == Op::Floor) { bad = true; break; }
+            if (gn.op == Op::Const || gn.op == Op::Var ||
+                gn.op == Op::Param)
+                continue;
+            stack.push_back(gn.a);
+            switch (gn.op) {
+                case Op::Add: case Op::Sub: case Op::Mul: case Op::Div:
+                case Op::Pow: case Op::Hypot: case Op::Atan2:
+                case Op::Max: case Op::Min: case Op::Hyp2F1:
+                case Op::CDilog: case Op::AppellF1: case Op::CGammaInc:
+                case Op::SCHyp2F1:
+                    stack.push_back(gn.b);
+                    break;
+                default: break;
+            }
+        }
+        if (bad) return NIL;
+    }
+    // Flatten into coeff * prod atom^pw; collect exp factors into G.
+    struct Fac { Id node; int pw; };
+    std::vector<Fac> facs;
+    long double coeff = 1.0L;
+    std::function<bool(Id, int, int)> collect = [&](Id f, int pw, int d) -> bool {
+        if (d > 64 || pw == 0) return pw == 0;
+        const Node fn = t[f];
+        if (fn.op == Op::Neg) {
+            if (pw % 2 != 0) coeff = -coeff;
+            return collect(fn.a, pw, d + 1);
+        }
+        if (fn.op == Op::Mul)
+            return collect(fn.a, pw, d + 1) && collect(fn.b, pw, d + 1);
+        if (fn.op == Op::Div)
+            return collect(fn.a, pw, d + 1) && collect(fn.b, -pw, d + 1);
+        if (fn.op == Op::PowI)
+            return fn.n != 0 && collect(fn.a, pw * fn.n, d + 1);
+        if (!fn.hasX) {
+            const long double v = evalAtL(f, 0.37L);
+            if (!std::isfinite(static_cast<double>(v)) || v == 0.0L)
+                return false;
+            coeff *= powl(v, static_cast<long double>(pw));
+            return std::isfinite(static_cast<double>(coeff));
+        }
+        if (pw < -8 || pw > 8) return false;
+        facs.push_back({f, pw});
+        return facs.size() <= 16;
+    };
+    if (!collect(i, 1, 0) || coeff == 0.0L ||
+        std::fabs(coeff) > 1.0e6L)
+        return NIL;
+    Id G = NIL;
+    std::vector<Fac> rest;
+    for (const Fac& fc : facs) {
+        const Node fn = t[fc.node];
+        Id arg = NIL;
+        long double scale = 1.0L;
+        if (fn.op == Op::Exp) arg = fn.a;
+        else if (fn.op == Op::Pow && !t[fn.a].hasX) {
+            const long double c = evalAtL(fn.a, 0.37L);
+            if (c > 0.0L && c != 1.0L) {
+                arg = fn.b;
+                scale = logl(c);
+            }
+        }
+        if (arg != NIL) {
+            const long double s = scale * fc.pw;
+            const Id term = (s == 1.0L) ? arg : mul(cst(s), arg);
+            G = (G == NIL) ? term : add(G, term);
+            continue;
+        }
+        rest.push_back(fc);
+    }
+    if (G == NIL || !t[G].hasX) return NIL;
+    Id R = cst(coeff);
+    for (const Fac& fc : rest) R = mul(R, ipw(fc.node, fc.pw));
+    const Id Gp = diff(G);
+    const Id expG = mk(Op::Exp, G);
+    // Basis tiers for h; last unknown is always the Ei coefficient.
+    const Id lnX = mk(Op::Ln, X);
+    std::vector<Id> tier1, tier2rat, tier2;
+    for (int k = 0; k <= 4; ++k) tier1.push_back(ipw(X, k));
+    // Rational tier (round 543): tier2 without the ln/sqrt terms.
+    // Those terms are non-finite at every negative sample point,
+    // which used to poison 10 of the 28 rows and starve the
+    // system (rows < unknowns + 6) exactly for rational h with a
+    // denominator factor, e.g. the Moses case
+    // ((2x^6+5x^4+x^3+4x^2+1)/(x^2+1)^2)*e^(x^2), h = x +
+    // 1/(2(x^2+1)).  Denominator terms go to x^2/D so h with a
+    // cubic-or-higher denominator factor is spanned too.
+    tier2rat = tier1;
+    tier2rat.push_back(ipw(X, 5));
+    tier2rat.push_back(ipw(X, 6));
+    tier2rat.push_back(dv(cst(1.0L), X));
+    tier2rat.push_back(dv(cst(1.0L), ipw(X, 2)));
+    tier2rat.push_back(G);
+    tier2rat.push_back(dv(cst(1.0L), G));
+    for (const Fac& fc : rest) {
+        if (fc.pw >= 0) continue;
+        tier2rat.push_back(dv(cst(1.0L), fc.node));
+        tier2rat.push_back(dv(X, fc.node));
+        tier2rat.push_back(dv(ipw(X, 2), fc.node));
+        if (tier2rat.size() > 26) break;
+    }
+    tier2 = tier2rat;
+    tier2.push_back(lnX);
+    tier2.push_back(ipw(lnX, 2));
+    tier2.push_back(mul(X, lnX));
+    tier2.push_back(mk(Op::Sqrt, X));
+    tier2.push_back(dv(cst(1.0L), mk(Op::Sqrt, X)));
+    static const long double kPts[] = {
+        0.31L, 0.73L, 1.19L, 1.71L, 2.33L, 3.07L, 4.13L, -0.43L,
+        -0.91L, -1.57L, -2.29L, -3.71L, 0.53L, 1.37L, 2.71L, -1.13L,
+        5.03L, -4.37L, 0.97L, 1.93L, 2.83L, -2.71L, 0.41L, 1.61L,
+        3.71L, -0.67L, -1.93L, 4.61L};
+    auto tryBasis = [&](const std::vector<Id>& basis) -> Id {
+        const int nH = static_cast<int>(basis.size());
+        const int nU = nH + 1;  // + Ei coefficient c
+        std::vector<Id> phi;
+        for (Id h : basis) phi.push_back(add(diff(h), mul(h, Gp)));
+        phi.push_back(dv(Gp, G));
+        // Sampled rows, each normalised by its largest entry.
+        std::vector<std::vector<long double>> rows;
+        std::vector<std::vector<long double>> raw;
+        for (long double x : kPts) {
+            const long double rv = evalAtL(R, x);
+            if (!std::isfinite(static_cast<double>(rv))) continue;
+            std::vector<long double> row(static_cast<std::size_t>(nU) + 1);
+            long double mx = fabsl(rv);
+            bool ok = true;
+            for (int j = 0; j < nU; ++j) {
+                const long double v =
+                    evalAtL(phi[static_cast<std::size_t>(j)], x);
+                if (!std::isfinite(static_cast<double>(v))) {
+                    ok = false; break;
+                }
+                row[static_cast<std::size_t>(j)] = v;
+                mx = std::max(mx, fabsl(v));
+            }
+            if (!ok || mx == 0.0L) continue;
+            row[static_cast<std::size_t>(nU)] = rv;
+            raw.push_back(row);
+            for (long double& v : row) v /= mx;
+            rows.push_back(row);
+        }
+        if (static_cast<int>(rows.size()) < nU + 6) return NIL;
+        // Gauss-Jordan with partial pivoting, free variables = 0.
+        std::vector<int> where(static_cast<std::size_t>(nU), -1);
+        int r0 = 0;
+        const int nR = static_cast<int>(rows.size());
+        for (int col = 0; col < nU && r0 < nR; ++col) {
+            int piv = -1;
+            long double best = 0.0L;
+            for (int rr = r0; rr < nR; ++rr) {
+                const long double v = fabsl(
+                    rows[static_cast<std::size_t>(rr)]
+                        [static_cast<std::size_t>(col)]);
+                if (v > best) { best = v; piv = rr; }
+            }
+            if (piv < 0 || best <= 1.0e-12L) continue;
+            std::swap(rows[static_cast<std::size_t>(piv)],
+                      rows[static_cast<std::size_t>(r0)]);
+            where[static_cast<std::size_t>(col)] = r0;
+            const long double pv = rows[static_cast<std::size_t>(r0)]
+                                       [static_cast<std::size_t>(col)];
+            for (int j = col; j <= nU; ++j)
+                rows[static_cast<std::size_t>(r0)]
+                    [static_cast<std::size_t>(j)] /= pv;
+            for (int rr = 0; rr < nR; ++rr) {
+                if (rr == r0) continue;
+                const long double f = rows[static_cast<std::size_t>(rr)]
+                                          [static_cast<std::size_t>(col)];
+                if (f == 0.0L) continue;
+                for (int j = col; j <= nU; ++j)
+                    rows[static_cast<std::size_t>(rr)]
+                        [static_cast<std::size_t>(j)] -=
+                        f * rows[static_cast<std::size_t>(r0)]
+                                [static_cast<std::size_t>(j)];
+            }
+            ++r0;
+        }
+        std::vector<long double> sol(static_cast<std::size_t>(nU), 0.0L);
+        for (int u = 0; u < nU; ++u)
+            if (where[static_cast<std::size_t>(u)] >= 0)
+                sol[static_cast<std::size_t>(u)] =
+                    rows[static_cast<std::size_t>(
+                             where[static_cast<std::size_t>(u)])]
+                        [static_cast<std::size_t>(nU)];
+        // Snap to simple rationals / zero.
+        for (long double& v : sol) {
+            if (fabsl(v) < 1.0e-11L) { v = 0.0L; continue; }
+            if (fabsl(v) > 1.0e6L) return NIL;
+            for (int den = 1; den <= 12; ++den) {
+                const long double num = roundl(v * den);
+                if (fabsl(v - num / den) <= 1.0e-9L) {
+                    v = num / den;
+                    break;
+                }
+            }
+        }
+        bool any = false;
+        for (long double v : sol) any = any || v != 0.0L;
+        if (!any) return NIL;
+        // Residual of the sampled equation, original scaling.
+        // Round 925: no absolute 1.0 floor in the scale -- a
+        // narrow peak (10*exp(-(x-0.3713)^2/1e-6)) is ~0 at
+        // every sample point, so a floored scale accepted a
+        // spurious fit whose derivative matched only where the
+        // integrand had already underflowed.  The scale is the
+        // sampled magnitudes themselves (|f| + sum |terms|),
+        // which still covers cancellation between terms.
+        for (const auto& row : raw) {
+            long double acc = -row[static_cast<std::size_t>(nU)];
+            long double scale = fabsl(row[static_cast<std::size_t>(nU)]);
+            for (int u = 0; u < nU; ++u) {
+                const long double term =
+                    row[static_cast<std::size_t>(u)] *
+                    sol[static_cast<std::size_t>(u)];
+                acc += term;
+                scale += fabsl(term);
+            }
+            if (fabsl(acc) > 1.0e-9L * scale) return NIL;
+        }
+        // Assemble F = h*exp(G) + c*Ei(G).
+        Id h = cst(0.0L);
+        for (int j = 0; j < nH; ++j) {
+            const long double v = sol[static_cast<std::size_t>(j)];
+            if (v == 0.0L) continue;
+            h = add(h, mul(cst(v), basis[static_cast<std::size_t>(j)]));
+        }
+        Id F = mul(h, expG);
+        const long double cEi = sol[static_cast<std::size_t>(nH)];
+        if (cEi != 0.0L)
+            F = add(F, mul(cst(cEi), mk(Op::Ei, G)));
+        // Fresh-point derivative gate against the original
+        // integrand (round 925: relative scale, as above; the
+        // 1e-6*fmax term only absorbs a zero crossing of f
+        // among the gate points, it cannot hide a peak the
+        // samples missed because fmax is itself sampled).
+        const Id dF = diff(F);
+        std::vector<std::pair<long double, long double>> gatePts;
+        long double fmax = 0.0L;
+        for (long double x : {0.37L, 1.13L, 2.71L, -0.63L, -1.87L,
+                              3.41L, 0.83L, 1.97L, -2.53L, 4.37L,
+                              0.59L, -1.31L}) {
+            const long double fv = evalAtL(i, x);
+            if (!std::isfinite(static_cast<double>(fv))) continue;
+            const long double dvv = evalAtL(dF, x);
+            if (!std::isfinite(static_cast<double>(dvv))) return NIL;
+            gatePts.emplace_back(fv, dvv);
+            fmax = std::max(fmax, fabsl(fv));
+        }
+        for (const auto& [fv, dvv] : gatePts)
+            if (fabsl(fv - dvv) >
+                1.0e-9L * std::max({fabsl(fv), fabsl(dvv),
+                                    1.0e-6L * fmax}))
+                return NIL;
+        return gatePts.size() >= 3 ? F : NIL;
+    };
+    if (Id F = tryBasis(tier1); F != NIL) return F;
+    if (Id F = tryBasis(tier2rat); F != NIL) return F;
+    return tryBasis(tier2);
+}
+
+// Exact-derivative basis step (round 537, cheap step of the 12
+// independent suites, block 3 remainder: Bronstein non-exponential
+// + block 1 remainder).  Late dispatch: antider() calls this only
+// after antiderImpl, fracPowSubstAntiderT, specialComposeAntiderT
+// and rischExpAntiderT returned NIL, so no existing lean form is
+// shadowed (grade-A guard); the general substitution of round 534
+// still runs after it and its transforms reach this rule
+// recursively.  Generalises the round-536 Risch idea from
+// f = R*exp(G) to any integrand whose antiderivative lies in the
+// span of a finite basis derived from the atoms/subexpressions
+// already present: x^k, 1/x, ln|x|, atan x, li x; a, x*a, x^2*a,
+// 1/a, x/a, a/x for atoms a (ln/exp/sqrt/cbrt/trig/inverse/special
+// nodes and fractional powers), plus a^2, x*a^2, ln|a-1|, ln|a+1|
+// for root atoms; ln|a+b| / ln|a-b| over atom pairs (x included)
+// and atom ratios; ln|s| and 1/s for subexpressions s; finally s,
+// x*s, x/s, s/x, atan s, sqrt s, 1/sqrt s.  Coefficients are
+// solved from F' = f sampled at 180 deterministic points (columns
+// pruned greedily when non-finite on part of the domain, column/row
+// scaling, Gauss-Jordan with free variables = 0, coefficients
+// snapped to rationals with denominator <= 24 when close), then
+// backward elimination drops support columns whose removal keeps
+// the sampled residual ~0, and a candidate is accepted only with
+// sparsity (<= 14 terms) plus a fresh-point derivative gate
+// against the original integrand.  This closes the Bronstein
+// remainder: (2x^8+1)*sqrt(x^8+1)/(x^17+2x^9+x), the (x+e^x)^(1/3)
+// case F = 3*ln x + 3*x*(x+e^x)^(2/3), the sqrt(x+ln x) case
+// F = ln x - 2/sqrt(x+ln x), and the ln-rational case
+// F = li(x) + (1/2)*ln((x+ln x)/(x-ln x)); likewise exact forms
+// hiding in Hearn/Bondarenko/Charlwood (sqrt sums, conjugate
+// denominators, x*ln(x+sqrt(x^2+1))).  Domain/branch: derivative
+// identity wherever the integrand and the assembled F are defined;
+// ln|.| and li follow the kernel branches, checked by the gate at
+// the sampled points on both sides where they land.  Refuses:
+// parameters, free y/z/u, Int/Pw/Floor/special-parameter nodes,
+// oversized trees, and any candidate failing the residual,
+// sparsity or derivative gates.  Attempt budget per top-level
+// integral keeps NIL-heavy searches bounded.
+template <typename TT> inline Id Engine::exactBasisAntiderT(Id i,
+                                                           int depth) {
+    (void)sizeof(TT);
+    if (depth > 36 || hasParam(i) || hasFreeYZ(i)) return NIL;
+    if (depth <= 1) exactBasisAttempts = 0;
+    if (exactBasisAttempts >= 24) return NIL;
+    ++exactBasisAttempts;
+    auto binary = [](Op op) {
+        return op == Op::Add || op == Op::Sub || op == Op::Mul ||
+               op == Op::Div || op == Op::Pow || op == Op::Hypot ||
+               op == Op::Atan2 || op == Op::Max || op == Op::Min ||
+               op == Op::Hyp2F1 || op == Op::CDilog ||
+               op == Op::AppellF1 || op == Op::CGammaInc ||
+               op == Op::SCHyp2F1;
+    };
+    std::vector<Id> subs;
+    {
+        std::unordered_set<Id> seen;
+        std::vector<Id> stack{i};
+        std::size_t cnt = 0;
+        while (!stack.empty()) {
+            const Id g = stack.back();
+            stack.pop_back();
+            if (!seen.insert(g).second) continue;
+            if (++cnt > 260) return NIL;
+            const Node gn = t[g];
+            switch (gn.op) {
+                case Op::Int: case Op::Pw: case Op::Floor:
+                case Op::Hyp2F1: case Op::CDilog: case Op::AppellF1:
+                case Op::SHyp2F1: case Op::CGammaInc:
+                case Op::SCHyp2F1: case Op::SBessel: case Op::SHyp1F1: case Op::Param: case Op::VarY:
+                case Op::VarYp: case Op::VarZ: case Op::VarU:
+                    return NIL;
+                case Op::Const:
+                    continue;
+                default:
+                    break;
+            }
+            if (gn.hasX) subs.push_back(g);
+            if (gn.op == Op::Var) continue;
+            stack.push_back(gn.a);
+            if (binary(gn.op)) stack.push_back(gn.b);
+        }
+    }
+    if (subs.size() < 2) return NIL;
+    std::unordered_map<Id, int> sz;
+    std::function<int(Id, int)> sizeOf = [&](Id g, int d) -> int {
+        if (d > 80) return 1000;
+        auto it = sz.find(g);
+        if (it != sz.end()) return it->second;
+        const Node gn = t[g];
+        int s = 1;
+        if (gn.op != Op::Const && gn.op != Op::Var) {
+            s += sizeOf(gn.a, d + 1);
+            if (binary(gn.op)) s += sizeOf(gn.b, d + 1);
+        }
+        sz[g] = s;
+        return s;
+    };
+    std::sort(subs.begin(), subs.end(),
+              [&](Id a, Id b) { return sizeOf(a, 0) < sizeOf(b, 0); });
+    auto isAtom = [&](Id g) {
+        switch (t[g].op) {
+            case Op::Sin: case Op::Cos: case Op::Tan: case Op::Exp:
+            case Op::Ln: case Op::Sqrt: case Op::Atan: case Op::Sinh:
+            case Op::Cosh: case Op::Tanh: case Op::Asin:
+            case Op::Acos: case Op::Erf: case Op::Cbrt:
+            case Op::Erfi: case Op::Ei: case Op::Li: case Op::Si:
+            case Op::Ci: case Op::Dilog: case Op::Clausen:
+            case Op::FresnelC: case Op::FresnelS: case Op::Asinh:
+            case Op::Acosh: case Op::Atanh:
+                return true;
+            case Op::Pow: {
+                if (t[t[g].b].hasX) return false;
+                const long double e = evalAtL(t[g].b, 0.37L);
+                return std::isfinite(static_cast<double>(e)) &&
+                       e != std::floor(e);
+            }
+            default:
+                return false;
+        }
+    };
+    std::vector<Id> atoms;
+    for (Id g : subs)
+        if (g != i && isAtom(g) && atoms.size() < 12) atoms.push_back(g);
+    std::vector<Id> small;
+    for (Id g : subs) {
+        if (g == i || t[g].op == Op::Var) continue;
+        small.push_back(g);
+        if (small.size() >= 20) break;
+    }
+    std::vector<Id> basis;
+    std::unordered_set<Id> inBasis;
+    auto addBasis = [&](Id g) {
+        if (g == NIL || !t[g].hasX) return;
+        if (basis.size() >= 80) return;
+        if (inBasis.insert(g).second) basis.push_back(g);
+    };
+    auto lnAbs = [&](Id g) { return mk(Op::Ln, mk(Op::Abs, g)); };
+    const Id one = cst(1.0L);
+    addBasis(X);
+    addBasis(ipw(X, 2));
+    addBasis(ipw(X, 3));
+    addBasis(dv(one, X));
+    addBasis(lnAbs(X));
+    addBasis(mk(Op::Atan, X));
+    addBasis(mk(Op::Li, X));
+    for (Id a : atoms) {
+        addBasis(a);
+        addBasis(mul(X, a));
+        addBasis(mul(ipw(X, 2), a));
+        addBasis(dv(one, a));
+        addBasis(dv(X, a));
+        addBasis(dv(a, X));
+        const Op op = t[a].op;
+        if (op == Op::Sqrt || op == Op::Cbrt || op == Op::Pow) {
+            addBasis(ipw(a, 2));
+            addBasis(mul(X, ipw(a, 2)));
+            addBasis(lnAbs(sub(a, one)));
+            addBasis(lnAbs(add(a, one)));
+        }
+    }
+    {
+        std::vector<Id> pool{X};
+        for (Id a : atoms) {
+            pool.push_back(a);
+            if (pool.size() >= 9) break;
+        }
+        for (std::size_t p = 0; p < pool.size(); ++p)
+            for (std::size_t q = p + 1; q < pool.size(); ++q) {
+                addBasis(lnAbs(add(pool[p], pool[q])));
+                addBasis(lnAbs(sub(pool[p], pool[q])));
+            }
+        if (atoms.size() <= 6)
+            for (Id a : atoms)
+                for (Id b : atoms)
+                    if (a != b) addBasis(dv(a, b));
+    }
+    for (Id s : small) {
+        addBasis(lnAbs(s));
+        addBasis(dv(one, s));
+    }
+    for (Id s : small) {
+        addBasis(s);
+        addBasis(mul(X, s));
+        addBasis(dv(X, s));
+        addBasis(dv(s, X));
+        addBasis(mk(Op::Atan, s));
+        addBasis(mk(Op::Sqrt, s));
+        addBasis(dv(one, mk(Op::Sqrt, s)));
+    }
+    const int nB = static_cast<int>(basis.size());
+    if (nB < 2) return NIL;
+    std::vector<Id> dBasis;
+    for (Id g : basis) dBasis.push_back(diff(g));
+    auto points = [](int n, unsigned long long seed) {
+        std::vector<long double> pts;
+        unsigned long long st = seed;
+        for (int k = 0; k < n; ++k) {
+            st = st * 6364136223846793005ULL + 1442695040888963407ULL;
+            const long double u =
+                static_cast<long double>(st >> 11) /
+                static_cast<long double>(1ULL << 53);
+            long double x;
+            if (k % 3 == 0)
+                x = -(0.09L + 5.9L * u);
+            else
+                x = 0.09L + 7.9L * powl(u, 1.5L);
+            pts.push_back(x + 0.037L);
+        }
+        return pts;
+    };
+    const long double nan = std::numeric_limits<long double>::quiet_NaN();
+    std::vector<std::vector<long double>> vals;
+    for (long double x : points(180, 88172645463325252ULL)) {
+        const long double fv = evalAtL(i, x);
+        if (!std::isfinite(static_cast<double>(fv))) continue;
+        std::vector<long double> row(static_cast<std::size_t>(nB) + 1, nan);
+        row[static_cast<std::size_t>(nB)] = fv;
+        for (int j = 0; j < nB; ++j) {
+            const long double v =
+                evalAtL(dBasis[static_cast<std::size_t>(j)], x);
+            if (std::isfinite(static_cast<double>(v)))
+                row[static_cast<std::size_t>(j)] = v;
+        }
+        vals.push_back(std::move(row));
+    }
+    if (vals.size() < 40) return NIL;
+    // Prune columns mostly non-finite or identically ~0, then
+    // greedily drop the column with the most non-finite entries
+    // until enough complete rows remain.
+    std::vector<int> cols;
+    for (int j = 0; j < nB; ++j) {
+        int fin = 0;
+        long double mx = 0.0L;
+        for (const auto& row : vals) {
+            const long double v = row[static_cast<std::size_t>(j)];
+            if (v == v) {
+                ++fin;
+                mx = std::max(mx, fabsl(v));
+            }
+        }
+        if (fin >= static_cast<int>(vals.size()) / 3 && mx > 0.0L)
+            cols.push_back(j);
+    }
+    auto completeRows = [&]() {
+        int n = 0;
+        for (const auto& row : vals) {
+            bool ok = true;
+            for (int j : cols)
+                if (row[static_cast<std::size_t>(j)] !=
+                    row[static_cast<std::size_t>(j)]) {
+                    ok = false;
+                    break;
+                }
+            n += ok;
+        }
+        return n;
+    };
+    while (!cols.empty() &&
+           completeRows() < static_cast<int>(cols.size()) + 24) {
+        int worst = -1, worstNan = 0;
+        for (int j : cols) {
+            int nn = 0;
+            for (const auto& row : vals)
+                nn += row[static_cast<std::size_t>(j)] !=
+                      row[static_cast<std::size_t>(j)];
+            if (nn > worstNan) { worstNan = nn; worst = j; }
+        }
+        if (worst < 0 || worstNan == 0) break;
+        cols.erase(std::remove(cols.begin(), cols.end(), worst),
+                   cols.end());
+    }
+    if (cols.empty()) return NIL;
+    // Solve F' = f over a support subset of the basis columns.
+    auto solveCols = [&](const std::vector<int>& sup,
+                         std::vector<long double>& solOut) -> bool {
+        const int nU = static_cast<int>(sup.size());
+        if (nU < 1) return false;
+        std::vector<std::vector<long double>> raw;
+        for (const auto& row : vals) {
+            std::vector<long double> r(static_cast<std::size_t>(nU) + 1);
+            bool ok = true;
+            for (int j = 0; j < nU; ++j) {
+                const long double v = row[static_cast<std::size_t>(
+                    sup[static_cast<std::size_t>(j)])];
+                if (v != v) { ok = false; break; }
+                r[static_cast<std::size_t>(j)] = v;
+            }
+            if (!ok) continue;
+            r[static_cast<std::size_t>(nU)] =
+                row[static_cast<std::size_t>(nB)];
+            raw.push_back(std::move(r));
+        }
+        if (static_cast<int>(raw.size()) < nU + 8) return false;
+        std::vector<long double> cscale(static_cast<std::size_t>(nU), 0.0L);
+        for (const auto& row : raw)
+            for (int j = 0; j < nU; ++j) {
+                const long double v = row[static_cast<std::size_t>(j)];
+                cscale[static_cast<std::size_t>(j)] += v * v;
+            }
+        for (long double& sc : cscale) {
+            sc = sqrtl(sc / static_cast<long double>(raw.size()));
+            if (sc == 0.0L) sc = 1.0L;
+        }
+        std::vector<std::vector<long double>> rows = raw;
+        for (auto& row : rows) {
+            long double mx = fabsl(row[static_cast<std::size_t>(nU)]);
+            for (int j = 0; j < nU; ++j) {
+                row[static_cast<std::size_t>(j)] /=
+                    cscale[static_cast<std::size_t>(j)];
+                mx = std::max(mx, fabsl(row[static_cast<std::size_t>(j)]));
+            }
+            if (mx == 0.0L) continue;
+            for (long double& v : row) v /= mx;
+        }
+        std::vector<int> where(static_cast<std::size_t>(nU), -1);
+        int r0 = 0;
+        const int nR = static_cast<int>(rows.size());
+        for (int col = 0; col < nU && r0 < nR; ++col) {
+            int piv = -1;
+            long double best = 0.0L;
+            for (int rr = r0; rr < nR; ++rr) {
+                const long double v = fabsl(
+                    rows[static_cast<std::size_t>(rr)]
+                        [static_cast<std::size_t>(col)]);
+                if (v > best) { best = v; piv = rr; }
+            }
+            if (piv < 0 || best <= 1.0e-11L) continue;
+            std::swap(rows[static_cast<std::size_t>(piv)],
+                      rows[static_cast<std::size_t>(r0)]);
+            where[static_cast<std::size_t>(col)] = r0;
+            const long double pv = rows[static_cast<std::size_t>(r0)]
+                                       [static_cast<std::size_t>(col)];
+            for (int j = col; j <= nU; ++j)
+                rows[static_cast<std::size_t>(r0)]
+                    [static_cast<std::size_t>(j)] /= pv;
+            for (int rr = 0; rr < nR; ++rr) {
+                if (rr == r0) continue;
+                const long double f = rows[static_cast<std::size_t>(rr)]
+                                          [static_cast<std::size_t>(col)];
+                if (f == 0.0L) continue;
+                for (int j = col; j <= nU; ++j)
+                    rows[static_cast<std::size_t>(rr)]
+                        [static_cast<std::size_t>(j)] -=
+                        f * rows[static_cast<std::size_t>(r0)]
+                                [static_cast<std::size_t>(j)];
+            }
+            ++r0;
+        }
+        solOut.assign(static_cast<std::size_t>(nU), 0.0L);
+        for (int u = 0; u < nU; ++u)
+            if (where[static_cast<std::size_t>(u)] >= 0)
+                solOut[static_cast<std::size_t>(u)] =
+                    rows[static_cast<std::size_t>(
+                             where[static_cast<std::size_t>(u)])]
+                        [static_cast<std::size_t>(nU)] /
+                    cscale[static_cast<std::size_t>(u)];
+        bool allSnapped = true;
+        for (long double& v : solOut) {
+            if (fabsl(v) < 1.0e-7L) { v = 0.0L; continue; }
+            if (fabsl(v) > 1.0e6L) return false;
+            bool snapped = false;
+            for (int den = 1; den <= 24; ++den) {
+                const long double num = roundl(v * den);
+                if (fabsl(v - num / den) <=
+                    1.0e-7L * (1.0L + fabsl(v))) {
+                    v = num / den;
+                    snapped = true;
+                    break;
+                }
+            }
+            if (!snapped) allSnapped = false;
+        }
+        for (const auto& row : raw) {
+            long double acc = -row[static_cast<std::size_t>(nU)];
+            // Round 925: relative scale, no absolute floor
+            // (see the rischExp residual above).
+            long double scale =
+                fabsl(row[static_cast<std::size_t>(nU)]);
+            for (int u = 0; u < nU; ++u) {
+                const long double term =
+                    row[static_cast<std::size_t>(u)] *
+                    solOut[static_cast<std::size_t>(u)];
+                acc += term;
+                scale += fabsl(term);
+            }
+            // Conditioning guard (round 538): unsnapped
+            // coefficients must meet the tight residual (spurious
+            // fits were wrong at ~5e-9); fully snapped rational
+            // coefficients keep the old tolerance (exact forms
+            // with heavy cancellation, e.g. Bronstein
+            // (x+e^x)^(1/3) case, sit between the two).
+            if (fabsl(acc) > (allSnapped ? 1.0e-8L : 1.0e-11L) * scale)
+                return false;
+        }
+        return true;
+    };
+    std::vector<long double> sol;
+    if (!solveCols(cols, sol)) return NIL;
+    // Backward elimination to a sparse exact form.
+    std::vector<int> support;
+    std::vector<long double> supSol;
+    for (std::size_t j = 0; j < cols.size(); ++j)
+        if (sol[j] != 0.0L) {
+            support.push_back(cols[j]);
+            supSol.push_back(sol[j]);
+        }
+    for (int iter = 0; iter < 48 && support.size() > 1; ++iter) {
+        std::vector<std::size_t> order(support.size());
+        for (std::size_t j = 0; j < order.size(); ++j) order[j] = j;
+        // Order by contribution |coeff| * RMS(F'_basis), not raw
+        // coefficient magnitude (basis scales differ widely).
+        std::vector<long double> contrib(support.size(), 0.0L);
+        for (std::size_t j = 0; j < support.size(); ++j) {
+            long double acc = 0.0L;
+            int nn = 0;
+            for (const auto& row : vals) {
+                const long double v =
+                    row[static_cast<std::size_t>(support[j])];
+                if (v == v) { acc += v * v; ++nn; }
+            }
+            contrib[j] = fabsl(supSol[j]) *
+                         (nn ? sqrtl(acc / nn) : 0.0L);
+        }
+        std::sort(order.begin(), order.end(),
+                  [&](std::size_t a, std::size_t b) {
+                      return contrib[a] < contrib[b];
+                  });
+        bool dropped = false;
+        const std::size_t tries = order.size();
+        for (std::size_t tI = 0; tI < tries && !dropped; ++tI) {
+            std::vector<int> cand;
+            for (std::size_t j = 0; j < support.size(); ++j)
+                if (j != order[tI]) cand.push_back(support[j]);
+            std::vector<long double> candSol;
+            if (!solveCols(cand, candSol)) continue;
+            support.clear();
+            supSol.clear();
+            for (std::size_t j = 0; j < cand.size(); ++j)
+                if (candSol[j] != 0.0L) {
+                    support.push_back(cand[j]);
+                    supSol.push_back(candSol[j]);
+                }
+            dropped = true;
+        }
+        if (!dropped) break;
+    }
+    if (support.empty() || support.size() > 14) return NIL;
+    Id F = cst(0.0L);
+    for (std::size_t u = 0; u < support.size(); ++u)
+        F = add(F, mul(cst(supSol[u]),
+                       basis[static_cast<std::size_t>(support[u])]));
+    const Id dF = diff(F);
+    bool allSnapped = true;
+    for (long double v : supSol) {
+        bool snapped = false;
+        for (int den = 1; den <= 24 && !snapped; ++den)
+            snapped = fabsl(v * den - roundl(v * den)) <=
+                      1.0e-9L * (1.0L + fabsl(v * den));
+        if (!snapped) allSnapped = false;
+    }
+    const long double gateTol = allSnapped ? 1.0e-8L : 1.0e-11L;
+    // Round 925: relative gate scale (see rischExp above).
+    std::vector<std::pair<long double, long double>> gatePts;
+    long double fmax = 0.0L;
+    for (long double x : points(36, 144269504088896340ULL)) {
+        const long double fv = evalAtL(i, x);
+        if (!std::isfinite(static_cast<double>(fv))) continue;
+        const long double dvv = evalAtL(dF, x);
+        if (!std::isfinite(static_cast<double>(dvv))) return NIL;
+        gatePts.emplace_back(fv, dvv);
+        fmax = std::max(fmax, fabsl(fv));
+    }
+    for (const auto& [fv, dvv] : gatePts)
+        if (fabsl(fv - dvv) >
+            gateTol * std::max({fabsl(fv), fabsl(dvv),
+                                1.0e-6L * fmax}))
+            return NIL;
+    return gatePts.size() >= 6 ? F : NIL;
+}
+
+// Monomial times sin/cos/sinh/cosh/exp of a*x^n+b via the lower
+// incomplete gamma (round 538, cheap step of the 12 independent
+// suites, block 1 remainder: x^6*sin(x^4) of Moses).  Late dispatch:
+// antider() calls this only after every earlier rule (including the
+// general substitution of round 534) returned NIL, so no existing
+// lean form is shadowed (grade-A guard).  For s = (m+1)/n,
+//   int x^m e^(lam*x^n+b) dx
+//     = e^b/(n*|lam|^s) * e^(i*phi) * gamma(s, -lam*x^n),
+// lam = i*a (sin/cos, gamma at imaginary argument, node k=3/4,
+// round 538) or lam = a real (exp; sinh/cosh as the half
+// difference/sum of the +-a exponentials, node k=1/2), with
+// phi = b + s*sign(a)*pi/2 (trig) resp. -s*pi for a > 0, 0 for
+// a < 0 (exp).  m >= 0, n >= 2 integers, a != 0, b and the overall
+// coefficient numeric constants (c^(a*x^n+b) spelling included).
+// Domain/branch: the gamma form differentiates to the integrand
+// for x > 0; for x < 0 the principal branch contributes the sign
+// (-1)^(n-1-m), absorbed by an abs(x)/x factor when n-1-m is odd
+// (the product is continuous at 0, F ~ x^(m+1)); both sign variants
+// are tried and a sampled derivative gate on both sides of 0
+// decides.  Refuses: parameters, free y/z/u, non-monomial
+// polynomial factor, middle terms in the argument, |a| or |b|
+// huge, candidate failing the gate.
+template <typename TT> inline Id Engine::gammaPowAntiderT(Id i, int depth) {
+    (void)depth;
+    if (hasParam(i) || hasFreeYZ(i)) return NIL;
+    // Depth guard: a substituted transform (lateSubst recursion)
+    // can match this family with a deeply nested tree and shadow
+    // the leaner form a later substitution candidate would give
+    // (x^5*sin(x^3) via u=x^3, round 538); direct spellings of
+    // the family are shallow.
+    {
+        std::function<int(Id, int)> dep = [&](Id f, int d) -> int {
+            if (d > 12) return d;
+            const Node fn = t[f];
+            int r = d;
+            if (fn.op != Op::Const && fn.op != Op::Var &&
+                fn.op != Op::Param)
+                r = std::max(r, dep(fn.a, d + 1));
+            if (fn.op == Op::Add || fn.op == Op::Sub ||
+                fn.op == Op::Mul || fn.op == Op::Div ||
+                fn.op == Op::Pow || fn.op == Op::Atan2 ||
+                fn.op == Op::Hypot || fn.op == Op::Max ||
+                fn.op == Op::Min || fn.op == Op::Hyp2F1 ||
+                fn.op == Op::CDilog || fn.op == Op::CGammaInc ||
+                fn.op == Op::AppellF1 || fn.op == Op::SCHyp2F1)
+                r = std::max(r, dep(fn.b, d + 1));
+            return r;
+        };
+        if (dep(i, 0) > 12) return NIL;
+    }
+    struct Fac { Id node; int pw; };
+    std::vector<Fac> facs;
+    long double coeff = 1.0L;
+    std::function<bool(Id, int, int)> collect = [&](Id f, int pw, int d) -> bool {
+        if (d > 64 || pw == 0) return pw == 0;
+        const Node fn = t[f];
+        if (fn.op == Op::Neg) {
+            if (pw % 2 != 0) coeff = -coeff;
+            return collect(fn.a, pw, d + 1);
+        }
+        if (fn.op == Op::Mul)
+            return collect(fn.a, pw, d + 1) && collect(fn.b, pw, d + 1);
+        if (fn.op == Op::Div)
+            return collect(fn.a, pw, d + 1) && collect(fn.b, -pw, d + 1);
+        if (fn.op == Op::PowI) return collect(fn.a, pw * fn.n, d + 1);
+        if (!fn.hasX) {
+            const long double v = evalAtL(f, 0.37L);
+            if (!std::isfinite(static_cast<double>(v))) return false;
+            coeff *= powl(v, static_cast<long double>(pw));
+            return std::isfinite(static_cast<double>(coeff));
+        }
+        if (pw < -8 || pw > 32) return false;
+        facs.push_back({f, pw});
+        return facs.size() <= 8;
+    };
+    if (!collect(i, 1, 0) || coeff == 0.0L ||
+        std::fabs(coeff) > 1.0e6L)
+        return NIL;
+    int m = 0;
+    Op atomOp = Op::Sin;
+    Id arg = NIL;
+    long double argScale = 1.0L;
+    bool haveAtom = false;
+    for (const Fac& fc : facs) {
+        const Node fn = t[fc.node];
+        if (fn.op == Op::Var) { m += fc.pw; continue; }
+        if (haveAtom || fc.pw != 1) return NIL;
+        if (fn.op == Op::Sin || fn.op == Op::Cos ||
+            fn.op == Op::Sinh || fn.op == Op::Cosh) {
+            atomOp = fn.op; arg = fn.a;
+        } else if (fn.op == Op::Exp) {
+            atomOp = Op::Exp; arg = fn.a;
+        } else if (fn.op == Op::Pow && !t[fn.a].hasX) {
+            const long double base = evalAtL(fn.a, 0.37L);
+            if (!(base > 0.0L) || base == 1.0L) return NIL;
+            atomOp = Op::Exp; arg = fn.b; argScale = logl(base);
+        } else return NIL;
+        haveAtom = true;
+    }
+    if (!haveAtom || m < 0 || m > 24) return NIL;
+    // s = (m+1)/n integer: u = x^n makes it elementary and the
+    // existing dispatch owns the lean form; never shadow it.
+    // (Checked after n is known, below.)
+    std::vector<long double> pc;
+    if (!polyCoefT<long double>(arg, pc)) return NIL;
+    while (pc.size() > 1 && pc.back() == 0.0L) pc.pop_back();
+    const int n = static_cast<int>(pc.size()) - 1;
+    if (n < 2 || n > 12) return NIL;
+    if ((m + 1) % n == 0) return NIL;  // elementary, see above
+    const long double a = argScale * pc[static_cast<std::size_t>(n)];
+    const long double b = argScale * pc[0];
+    if (a == 0.0L || std::fabs(a) > 1.0e6L || std::fabs(b) > 700.0L)
+        return NIL;
+    const long double tol = 1.0e-11L * std::max({1.0L, std::fabs(a),
+                                                 std::fabs(b)});
+    for (int j = 1; j < n; ++j)
+        if (std::fabs(pc[static_cast<std::size_t>(j)]) > tol) return NIL;
+    const long double s = static_cast<long double>(m + 1) / n;
+    const long double pi = std::numbers::pi_v<long double>;
+    // Re/Im of int x^m e^(lam*x^n+bb) dx, lam = i*aa (trig) or
+    // lam = aa real (exp), without the parity sign factor.
+    auto core = [&](long double aa, long double bb, bool trig,
+                    bool wantIm) -> Id {
+        const long double mag = (trig ? 1.0L : expl(bb)) /
+                                (n * powl(std::fabs(aa), s));
+        if (!std::isfinite(static_cast<double>(mag))) return NIL;
+        const long double phi = trig
+            ? bb + s * (aa > 0.0L ? 1.0L : -1.0L) * pi / 2.0L
+            : (aa > 0.0L ? -s * pi : 0.0L);
+        const Id z = mul(cst(-aa), ipw(X, n));
+        const Id gr = cgammaincNode(cst(s), z, trig ? 3 : 1);
+        const Id gi = cgammaincNode(cst(s), z, trig ? 4 : 2);
+        const long double cr = wantIm ? sinl(phi) : cosl(phi);
+        const long double ci = wantIm ? cosl(phi) : -sinl(phi);
+        return mul(cst(mag), add(mul(cst(cr), gr), mul(cst(ci), gi)));
+    };
+    Id base = NIL;
+    if (atomOp == Op::Sin) base = core(a, b, true, true);
+    else if (atomOp == Op::Cos) base = core(a, b, true, false);
+    else if (atomOp == Op::Exp) base = core(a, b, false, false);
+    else {
+        const Id ep = core(a, b, false, false);
+        const Id em = core(-a, -b, false, false);
+        if (ep == NIL || em == NIL) return NIL;
+        base = mul(cst(0.5L),
+                   atomOp == Op::Sinh ? sub(ep, em) : add(ep, em));
+    }
+    if (base == NIL) return NIL;
+    auto gate = [&](Id F) -> bool {
+        if (coeff != 1.0L) F = mul(cst(coeff), F);
+        const Id dF = diff(F);
+        int good = 0;
+        for (long double x : {0.37L, 1.13L, 1.97L, -0.63L, -1.87L,
+                              0.83L, -1.31L, 2.71L}) {
+            const long double fv = evalAtL(i, x);
+            if (!std::isfinite(static_cast<double>(fv))) continue;
+            const long double dvv = evalAtL(dF, x);
+            if (!std::isfinite(static_cast<double>(dvv))) return false;
+            if (fabsl(fv - dvv) > 1.0e-8L * std::max(1.0L, fabsl(fv)))
+                return false;
+            ++good;
+        }
+        return good >= 3;
+    };
+    const bool oddParity = ((n - 1 - m) & 1) != 0;
+    const Id signedBase = mul(dv(mk(Op::Abs, X), X), base);
+    const Id first = oddParity ? signedBase : base;
+    const Id second = oddParity ? base : signedBase;
+    auto finish = [&](Id F) -> Id {
+        return coeff != 1.0L ? mul(cst(coeff), F) : F;
+    };
+    if (gate(first)) return finish(first);
+    if (gate(second)) return finish(second);
+    return NIL;
+}
+
+// C*x*ln(k*x)/sqrt(A*x^2+c), A > 0, c != 0, k > 0 numeric
+// constants (round 538, cheap step block 1 remainder:
+// x*ln(x)/sqrt(x^2-1), the last Stewart case).  Late dispatch on
+// NIL only, as gammaPowAntiderT.  With u = sqrt(A*x^2+c),
+// x*dx = u*du/A and ln(k*x) = (1/2)*ln(k^2*(u^2-c)/A), so
+//   F = C/A * ( G(u) + u*ln(k/sqrt(A)) ),
+//   G(u) = (1/2)*(u*ln|u^2-c| - 2u) + H(u),
+//   H = (sqrt(c)/2)*ln|(u+sqrt(c))/(u-sqrt(c))|  (c > 0),
+//   H = sqrt(-c)*atan(u/sqrt(-c))               (c < 0),
+// and ln|u^2-c| is written ln|A*x^2|.  Domain x > 0 (ln(k*x));
+// sampled derivative gate.  Refuses parameters, free y/z/u and
+// any other factor shape.
+template <typename TT> inline Id Engine::lnRootAntiderT(Id i, int depth) {
+    (void)depth;
+    if (hasParam(i) || hasFreeYZ(i)) return NIL;
+    // Depth guard as in gammaPowAntiderT: substituted transforms
+    // match with nested exp(ln(...)) trees and produce unreadable
+    // back-substitutions; direct spellings are shallow.
+    {
+        std::function<int(Id, int)> dep = [&](Id f, int d) -> int {
+            if (d > 12) return d;
+            const Node fn = t[f];
+            int r = d;
+            if (fn.op != Op::Const && fn.op != Op::Var &&
+                fn.op != Op::Param)
+                r = std::max(r, dep(fn.a, d + 1));
+            if (fn.op == Op::Add || fn.op == Op::Sub ||
+                fn.op == Op::Mul || fn.op == Op::Div ||
+                fn.op == Op::Pow || fn.op == Op::Atan2 ||
+                fn.op == Op::Hypot || fn.op == Op::Max ||
+                fn.op == Op::Min || fn.op == Op::Hyp2F1 ||
+                fn.op == Op::CDilog || fn.op == Op::CGammaInc ||
+                fn.op == Op::AppellF1 || fn.op == Op::SCHyp2F1)
+                r = std::max(r, dep(fn.b, d + 1));
+            return r;
+        };
+        if (dep(i, 0) > 12) return NIL;
+    }
+    struct Fac { Id node; int pw; };
+    std::vector<Fac> facs;
+    long double coeff = 1.0L;
+    std::function<bool(Id, int, int)> collect = [&](Id f, int pw, int d) -> bool {
+        if (d > 64 || pw == 0) return pw == 0;
+        const Node fn = t[f];
+        if (fn.op == Op::Neg) {
+            if (pw % 2 != 0) coeff = -coeff;
+            return collect(fn.a, pw, d + 1);
+        }
+        if (fn.op == Op::Mul)
+            return collect(fn.a, pw, d + 1) && collect(fn.b, pw, d + 1);
+        if (fn.op == Op::Div)
+            return collect(fn.a, pw, d + 1) && collect(fn.b, -pw, d + 1);
+        if (fn.op == Op::PowI) return collect(fn.a, pw * fn.n, d + 1);
+        if (!fn.hasX) {
+            const long double v = evalAtL(f, 0.37L);
+            if (!std::isfinite(static_cast<double>(v))) return false;
+            coeff *= powl(v, static_cast<long double>(pw));
+            return std::isfinite(static_cast<double>(coeff));
+        }
+        if (pw < -8 || pw > 8) return false;
+        facs.push_back({f, pw});
+        return facs.size() <= 8;
+    };
+    if (!collect(i, 1, 0) || coeff == 0.0L ||
+        std::fabs(coeff) > 1.0e6L)
+        return NIL;
+    int xpw = 0;
+    long double k = 0.0L, A = 0.0L, c = 0.0L;
+    bool haveLn = false, haveRoot = false;
+    for (const Fac& fc : facs) {
+        const Node fn = t[fc.node];
+        if (fn.op == Op::Var) { xpw += fc.pw; continue; }
+        if (fn.op == Op::Ln && fc.pw == 1 && !haveLn) {
+            long double kk, bb;
+            if (!linT<long double>(fn.a, kk, bb) || kk <= 0.0L ||
+                std::fabs(bb) > 1.0e-12L * std::max(1.0L, kk))
+                return NIL;
+            k = kk; haveLn = true; continue;
+        }
+        Id quad = NIL;
+        if (fn.op == Op::Sqrt && fc.pw == -1) quad = fn.a;
+        else if (fn.op == Op::Pow && !t[fn.b].hasX) {
+            const long double e = evalAtL(fn.b, 0.37L);
+            if ((fc.pw == 1 && e == -0.5L) ||
+                (fc.pw == -1 && e == 0.5L))
+                quad = fn.a;
+        }
+        if (quad != NIL && !haveRoot) {
+            std::vector<long double> pc;
+            if (!polyCoefT<long double>(quad, pc) || pc.size() != 3 ||
+                pc[2] <= 0.0L || pc[0] == 0.0L ||
+                std::fabs(pc[1]) > 1.0e-11L *
+                    std::max({1.0L, std::fabs(pc[0]), std::fabs(pc[2])}))
+                return NIL;
+            A = pc[2]; c = pc[0]; haveRoot = true; continue;
+        }
+        return NIL;
+    }
+    if (xpw != 1 || !haveLn || !haveRoot) return NIL;
+    const Id u = mk(Op::Sqrt, add(mul(cst(A), ipw(X, 2)), cst(c)));
+    const Id lnAx2 = mk(Op::Ln, mk(Op::Abs, mul(cst(A), ipw(X, 2))));
+    Id H;
+    if (c > 0.0L) {
+        const long double sc = sqrtl(c);
+        H = mul(cst(sc / 2.0L),
+                mk(Op::Ln, mk(Op::Abs, dv(add(u, cst(sc)),
+                                          sub(u, cst(sc))))));
+    } else {
+        const long double sc = sqrtl(-c);
+        H = mul(cst(sc), mk(Op::Atan, dv(u, cst(sc))));
+    }
+    const Id G = add(mul(cst(0.5L), sub(mul(u, lnAx2), mul(cst(2.0L), u))),
+                     H);
+    Id F = mul(cst(coeff / A),
+               add(G, mul(u, cst(logl(k / sqrtl(A))))));
+    const Id dF = diff(F);
+    int good = 0;
+    for (long double x : {0.37L, 1.13L, 1.97L, 2.71L, 0.83L}) {
+        const long double fv = evalAtL(i, x);
+        if (!std::isfinite(static_cast<double>(fv))) continue;
+        const long double dvv = evalAtL(dF, x);
+        if (!std::isfinite(static_cast<double>(dvv))) return NIL;
+        if (fabsl(fv - dvv) > 1.0e-9L * std::max(1.0L, fabsl(fv)))
+            return NIL;
+        ++good;
+    }
+    return good >= 3 ? F : NIL;
+}
+
+// Round 539 (cheap step, exact-basis leftovers): normalise
+// ln(L +- sqrt(L^2+c)) with L = a*x+b affine (a != 0) and c != 0
+// numeric, anywhere in the integrand, to asinh/acosh plus a
+// constant, then re-dispatch the whole transformed integrand:
+//   c > 0: ln(L+s) = asinh(L/sqrt(c)) + (1/2)ln c,
+//          ln(s-L) = -asinh(L/sqrt(c)) + (1/2)ln c   (s = sqrt(L^2+c))
+//   c < 0: ln(L+s) = acosh(L/sqrt(-c)) + (1/2)ln(-c),
+//          ln(s-L) = acosh(-L/sqrt(-c)) + (1/2)ln(-c),
+//          ln(L-s) = -acosh(L/sqrt(-c)) + (1/2)ln(-c)
+// (ln(L-s) is undefined for c > 0, where s > |L|).  An Abs around
+// the argument is accepted only for c > 0, where it is redundant
+// or flips to the s-L spelling.  This closes x^m*ln(x+sqrt(x^2+c))
+// (m >= 1; m = 0 already closed leaner) and kin through the
+// existing asinh/acosh rules.  Late dispatch on NIL only, so no
+// lean form is shadowed; the transformed tree contains no such
+// ln node, so the recursive antider call cannot loop back here.
+// Domain/branch: exactly where the original ln is defined (for
+// c < 0 that forces the sign of L matching the spelling, which
+// is the acosh domain).  Sampled derivative gate against the
+// original integrand; refuses parameters and free y/z/u.
+template <typename TT> inline Id Engine::lnAsinhNormAntiderT(Id i, int depth) {
+    if (hasParam(i) || hasFreeYZ(i)) return NIL;
+    // Depth guard as in gammaPowAntiderT (round 538): direct
+    // spellings are shallow; substituted transforms nest deep.
+    {
+        std::function<int(Id, int)> dep = [&](Id f, int d) -> int {
+            if (d > 14) return d;
+            const Node fn = t[f];
+            int r = d;
+            if (fn.op != Op::Const && fn.op != Op::Var &&
+                fn.op != Op::Param)
+                r = std::max(r, dep(fn.a, d + 1));
+            if (fn.op == Op::Add || fn.op == Op::Sub ||
+                fn.op == Op::Mul || fn.op == Op::Div ||
+                fn.op == Op::Pow || fn.op == Op::Atan2 ||
+                fn.op == Op::Hypot || fn.op == Op::Max ||
+                fn.op == Op::Min || fn.op == Op::Hyp2F1 ||
+                fn.op == Op::CDilog || fn.op == Op::CGammaInc ||
+                fn.op == Op::AppellF1 || fn.op == Op::SCHyp2F1 ||
+                fn.op == Op::Pw || fn.op == Op::Int)
+                r = std::max(r, dep(fn.b, d + 1));
+            if (fn.op == Op::Pw || fn.op == Op::Int)
+                r = std::max(r, dep(fn.c, d + 1));
+            return r;
+        };
+        if (dep(i, 0) > 14) return NIL;
+    }
+    // Match one ln node; on success return the asinh/acosh form.
+    auto matchLn = [&](Id f) -> Id {
+        const Node fn = t[f];
+        if (fn.op != Op::Ln) return NIL;
+        Id arg = fn.a;
+        bool hasAbs = false;
+        if (t[arg].op == Op::Abs) { hasAbs = true; arg = t[arg].a; }
+        const Node an = t[arg];
+        if (an.op != Op::Add && an.op != Op::Sub) return NIL;
+        // Identify (L, root, sign): arg = L + s, s - L or L - s.
+        for (int side = 0; side < 2; ++side) {
+            const Id rootSide = side == 0 ? an.b : an.a;
+            const Id linSide = side == 0 ? an.a : an.b;
+            const Node rn = t[rootSide];
+            Id quad = NIL;
+            if (rn.op == Op::Sqrt) quad = rn.a;
+            else if (rn.op == Op::Pow && !t[rn.b].hasX &&
+                     evalAtL(rn.b, 0.37L) == 0.5L)
+                quad = rn.a;
+            if (quad == NIL) continue;
+            long double a, b;
+            if (!linT<long double>(linSide, a, b) || a == 0.0L)
+                continue;
+            std::vector<long double> pc;
+            if (!polyCoefT<long double>(quad, pc) || pc.size() != 3)
+                continue;
+            const long double scale =
+                std::max({1.0L, fabsl(pc[2]), fabsl(pc[1]),
+                          fabsl(pc[0]), a * a});
+            if (fabsl(pc[2] - a * a) > 1.0e-11L * scale ||
+                fabsl(pc[1] - 2.0L * a * b) > 1.0e-11L * scale)
+                continue;
+            const long double c = pc[0] - b * b;
+            if (fabsl(c) <= 1.0e-12L * scale) continue;
+            // spelling: +1 = L+s, -1 = s-L, -2 = L-s
+            int spell;
+            if (an.op == Op::Add) spell = 1;
+            else spell = (side == 0) ? -2 : -1;  // a-b: L-s if root=b
+            if (hasAbs && c < 0.0L) continue;
+            if (hasAbs && spell == -2) spell = -1;  // |L-s| = s-L, c>0
+            const Id L = add(mul(cst(a), X), cst(b));
+            if (c > 0.0L) {
+                if (spell == -2) continue;  // undefined
+                const long double sc = sqrtl(c);
+                Id h = mk(Op::Asinh, dv(L, cst(sc)));
+                if (spell == -1) h = ng(h);
+                return add(h, cst(0.5L * logl(c)));
+            }
+            const long double sc = sqrtl(-c);
+            Id h;
+            if (spell == 1) h = mk(Op::Acosh, dv(L, cst(sc)));
+            else if (spell == -1) h = mk(Op::Acosh, dv(ng(L), cst(sc)));
+            else h = ng(mk(Op::Acosh, dv(L, cst(sc))));
+            return add(h, cst(0.5L * logl(-c)));
+        }
+        return NIL;
+    };
+    bool changed = false;
+    std::function<Id(Id, int)> rw = [&](Id f, int d) -> Id {
+        if (d > 40) return f;
+        if (Id m = matchLn(f); m != NIL) { changed = true; return m; }
+        const Node fn = t[f];
+        auto rec = [&](Id ch) { return rw(ch, d + 1); };
+        switch (fn.op) {
+            case Op::Const: case Op::Var: case Op::VarY:
+            case Op::VarYp: case Op::VarZ: case Op::VarU:
+            case Op::Param:
+                return f;
+            case Op::Add: { Id x = rec(fn.a), y = rec(fn.b);
+                            return changed ? add(x, y) : f; }
+            case Op::Sub: { Id x = rec(fn.a), y = rec(fn.b);
+                            return changed ? sub(x, y) : f; }
+            case Op::Mul: { Id x = rec(fn.a), y = rec(fn.b);
+                            return changed ? mul(x, y) : f; }
+            case Op::Div: { Id x = rec(fn.a), y = rec(fn.b);
+                            return changed ? dv(x, y) : f; }
+            case Op::Pow: { Id x = rec(fn.a), y = rec(fn.b);
+                            return changed ? mk(Op::Pow, x, y) : f; }
+            case Op::Hypot: { Id x = rec(fn.a), y = rec(fn.b);
+                              return changed ? mk(Op::Hypot, x, y) : f; }
+            case Op::Atan2: { Id x = rec(fn.a), y = rec(fn.b);
+                              return changed ? mk(Op::Atan2, x, y) : f; }
+            case Op::Max: { Id x = rec(fn.a), y = rec(fn.b);
+                            return changed ? mk(Op::Max, x, y) : f; }
+            case Op::Min: { Id x = rec(fn.a), y = rec(fn.b);
+                            return changed ? mk(Op::Min, x, y) : f; }
+            case Op::PowI: { Id x = rec(fn.a);
+                             return changed ? ipw(x, fn.n) : f; }
+            case Op::Pw: { Id x = rec(fn.a), y = rec(fn.b),
+                               z = rec(fn.c);
+                           return changed ? piecewiseNode(x, y, z) : f; }
+            case Op::Int: { Id x = rec(fn.a), y = rec(fn.b),
+                                z = rec(fn.c);
+                            return changed ? mk(Op::Int, x, y, z, fn.n) : f; }
+            case Op::CDilog: { Id x = rec(fn.a), y = rec(fn.b);
+                               return changed ? cdilogNode(x, y, fn.v == 2.0L ? 2 : 1) : f; }
+            case Op::CGammaInc: { Id x = rec(fn.a), y = rec(fn.b);
+                                  return changed ? cgammaincNode(x, y, static_cast<int>(fn.v)) : f; }
+            case Op::Hyp2F1: { Id x = rec(fn.a), y = rec(fn.b);
+                               return changed ? hypNode(hypParams[static_cast<std::size_t>(fn.n)], x, y, fn.v == 2.0L ? 2 : 1) : f; }
+            case Op::AppellF1: { Id x = rec(fn.a), y = rec(fn.b);
+                                 return changed ? appellNode(appellParams[static_cast<std::size_t>(fn.n)], x, y) : f; }
+            case Op::SHyp2F1: { const auto p = symHypParams[static_cast<std::size_t>(fn.n)];
+                                Id x = rec(fn.a);
+                                return changed ? shypNode(p[0], p[1], p[2], x) : f; }
+            case Op::SBessel: { Id x = rec(fn.a);
+                                return changed ? sbesselNode(static_cast<int>(fn.v), symBesselParams[static_cast<std::size_t>(fn.n)], x) : f; }
+            case Op::SHyp1F1: { const auto p = symHyp1Params[static_cast<std::size_t>(fn.n)];
+                                Id x = rec(fn.a);
+                                return changed ? shyp1Node(p[0], p[1], x) : f; }
+            case Op::SCHyp2F1: { const auto p = symCHypParams[static_cast<std::size_t>(fn.n)];
+                                 Id x = rec(fn.a), y = rec(fn.b);
+                                 return changed ? schypNode(p, x, y, fn.v == 2.0L ? 2 : 1) : f; }
+            default: { Id x = rec(fn.a);
+                       return changed ? mk(fn.op, x) : f; }
+        }
+    };
+    const Id tr = rw(i, 0);
+    if (!changed) return NIL;
+    // x^m*asinh/acosh closes on the parametric side
+    // (antiderParamFallback, as in integral()), not in antider()
+    // itself, so try both on the transformed integrand.  The
+    // +const in the normalisation leaves products like
+    // x*(-asinh(x/2)+ln 2) undistributed, which neither side
+    // splits, so expand the transformed tree into a sum of
+    // product terms (capped) and integrate term by term.
+    std::function<bool(Id, std::vector<Id>&, int)> split =
+        [&](Id f, std::vector<Id>& out, int d) -> bool {
+        if (d > 24 || out.size() > 16) return false;
+        const Node fn = t[f];
+        if (fn.op == Op::Add)
+            return split(fn.a, out, d + 1) && split(fn.b, out, d + 1);
+        if (fn.op == Op::Sub) {
+            if (!split(fn.a, out, d + 1)) return false;
+            std::vector<Id> rhs;
+            if (!split(fn.b, rhs, d + 1)) return false;
+            for (Id r : rhs) out.push_back(ng(r));
+            return out.size() <= 16;
+        }
+        if (fn.op == Op::Neg) {
+            std::vector<Id> sub2;
+            if (!split(fn.a, sub2, d + 1)) return false;
+            for (Id r : sub2) out.push_back(ng(r));
+            return out.size() <= 16;
+        }
+        if (fn.op == Op::Mul) {
+            std::vector<Id> left, right;
+            if (!split(fn.a, left, d + 1) ||
+                !split(fn.b, right, d + 1))
+                return false;
+            if (left.size() * right.size() > 16) return false;
+            for (Id l : left)
+                for (Id r : right) out.push_back(mul(l, r));
+            return true;
+        }
+        out.push_back(f);
+        return true;
+    };
+    std::vector<Id> terms;
+    if (!split(tr, terms, 0) || terms.empty()) return NIL;
+    Id F = NIL;
+    for (Id term : terms) {
+        // Peel an overall sign (possibly buried in a product
+        // factor): x*(-asinh(x/2)) matches no rule, -x*asinh(x/2)
+        // does.
+        bool neg = false;
+        std::function<Id(Id)> peel = [&](Id f) -> Id {
+            const Node fn = t[f];
+            if (fn.op == Op::Neg) { neg = !neg; return peel(fn.a); }
+            if (fn.op == Op::Mul) {
+                const Id l = peel(fn.a), r = peel(fn.b);
+                return mul(l, r);
+            }
+            return f;
+        };
+        term = peel(term);
+        Id g = antider(term, depth + 1);
+        if (g == NIL && !antiderBudgetHit)
+            g = antiderParamFallback(term);
+        if (g == NIL) return NIL;
+        if (neg) g = ng(g);
+        F = (F == NIL) ? g : add(F, g);
+    }
+    if (F == NIL) return NIL;
+    const Id dF = diff(F);
+    int good = 0;
+    for (long double x : {0.37L, 1.13L, 1.97L, 2.71L, -0.83L,
+                          -1.61L, 3.43L}) {
+        const long double fv = evalAtL(i, x);
+        if (!std::isfinite(static_cast<double>(fv))) continue;
+        const long double dvv = evalAtL(dF, x);
+        if (!std::isfinite(static_cast<double>(dvv))) return NIL;
+        if (fabsl(fv - dvv) > 1.0e-9L * std::max(1.0L, fabsl(fv)))
+            return NIL;
+        ++good;
+    }
+    return good >= 3 ? F : NIL;
+}
+
+// Round 540 (cheap step, block 1 leftovers): two late rewrites on
+// NIL only, so no lean form is shadowed.
+// (a) Half-integer powers u^(k/2), k odd, |k| <= 41, u depending
+//     on x, normalised to sqrt spelling: u^m*sqrt(u) (k = 2m+1 > 0)
+//     or 1/(u^m*sqrt(u)) (k < 0).  Several rules recognise sqrt(u)
+//     but not u^0.5 (e.g. the conjugate denominator
+//     1/(sqrt(x)-sqrt(x-1)) closes, 1/(x^(1/2)-(x-1)^(1/2)) did
+//     not).  Same real domain: both spellings need u >= 0 (u > 0
+//     when k < 0).  The transformed tree has no half-integer Pow,
+//     so the recursive antider call cannot loop back here.
+// (b) Distribution of a sum over a common denominator/factor:
+//     (t1+...+tn)/D or (t1+...+tn)*D, 2 <= n <= 8, integrated
+//     term by term; every term must close.  This is the textbook
+//     split behind e.g. (sqrt(x)sqrt(1+x)+sqrt(x)sqrt(2+x)+
+//     sqrt(1+x)sqrt(2+x))/(2 sqrt(x)sqrt(1+x)sqrt(2+x))
+//     = (1/2)(1/sqrt(2+x)+1/sqrt(1+x)+1/sqrt(x)) and
+//     ((x-1)^(3/2)+(x+1)^(3/2))/((x+1)^(3/2)(x-1)^(3/2)).
+// Sampled derivative gate against the original integrand for (b);
+// (a) re-dispatches and its result is gated the same way.
+// Refuses parameters and free y/z/u; depth guard as in round 539.
+template <typename TT> inline Id Engine::sqrtSpellDistAntiderT(Id i, int depth, bool top) {
+    // Top-level only: inside another rule's recursion this fired
+    // on transformed pieces and shadowed leaner forms (Timofeev
+    // #259 B->C, #664 A->B measured without the gate).
+    if (!top || hasParam(i) || hasFreeYZ(i)) return NIL;
+    {
+        std::function<int(Id, int)> dep = [&](Id f, int d) -> int {
+            if (d > 16) return d;
+            const Node fn = t[f];
+            int r = d;
+            if (fn.op != Op::Const && fn.op != Op::Var &&
+                fn.op != Op::Param)
+                r = std::max(r, dep(fn.a, d + 1));
+            if (fn.op == Op::Add || fn.op == Op::Sub ||
+                fn.op == Op::Mul || fn.op == Op::Div ||
+                fn.op == Op::Pow || fn.op == Op::Atan2 ||
+                fn.op == Op::Hypot || fn.op == Op::Max ||
+                fn.op == Op::Min || fn.op == Op::Hyp2F1 ||
+                fn.op == Op::CDilog || fn.op == Op::CGammaInc ||
+                fn.op == Op::AppellF1 || fn.op == Op::SCHyp2F1 ||
+                fn.op == Op::Pw || fn.op == Op::Int)
+                r = std::max(r, dep(fn.b, d + 1));
+            if (fn.op == Op::Pw || fn.op == Op::Int)
+                r = std::max(r, dep(fn.c, d + 1));
+            return r;
+        };
+        if (dep(i, 0) > 16) return NIL;
+    }
+    auto gate = [&](Id F) -> Id {
+        if (F == NIL) return NIL;
+        const Id dF = diff(F);
+        int good = 0;
+        for (long double x : {0.37L, 1.13L, 1.97L, 2.71L, -0.83L,
+                              -1.61L, 3.43L, 0.11L}) {
+            const long double fv = evalAtL(i, x);
+            if (!std::isfinite(static_cast<double>(fv))) continue;
+            const long double dvv = evalAtL(dF, x);
+            if (!std::isfinite(static_cast<double>(dvv))) return NIL;
+            if (fabsl(fv - dvv) > 1.0e-9L * std::max(1.0L, fabsl(fv)))
+                return NIL;
+            ++good;
+        }
+        return good >= 3 ? F : NIL;
+    };
+    // (a) half-integer Pow -> sqrt spelling, anywhere.
+    bool changed = false;
+    std::function<Id(Id, int)> rw = [&](Id f, int d) -> Id {
+        if (d > 40) return f;
+        const Node fn = t[f];
+        if (fn.op == Op::Pow && t[fn.a].hasX && !t[fn.b].hasX &&
+            !hasParam(fn.b)) {
+            const long double c = evalAtL(fn.b, 0.37L);
+            const long double k2 = 2.0L * c;
+            const long long k = llround(k2);
+            if (fabsl(k2 - static_cast<long double>(k)) < 1.0e-12L &&
+                (k % 2 != 0) && k >= -41 && k <= 41) {
+                changed = true;
+                const Id u = rw(fn.a, d + 1);
+                const Id sq = mk(Op::Sqrt, u);
+                const long long m = (k > 0 ? k - 1 : -k - 1) / 2;
+                Id core = (m == 0) ? sq : mul(ipw(u, static_cast<int>(m)), sq);
+                return k > 0 ? core : dv(cst(1.0L), core);
+            }
+        }
+        auto rec = [&](Id ch) { return rw(ch, d + 1); };
+        switch (fn.op) {
+            case Op::Const: case Op::Var: case Op::VarY:
+            case Op::VarYp: case Op::VarZ: case Op::VarU:
+            case Op::Param:
+                return f;
+            case Op::Add: { Id x = rec(fn.a), y = rec(fn.b);
+                            return changed ? add(x, y) : f; }
+            case Op::Sub: { Id x = rec(fn.a), y = rec(fn.b);
+                            return changed ? sub(x, y) : f; }
+            case Op::Mul: { Id x = rec(fn.a), y = rec(fn.b);
+                            return changed ? mul(x, y) : f; }
+            case Op::Div: { Id x = rec(fn.a), y = rec(fn.b);
+                            return changed ? dv(x, y) : f; }
+            case Op::Pow: { Id x = rec(fn.a), y = rec(fn.b);
+                            return changed ? mk(Op::Pow, x, y) : f; }
+            case Op::Hypot: { Id x = rec(fn.a), y = rec(fn.b);
+                              return changed ? mk(Op::Hypot, x, y) : f; }
+            case Op::Atan2: { Id x = rec(fn.a), y = rec(fn.b);
+                              return changed ? mk(Op::Atan2, x, y) : f; }
+            case Op::Max: { Id x = rec(fn.a), y = rec(fn.b);
+                            return changed ? mk(Op::Max, x, y) : f; }
+            case Op::Min: { Id x = rec(fn.a), y = rec(fn.b);
+                            return changed ? mk(Op::Min, x, y) : f; }
+            case Op::PowI: { Id x = rec(fn.a);
+                             return changed ? ipw(x, fn.n) : f; }
+            case Op::Pw: { Id x = rec(fn.a), y = rec(fn.b),
+                               z = rec(fn.c);
+                           return changed ? piecewiseNode(x, y, z) : f; }
+            case Op::Int: { Id x = rec(fn.a), y = rec(fn.b),
+                                z = rec(fn.c);
+                            return changed ? mk(Op::Int, x, y, z, fn.n) : f; }
+            case Op::CDilog: { Id x = rec(fn.a), y = rec(fn.b);
+                               return changed ? cdilogNode(x, y, fn.v == 2.0L ? 2 : 1) : f; }
+            case Op::CGammaInc: { Id x = rec(fn.a), y = rec(fn.b);
+                                  return changed ? cgammaincNode(x, y, static_cast<int>(fn.v)) : f; }
+            case Op::Hyp2F1: { Id x = rec(fn.a), y = rec(fn.b);
+                               return changed ? hypNode(hypParams[static_cast<std::size_t>(fn.n)], x, y, fn.v == 2.0L ? 2 : 1) : f; }
+            case Op::AppellF1: { Id x = rec(fn.a), y = rec(fn.b);
+                                 return changed ? appellNode(appellParams[static_cast<std::size_t>(fn.n)], x, y) : f; }
+            case Op::SHyp2F1: { const auto p = symHypParams[static_cast<std::size_t>(fn.n)];
+                                Id x = rec(fn.a);
+                                return changed ? shypNode(p[0], p[1], p[2], x) : f; }
+            case Op::SBessel: { Id x = rec(fn.a);
+                                return changed ? sbesselNode(static_cast<int>(fn.v), symBesselParams[static_cast<std::size_t>(fn.n)], x) : f; }
+            case Op::SHyp1F1: { const auto p = symHyp1Params[static_cast<std::size_t>(fn.n)];
+                                Id x = rec(fn.a);
+                                return changed ? shyp1Node(p[0], p[1], x) : f; }
+            case Op::SCHyp2F1: { const auto p = symCHypParams[static_cast<std::size_t>(fn.n)];
+                                 Id x = rec(fn.a), y = rec(fn.b);
+                                 return changed ? schypNode(p, x, y, fn.v == 2.0L ? 2 : 1) : f; }
+            default: { Id x = rec(fn.a);
+                       return changed ? mk(fn.op, x) : f; }
+        }
+    };
+    Id tr = rw(i, 0);
+    if (changed && tr != i) {
+        if (Id F = antider(tr, depth + 1); F != NIL)
+            if (Id g = gate(F); g != NIL) return g;
+        if (antiderBudgetHit) return NIL;
+    } else {
+        tr = i;
+    }
+    // (b) distribute a sum over a common denominator/factor.
+    const Node tn = t[tr];
+    Id sumSide = NIL, other = NIL;
+    bool isDiv = false;
+    if (tn.op == Op::Div) { sumSide = tn.a; other = tn.b; isDiv = true; }
+    else if (tn.op == Op::Mul) {
+        auto isSum = [&](Id f) {
+            return t[f].op == Op::Add || t[f].op == Op::Sub;
+        };
+        if (isSum(tn.a) && !isSum(tn.b)) { sumSide = tn.a; other = tn.b; }
+        else if (isSum(tn.b) && !isSum(tn.a)) { sumSide = tn.b; other = tn.a; }
+    }
+    if (sumSide == NIL) return NIL;
+    std::vector<Id> terms;
+    std::function<bool(Id, bool)> split = [&](Id f, bool neg) -> bool {
+        const Node fn = t[f];
+        if (fn.op == Op::Add)
+            return split(fn.a, neg) && split(fn.b, neg);
+        if (fn.op == Op::Sub)
+            return split(fn.a, neg) && split(fn.b, !neg);
+        if (fn.op == Op::Neg) return split(fn.a, !neg);
+        terms.push_back(neg ? ng(f) : f);
+        return terms.size() <= 8;
+    };
+    if (!split(sumSide, false) || terms.size() < 2) return NIL;
+    Id F = NIL;
+    for (Id term : terms) {
+        if (antiderBudgetHit) return NIL;
+        const Id piece = isDiv ? dv(term, other) : mul(term, other);
+        Id g = antider(piece, depth + 1);
+        if (g == NIL && !antiderBudgetHit)
+            g = antiderParamFallback(piece);
+        if (g == NIL) return NIL;
+        F = (F == NIL) ? g : add(F, g);
+    }
+    return gate(F);
+}
+
+// Round 541 (cheap step): exp(c*atan(u)) times a polynomial over a
+// half-integer power of 1+u^2, u = p*x+q affine (p != 0), c numeric:
+//   f = P(u) * exp(c*atan(u)) / (1+u^2)^((2m+1)/2),
+//   m in [1,4], deg P <= 2m-1.
+// With u = tan(t) this is exp(c*t) times a trig polynomial
+// (sin^k cos^(2m-1-k) terms), hence elementary; back-substituted
+// ansatz F = exp(c*atan(u)) * S(u) / (1+u^2)^((2m-1)/2) with
+// deg S <= 2m-1, where S solves the exact-derivative equation
+//   (1+u^2) S' + (c - (2m-1) u) S = P(u)/p
+// (the u^(2m) coefficient cancels identically).  Closes the Apostol
+// pair exp(atan(x))/(1+x^2)^(3/2) and x*exp(atan(x))/(1+x^2)^(3/2)
+// plus the 5/2, 7/2, 9/2 kin.  Spellings accepted: exp of an affine
+// function of atan(u) (also const-base powers b^(affine atan(u)),
+// b > 0, and integer/constant powers of the exp factor), the
+// quadratic factor as any s*(1+u^2), s > 0, split across factors
+// (e.g. (1+u^2)*sqrt(1+u^2) in the denominator), numerator any
+// polynomial in x of degree <= 2m-1.  Late dispatch on NIL only
+// (after lateSubst, before sqrtSpellDist so distributed pieces
+// reach it), direct formula, no re-dispatch, so no loop and no
+// lean form shadowed.  Domain/branch: all real x (1+u^2 > 0,
+// atan principal), exactly the integrand's domain.  Sampled
+// derivative gate against the original integrand; refuses
+// parameters and free y/z/u; depth guard as in round 539.
+template <typename TT> inline Id Engine::expAtanHalfPowAntiderT(Id i, int depth) {
+    (void)depth;
+    if (hasParam(i) || hasFreeYZ(i)) return NIL;
+    {
+        std::function<int(Id, int)> dep = [&](Id f, int d) -> int {
+            if (d > 16) return d;
+            const Node fn = t[f];
+            int r = d;
+            if (fn.op != Op::Const && fn.op != Op::Var &&
+                fn.op != Op::Param)
+                r = std::max(r, dep(fn.a, d + 1));
+            if (fn.op == Op::Add || fn.op == Op::Sub ||
+                fn.op == Op::Mul || fn.op == Op::Div ||
+                fn.op == Op::Pow || fn.op == Op::Atan2 ||
+                fn.op == Op::Hypot || fn.op == Op::Max ||
+                fn.op == Op::Min || fn.op == Op::Hyp2F1 ||
+                fn.op == Op::CDilog || fn.op == Op::CGammaInc ||
+                fn.op == Op::AppellF1 || fn.op == Op::SCHyp2F1 ||
+                fn.op == Op::Pw || fn.op == Op::Int)
+                r = std::max(r, dep(fn.b, d + 1));
+            if (fn.op == Op::Pw || fn.op == Op::Int)
+                r = std::max(r, dep(fn.c, d + 1));
+            return r;
+        };
+        if (dep(i, 0) > 16) return NIL;
+    }
+    // Flatten the product/quotient into signed factors.
+    struct Fac { Id f; int sign; };
+    std::vector<Fac> facs;
+    std::function<bool(Id, int, int)> flat = [&](Id f, int sign, int d) -> bool {
+        if (d > 24 || facs.size() > 12) return false;
+        const Node fn = t[f];
+        if (fn.op == Op::Mul)
+            return flat(fn.a, sign, d + 1) && flat(fn.b, sign, d + 1);
+        if (fn.op == Op::Div)
+            return flat(fn.a, sign, d + 1) && flat(fn.b, -sign, d + 1);
+        if (fn.op == Op::Neg) return flat(fn.a, -sign, d + 1);
+        facs.push_back({f, sign});
+        return facs.size() <= 12;
+    };
+    if (!flat(i, 1, 0) || facs.empty()) return NIL;
+    // Parse an affine function of atan(u): coef*atan(p*x+q) + konst.
+    struct AtanAffine {
+        long double coef = 0, p = 0, q = 0, konst = 0;
+        bool hasAtan = false;
+    };
+    std::function<bool(Id, AtanAffine&, int)> parseAA =
+        [&](Id f, AtanAffine& out, int d) -> bool {
+        if (d > 12) return false;
+        const Node fn = t[f];
+        if (!fn.hasX) {
+            if (hasParam(f)) return false;
+            out.konst = evalAtL(f, 0.37L);
+            return std::isfinite(static_cast<double>(out.konst));
+        }
+        if (fn.op == Op::Atan) {
+            long double p, q;
+            if (!linT<long double>(fn.a, p, q) || p == 0.0L)
+                return false;
+            out.coef = 1.0L; out.p = p; out.q = q; out.hasAtan = true;
+            return true;
+        }
+        if (fn.op == Op::Neg) {
+            if (!parseAA(fn.a, out, d + 1)) return false;
+            out.coef = -out.coef; out.konst = -out.konst;
+            return true;
+        }
+        if (fn.op == Op::Add || fn.op == Op::Sub) {
+            AtanAffine A, B;
+            if (!parseAA(fn.a, A, d + 1) || !parseAA(fn.b, B, d + 1))
+                return false;
+            const long double sgn = fn.op == Op::Add ? 1.0L : -1.0L;
+            if (A.hasAtan && B.hasAtan &&
+                (fabsl(A.p - B.p) > 1.0e-12L * std::max(1.0L, fabsl(A.p)) ||
+                 fabsl(A.q - B.q) > 1.0e-12L * std::max(1.0L, fabsl(A.q))))
+                return false;
+            out.hasAtan = A.hasAtan || B.hasAtan;
+            out.p = A.hasAtan ? A.p : B.p;
+            out.q = A.hasAtan ? A.q : B.q;
+            out.coef = A.coef + sgn * B.coef;
+            out.konst = A.konst + sgn * B.konst;
+            return true;
+        }
+        if (fn.op == Op::Mul || fn.op == Op::Div) {
+            const Id num = fn.a, den = fn.b;
+            if (!t[den].hasX && !hasParam(den)) {
+                const long double k = evalAtL(den, 0.37L);
+                if (k == 0.0L || !std::isfinite(static_cast<double>(k)))
+                    return false;
+                if (!parseAA(num, out, d + 1)) return false;
+                const long double s = fn.op == Op::Mul ? k : 1.0L / k;
+                out.coef *= s; out.konst *= s;
+                return true;
+            }
+            if (fn.op == Op::Mul && !t[num].hasX && !hasParam(num)) {
+                const long double k = evalAtL(num, 0.37L);
+                if (!std::isfinite(static_cast<double>(k))) return false;
+                if (!parseAA(den, out, d + 1)) return false;
+                out.coef *= k; out.konst *= k;
+                return true;
+            }
+            return false;
+        }
+        return false;
+    };
+    // First pass: the exp(c*atan(u)) factor(s).
+    long double cf = 1.0L, C = 0.0L, slope = 0.0L, shift = 0.0L;
+    bool haveExp = false;
+    std::vector<Fac> rest;
+    for (const Fac& fac : facs) {
+        const Node fn = t[fac.f];
+        long double mult = 0.0L;
+        Id arg = NIL;
+        bool isExp = false;
+        if (fn.op == Op::Exp) {
+            mult = static_cast<long double>(fac.sign);
+            arg = fn.a; isExp = true;
+        } else if (fn.op == Op::PowI && t[fn.a].op == Op::Exp) {
+            mult = static_cast<long double>(fac.sign * fn.n);
+            arg = t[fn.a].a; isExp = true;
+        } else if (fn.op == Op::Pow && t[fn.a].op == Op::Exp &&
+                   !t[fn.b].hasX && !hasParam(fn.b)) {
+            mult = static_cast<long double>(fac.sign) *
+                   evalAtL(fn.b, 0.37L);
+            arg = t[fn.a].a; isExp = true;
+        } else if (fn.op == Op::Pow && !t[fn.a].hasX &&
+                   !hasParam(fn.a)) {
+            const long double base = evalAtL(fn.a, 0.37L);
+            if (base > 0.0L && std::isfinite(static_cast<double>(base))) {
+                mult = static_cast<long double>(fac.sign) * logl(base);
+                arg = fn.b; isExp = true;
+            }
+        }
+        if (!isExp) { rest.push_back(fac); continue; }
+        AtanAffine aa;
+        if (!parseAA(arg, aa, 0) || !aa.hasAtan || aa.coef == 0.0L)
+            return NIL;
+        if (haveExp &&
+            (fabsl(aa.p - slope) > 1.0e-12L * std::max(1.0L, fabsl(slope)) ||
+             fabsl(aa.q - shift) > 1.0e-12L * std::max(1.0L, fabsl(shift))))
+            return NIL;
+        haveExp = true; slope = aa.p; shift = aa.q;
+        C += mult * aa.coef;
+        cf *= expl(mult * aa.konst);
+        if (cf == 0.0L || !std::isfinite(static_cast<double>(cf)) ||
+            !std::isfinite(static_cast<double>(C)))
+            return NIL;
+    }
+    if (!haveExp) return NIL;
+    // Second pass: quadratic (1+u^2) exponent + polynomial rest.
+    long double qExp = 0.0L;
+    Id rem = NIL;
+    for (const Fac& fac : rest) {
+        const Node fn = t[fac.f];
+        if (!fn.hasX) {
+            if (hasParam(fac.f)) return NIL;
+            const long double v = evalAtL(fac.f, 0.37L);
+            if (v == 0.0L || !std::isfinite(static_cast<double>(v)))
+                return NIL;
+            cf = fac.sign > 0 ? cf * v : cf / v;
+            continue;
+        }
+        Id quad = fac.f;
+        long double e = 1.0L;
+        if (fn.op == Op::Sqrt) { quad = fn.a; e = 0.5L; }
+        else if (fn.op == Op::Pow && !t[fn.b].hasX && !hasParam(fn.b)) {
+            e = evalAtL(fn.b, 0.37L);
+            if (t[fn.a].op == Op::Sqrt) { quad = t[fn.a].a; e *= 0.5L; }
+            else quad = fn.a;
+        } else if (fn.op == Op::PowI) {
+            if (t[fn.a].op == Op::Sqrt) {
+                quad = t[fn.a].a; e = 0.5L * fn.n;
+            } else { quad = fn.a; e = static_cast<long double>(fn.n); }
+        }
+        std::vector<long double> pc;
+        bool quadIsQ = false;
+        long double s = 0.0L;
+        if (polyCoefT<long double>(quad, pc)) {
+            while (pc.size() > 1 && pc.back() == 0.0L) pc.pop_back();
+            if (pc.size() == 3) {
+                s = pc[2] / (slope * slope);
+                const long double scale =
+                    std::max({1.0L, fabsl(pc[2]), fabsl(pc[1]),
+                              fabsl(pc[0])});
+                if (s > 0.0L &&
+                    fabsl(pc[1] - s * 2.0L * slope * shift) <=
+                        1.0e-11L * scale &&
+                    fabsl(pc[0] - s * (1.0L + shift * shift)) <=
+                        1.0e-11L * scale)
+                    quadIsQ = true;
+            }
+        }
+        if (quadIsQ) {
+            qExp += static_cast<long double>(fac.sign) * e;
+            cf *= powl(s, static_cast<long double>(fac.sign) * e);
+            if (cf == 0.0L || !std::isfinite(static_cast<double>(cf)))
+                return NIL;
+            continue;
+        }
+        if (fn.op == Op::Sqrt || fn.op == Op::Pow) return NIL;
+        if (fac.sign < 0) return NIL;
+        rem = (rem == NIL) ? fac.f : mul(rem, fac.f);
+    }
+    int m = -1;
+    for (int mm = 1; mm <= 4; ++mm)
+        if (fabsl(-qExp - (2.0L * mm + 1.0L) / 2.0L) < 1.0e-12L)
+            m = mm;
+    if (m < 0) return NIL;
+    // Numerator polynomial in x, then converted to u = slope*x+shift.
+    std::vector<long double> px{cf};
+    if (rem != NIL) {
+        std::vector<long double> rc;
+        if (!polyCoefT<long double>(rem, rc) || rc.empty())
+            return NIL;
+        px.assign(rc.size(), 0.0L);
+        for (std::size_t k = 0; k < rc.size(); ++k) px[k] = cf * rc[k];
+    }
+    while (px.size() > 1 && px.back() == 0.0L) px.pop_back();
+    const int D = 2 * m - 1;
+    if (static_cast<int>(px.size()) - 1 > D) return NIL;
+    std::vector<long double> Pu(static_cast<std::size_t>(D) + 1, 0.0L);
+    for (std::size_t k = 0; k < px.size(); ++k) {
+        // px[k] * ((u-shift)/slope)^k
+        long double comb = 1.0L;
+        long double spow = 1.0L;
+        for (int j = 0; j < static_cast<int>(k); ++j) spow *= slope;
+        for (std::size_t j = 0; j <= k; ++j) {
+            long double qpow = 1.0L;
+            for (std::size_t r = 0; r < k - j; ++r) qpow *= -shift;
+            Pu[j] += px[k] * comb * qpow / spow;
+            comb = comb * static_cast<long double>(k - j) /
+                   static_cast<long double>(j + 1);
+        }
+    }
+    // Solve (1+u^2) S' + (C - D u) S = Pu/slope for S_0..S_D.
+    const int N = D + 1;
+    std::vector<std::vector<long double>> A(
+        static_cast<std::size_t>(N),
+        std::vector<long double>(static_cast<std::size_t>(N) + 1, 0.0L));
+    for (int j = 0; j < N; ++j) {
+        if (j + 1 < N) A[j][j + 1] += static_cast<long double>(j + 1);
+        if (j >= 1) A[j][j - 1] += static_cast<long double>(j - 1 - D);
+        A[j][j] += C;
+        A[j][N] = Pu[static_cast<std::size_t>(j)] / slope;
+    }
+    for (int col = 0; col < N; ++col) {
+        int piv = col;
+        for (int r = col + 1; r < N; ++r)
+            if (fabsl(A[r][col]) > fabsl(A[piv][col])) piv = r;
+        if (fabsl(A[piv][col]) < 1.0e-300L) return NIL;
+        if (piv != col) std::swap(A[piv], A[col]);
+        for (int r = 0; r < N; ++r) {
+            if (r == col) continue;
+            const long double f = A[r][col] / A[col][col];
+            if (f == 0.0L) continue;
+            for (int cc = col; cc <= N; ++cc) A[r][cc] -= f * A[col][cc];
+        }
+    }
+    std::vector<long double> S(static_cast<std::size_t>(N), 0.0L);
+    for (int j = 0; j < N; ++j) {
+        S[static_cast<std::size_t>(j)] = A[j][N] / A[j][j];
+        if (!std::isfinite(static_cast<double>(S[static_cast<std::size_t>(j)])))
+            return NIL;
+    }
+    const Id uId = add(mul(cst(slope), X), cst(shift));
+    Id Spoly = cst(S[0]);
+    for (int k = 1; k < N; ++k)
+        if (S[static_cast<std::size_t>(k)] != 0.0L)
+            Spoly = add(Spoly, mul(cst(S[static_cast<std::size_t>(k)]),
+                                   ipw(uId, k)));
+    const Id base = add(cst(1.0L), ipw(uId, 2));
+    const Id denom = (m == 1)
+        ? mk(Op::Sqrt, base)
+        : mul(ipw(base, m - 1), mk(Op::Sqrt, base));
+    const Id F = dv(mul(mk(Op::Exp, mul(cst(C), mk(Op::Atan, uId))),
+                        Spoly),
+                    denom);
+    const Id dF = diff(F);
+    int good = 0;
+    for (long double x : {0.37L, 1.13L, 1.97L, 2.71L, -0.83L,
+                          -1.61L, 3.43L, 0.11L}) {
+        const long double fv = evalAtL(i, x);
+        if (!std::isfinite(static_cast<double>(fv))) continue;
+        const long double dvv = evalAtL(dF, x);
+        if (!std::isfinite(static_cast<double>(dvv))) return NIL;
+        if (fabsl(fv - dvv) > 1.0e-9L * std::max(1.0L, fabsl(fv)))
+            return NIL;
+        ++good;
+    }
+    return good >= 3 ? F : NIL;
+}
+
+// Round 542 (cheap step): asin/acos of an affine u times ln of a
+// proportional affine v = alpha*u (alpha != 0), with affine
+// combinations on both sides:
+//   f = C * (a1*T(u) + a0) * (l1*ln(v) + l0),
+//   T = asin or acos, u = p*x+q (p != 0), v = r*x+s = alpha*u.
+// Parts twice is elementary exactly in the proportional case: with
+// w = sqrt(1-u^2), eps = +1 (asin) / -1 (acos),
+//   int T(u)*ln(v) dx = [ T(u)*(u*ln(v)-u)
+//       + eps*( w*ln|alpha| - (u^2/(1+w))*ln|u|
+//               + ln(1+w) - 2*w ) ] / p,
+// where the bracketed eps term is w*ln(v) - 2*w + atanh(w)
+// rewritten via atanh(w) = ln(1+w) - ln|u| and
+// w - 1 = -u^2/(1+w), so every term stays finite and well
+// conditioned as u -> 0 (the atanh/log singularity cancels
+// analytically instead of numerically).  The a0/l0 cross terms use
+// int T(u) dx = (u*T(u) + eps*w)/p and
+// int ln(v) dx = (v*ln(v) - v)/r.  Closes the Charlwood
+// asin(x)*ln(x) plus affine/proportional kin (asin(2x)*ln(3x),
+// asin(2x+1)*ln(4x+2), acos variants, (ln(v)+k) spellings).
+// Non-proportional v (asin(x)*ln(x+1)) is refused: it needs a
+// dilog/Clausen term.  Late dispatch on NIL only (after the round
+// 541 rule, before sqrtSpellDist), direct formula, no re-dispatch,
+// so no lean form is shadowed.  Domain/branch: |u| <= 1 and v > 0,
+// exactly the integrand's domain (principal asin/acos).
+// Sampled derivative gate at u-points inside the domain against
+// the original integrand; refuses parameters, free y/z/u and deep
+// trees, as in round 541.
+template <typename TT> inline Id Engine::asinAcosLnPropAntiderT(Id i, int depth) {
+    (void)depth;
+    if (hasParam(i) || hasFreeYZ(i)) return NIL;
+    {
+        std::function<int(Id, int)> dep = [&](Id f, int d) -> int {
+            if (d > 16) return d;
+            const Node fn = t[f];
+            int r = d;
+            if (fn.op != Op::Const && fn.op != Op::Var &&
+                fn.op != Op::Param)
+                r = std::max(r, dep(fn.a, d + 1));
+            if (fn.op == Op::Add || fn.op == Op::Sub ||
+                fn.op == Op::Mul || fn.op == Op::Div ||
+                fn.op == Op::Pow || fn.op == Op::Atan2 ||
+                fn.op == Op::Hypot || fn.op == Op::Max ||
+                fn.op == Op::Min || fn.op == Op::Hyp2F1 ||
+                fn.op == Op::CDilog || fn.op == Op::CGammaInc ||
+                fn.op == Op::AppellF1 || fn.op == Op::SCHyp2F1 ||
+                fn.op == Op::Pw || fn.op == Op::Int)
+                r = std::max(r, dep(fn.b, d + 1));
+            if (fn.op == Op::Pw || fn.op == Op::Int)
+                r = std::max(r, dep(fn.c, d + 1));
+            return r;
+        };
+        if (dep(i, 0) > 16) return NIL;
+    }
+    // Flatten the product/quotient into signed factors.
+    struct Fac { Id f; int sign; };
+    std::vector<Fac> facs;
+    std::function<bool(Id, int, int)> flat = [&](Id f, int sign, int d) -> bool {
+        if (d > 24 || facs.size() > 12) return false;
+        const Node fn = t[f];
+        if (fn.op == Op::Mul)
+            return flat(fn.a, sign, d + 1) && flat(fn.b, sign, d + 1);
+        if (fn.op == Op::Div)
+            return flat(fn.a, sign, d + 1) && flat(fn.b, -sign, d + 1);
+        if (fn.op == Op::Neg) return flat(fn.a, -sign, d + 1);
+        facs.push_back({f, sign});
+        return facs.size() <= 12;
+    };
+    if (!flat(i, 1, 0) || facs.empty()) return NIL;
+    // Parse an affine combination of one atom: coef*atom + konst,
+    // atom = asin/acos(p*x+q) (kind 1/2) or ln(p*x+q) (kind 3);
+    // kind 0 is a plain constant.
+    struct Aff {
+        int kind = 0;
+        long double coef = 0, konst = 0, p = 0, q = 0;
+    };
+    std::function<bool(Id, Aff&, int)> parseAff =
+        [&](Id f, Aff& out, int d) -> bool {
+        if (d > 12) return false;
+        const Node fn = t[f];
+        if (!fn.hasX) {
+            if (hasParam(f)) return false;
+            out.kind = 0;
+            out.konst = evalAtL(f, 0.37L);
+            return std::isfinite(static_cast<double>(out.konst));
+        }
+        if (fn.op == Op::Asin || fn.op == Op::Acos ||
+            fn.op == Op::Ln) {
+            long double p, q;
+            if (!linT<long double>(fn.a, p, q)) return false;
+            out.kind = fn.op == Op::Asin ? 1
+                       : fn.op == Op::Acos ? 2 : 3;
+            out.coef = 1.0L; out.p = p; out.q = q;
+            return true;
+        }
+        if (fn.op == Op::Neg) {
+            if (!parseAff(fn.a, out, d + 1)) return false;
+            out.coef = -out.coef; out.konst = -out.konst;
+            return true;
+        }
+        if (fn.op == Op::PowI && fn.n == 1)
+            return parseAff(fn.a, out, d + 1);
+        if (fn.op == Op::Add || fn.op == Op::Sub) {
+            Aff A, B;
+            if (!parseAff(fn.a, A, d + 1) ||
+                !parseAff(fn.b, B, d + 1))
+                return false;
+            const long double sgn = fn.op == Op::Add ? 1.0L : -1.0L;
+            if (A.kind != 0 && B.kind != 0 &&
+                (A.kind != B.kind ||
+                 fabsl(A.p - B.p) > 1.0e-12L * std::max(1.0L, fabsl(A.p)) ||
+                 fabsl(A.q - B.q) > 1.0e-12L * std::max(1.0L, fabsl(A.q))))
+                return false;
+            out.kind = A.kind != 0 ? A.kind : B.kind;
+            out.p = A.kind != 0 ? A.p : B.p;
+            out.q = A.kind != 0 ? A.q : B.q;
+            out.coef = A.coef + sgn * B.coef;
+            out.konst = A.konst + sgn * B.konst;
+            return true;
+        }
+        if (fn.op == Op::Mul || fn.op == Op::Div) {
+            const Id num = fn.a, den = fn.b;
+            if (!t[den].hasX && !hasParam(den)) {
+                const long double k = evalAtL(den, 0.37L);
+                if (k == 0.0L || !std::isfinite(static_cast<double>(k)))
+                    return false;
+                if (!parseAff(num, out, d + 1)) return false;
+                const long double s = fn.op == Op::Mul ? k : 1.0L / k;
+                out.coef *= s; out.konst *= s;
+                return true;
+            }
+            if (fn.op == Op::Mul && !t[num].hasX && !hasParam(num)) {
+                const long double k = evalAtL(num, 0.37L);
+                if (!std::isfinite(static_cast<double>(k))) return false;
+                if (!parseAff(den, out, d + 1)) return false;
+                out.coef *= k; out.konst *= k;
+                return true;
+            }
+            return false;
+        }
+        return false;
+    };
+    long double C = 1.0L;
+    Aff trig, logf;
+    bool haveTrig = false, haveLog = false;
+    for (const Fac& fac : facs) {
+        Aff a;
+        if (!parseAff(fac.f, a, 0)) return NIL;
+        if (a.kind == 0) {
+            if (a.konst == 0.0L) return NIL;
+            C = fac.sign > 0 ? C * a.konst : C / a.konst;
+            if (C == 0.0L || !std::isfinite(static_cast<double>(C)))
+                return NIL;
+            continue;
+        }
+        if (fac.sign < 0) return NIL;  // 1/asin(u), 1/ln(v): refuse
+        if (a.kind == 3) {
+            if (haveLog) return NIL;
+            haveLog = true; logf = a;
+        } else {
+            if (haveTrig) return NIL;
+            haveTrig = true; trig = a;
+        }
+    }
+    if (!haveTrig || !haveLog) return NIL;
+    const long double p = trig.p, q = trig.q;
+    const long double r = logf.p, s = logf.q;
+    if (p == 0.0L || r == 0.0L || trig.coef == 0.0L ||
+        logf.coef == 0.0L)
+        return NIL;
+    // Proportionality v = alpha*u, alpha = r/p.
+    const long double alpha = r / p;
+    const long double scale =
+        std::max({1.0L, fabsl(p), fabsl(q), fabsl(r), fabsl(s)});
+    if (fabsl(s - alpha * q) > 1.0e-11L * scale) return NIL;
+    const long double eps = trig.kind == 1 ? 1.0L : -1.0L;
+    const Id uId = add(mul(cst(p), X), cst(q));
+    const Id vId = add(mul(cst(r), X), cst(s));
+    const Id T = mk(trig.kind == 1 ? Op::Asin : Op::Acos, uId);
+    const Id L = mk(Op::Ln, vId);
+    const Id w = mk(Op::Sqrt, sub(cst(1.0L), mul(uId, uId)));
+    const Id onePw = add(cst(1.0L), w);
+    // eps*(w*ln|alpha| - (u^2/(1+w))*ln|u| + ln(1+w) - 2*w)
+    const Id corr = mul(cst(eps),
+        sub(add(sub(mul(w, cst(logl(fabsl(alpha)))),
+                    mul(dv(mul(uId, uId), onePw),
+                        mk(Op::Ln, mk(Op::Abs, uId)))),
+                mk(Op::Ln, onePw)),
+            mul(cst(2.0L), w)));
+    const Id FTL = dv(add(mul(T, sub(mul(uId, L), uId)), corr),
+                      cst(p));
+    const Id FT = dv(add(mul(uId, T), mul(cst(eps), w)), cst(p));
+    const Id FL = dv(sub(mul(vId, L), vId), cst(r));
+    Id F = NIL;
+    auto addTerm = [&](long double coef, Id term) {
+        if (coef == 0.0L) return;
+        const Id piece = mul(cst(coef), term);
+        F = (F == NIL) ? piece : add(F, piece);
+    };
+    addTerm(C * trig.coef * logf.coef, FTL);
+    addTerm(C * trig.coef * logf.konst, FT);
+    addTerm(C * trig.konst * logf.coef, FL);
+    addTerm(C * trig.konst * logf.konst, X);
+    if (F == NIL) return NIL;
+    const Id dF = diff(F);
+    int good = 0;
+    for (long double u : {-0.83L, -0.61L, -0.37L, -0.13L,
+                          0.11L, 0.43L, 0.67L, 0.79L}) {
+        if (alpha * u <= 0.0L) continue;  // outside v > 0
+        const long double x = (u - q) / p;
+        const long double fv = evalAtL(i, x);
+        if (!std::isfinite(static_cast<double>(fv))) continue;
+        const long double dvv = evalAtL(dF, x);
+        if (!std::isfinite(static_cast<double>(dvv))) return NIL;
+        if (fabsl(fv - dvv) > 1.0e-9L * std::max(1.0L, fabsl(fv)))
+            return NIL;
+        ++good;
+    }
+    return good >= 3 ? F : NIL;
+}
+
+// Round 544 (cheap step): polynomial times exp(c*asin/acos(u))
+// over sqrt(1-u^2), u = p*x+q affine (p != 0), c numeric != 0:
+//   f = P(u) * exp(c*T(u)) / sqrt(1-u^2),  T = asin or acos,
+//   deg P <= 8.
+// With u = sin(t) (resp. cos(t)) this is exp(c*t) times a trig
+// polynomial, hence elementary; back-substituted ansatz
+//   F = exp(c*T(u)) * (A(u)*sqrt(1-u^2) + B(u)) / p,
+// deg A <= deg P - 1, deg B <= deg P, where (eps = +1 asin,
+// -1 acos) A and B solve the exact-derivative system
+//   B' + eps*c*A = 0,
+//   eps*c*B - u*A + (1-u^2)*A' = P(u)
+// (the p from du/dx cancels the 1/p).  Closes the Charlwood
+// x^3*exp(asin(x))/sqrt(1-x^2) plus affine-u, acos, constant-
+// base and denominator-exp kin.  Spellings accepted: exp of an
+// affine function of T(u) (also const-base powers b^(affine
+// T(u)), b > 0, and integer/constant powers of the exp factor,
+// exp factor in the denominator), the quadratic factor as any
+// s*(1-u^2), s > 0, with total exponent -1/2 split across
+// factors (sqrt in the denominator, (1-u^2)^(-1/2), ...),
+// numerator any polynomial in x of degree <= 8.  Late dispatch
+// on NIL only (after the round 542 rule, before sqrtSpellDist
+// so distributed pieces reach it), direct formula, no
+// re-dispatch, so no lean form is shadowed.  Domain/branch:
+// |u| <= 1 with principal asin/acos, exactly the integrand's
+// domain.  Sampled derivative gate at u-points inside the
+// domain against the original integrand; refuses parameters,
+// free y/z/u and deep trees, as in rounds 541/542.
+template <typename TT> inline Id Engine::expAsinAcosPolyAntiderT(Id i, int depth) {
+    (void)depth;
+    if (hasParam(i) || hasFreeYZ(i)) return NIL;
+    {
+        std::function<int(Id, int)> dep = [&](Id f, int d) -> int {
+            if (d > 16) return d;
+            const Node fn = t[f];
+            int r = d;
+            if (fn.op != Op::Const && fn.op != Op::Var &&
+                fn.op != Op::Param)
+                r = std::max(r, dep(fn.a, d + 1));
+            if (fn.op == Op::Add || fn.op == Op::Sub ||
+                fn.op == Op::Mul || fn.op == Op::Div ||
+                fn.op == Op::Pow || fn.op == Op::Atan2 ||
+                fn.op == Op::Hypot || fn.op == Op::Max ||
+                fn.op == Op::Min || fn.op == Op::Hyp2F1 ||
+                fn.op == Op::CDilog || fn.op == Op::CGammaInc ||
+                fn.op == Op::AppellF1 || fn.op == Op::SCHyp2F1 ||
+                fn.op == Op::Pw || fn.op == Op::Int)
+                r = std::max(r, dep(fn.b, d + 1));
+            if (fn.op == Op::Pw || fn.op == Op::Int)
+                r = std::max(r, dep(fn.c, d + 1));
+            return r;
+        };
+        if (dep(i, 0) > 16) return NIL;
+    }
+    // Flatten the product/quotient into signed factors.
+    struct Fac { Id f; int sign; };
+    std::vector<Fac> facs;
+    std::function<bool(Id, int, int)> flat = [&](Id f, int sign, int d) -> bool {
+        if (d > 24 || facs.size() > 12) return false;
+        const Node fn = t[f];
+        if (fn.op == Op::Mul)
+            return flat(fn.a, sign, d + 1) && flat(fn.b, sign, d + 1);
+        if (fn.op == Op::Div)
+            return flat(fn.a, sign, d + 1) && flat(fn.b, -sign, d + 1);
+        if (fn.op == Op::Neg) return flat(fn.a, -sign, d + 1);
+        facs.push_back({f, sign});
+        return facs.size() <= 12;
+    };
+    if (!flat(i, 1, 0) || facs.empty()) return NIL;
+    // Parse an affine function of asin/acos(u):
+    // coef*T(p*x+q) + konst, kind 1 = asin, 2 = acos.
+    struct TrigAffine {
+        long double coef = 0, p = 0, q = 0, konst = 0;
+        int kind = 0;
+    };
+    std::function<bool(Id, TrigAffine&, int)> parseTA =
+        [&](Id f, TrigAffine& out, int d) -> bool {
+        if (d > 12) return false;
+        const Node fn = t[f];
+        if (!fn.hasX) {
+            if (hasParam(f)) return false;
+            out.konst = evalAtL(f, 0.37L);
+            return std::isfinite(static_cast<double>(out.konst));
+        }
+        if (fn.op == Op::Asin || fn.op == Op::Acos) {
+            long double p, q;
+            if (!linT<long double>(fn.a, p, q) || p == 0.0L)
+                return false;
+            out.coef = 1.0L; out.p = p; out.q = q;
+            out.kind = fn.op == Op::Asin ? 1 : 2;
+            return true;
+        }
+        if (fn.op == Op::Neg) {
+            if (!parseTA(fn.a, out, d + 1)) return false;
+            out.coef = -out.coef; out.konst = -out.konst;
+            return true;
+        }
+        if (fn.op == Op::Add || fn.op == Op::Sub) {
+            TrigAffine A, B;
+            if (!parseTA(fn.a, A, d + 1) || !parseTA(fn.b, B, d + 1))
+                return false;
+            const long double sgn = fn.op == Op::Add ? 1.0L : -1.0L;
+            if (A.kind && B.kind &&
+                (A.kind != B.kind ||
+                 fabsl(A.p - B.p) > 1.0e-12L * std::max(1.0L, fabsl(A.p)) ||
+                 fabsl(A.q - B.q) > 1.0e-12L * std::max(1.0L, fabsl(A.q))))
+                return false;
+            out.kind = A.kind ? A.kind : B.kind;
+            out.p = A.kind ? A.p : B.p;
+            out.q = A.kind ? A.q : B.q;
+            out.coef = A.coef + sgn * B.coef;
+            out.konst = A.konst + sgn * B.konst;
+            return true;
+        }
+        if (fn.op == Op::Mul || fn.op == Op::Div) {
+            const Id num = fn.a, den = fn.b;
+            if (!t[den].hasX && !hasParam(den)) {
+                const long double k = evalAtL(den, 0.37L);
+                if (k == 0.0L || !std::isfinite(static_cast<double>(k)))
+                    return false;
+                if (!parseTA(num, out, d + 1)) return false;
+                const long double s = fn.op == Op::Mul ? k : 1.0L / k;
+                out.coef *= s; out.konst *= s;
+                return true;
+            }
+            if (fn.op == Op::Mul && !t[num].hasX && !hasParam(num)) {
+                const long double k = evalAtL(num, 0.37L);
+                if (!std::isfinite(static_cast<double>(k))) return false;
+                if (!parseTA(den, out, d + 1)) return false;
+                out.coef *= k; out.konst *= k;
+                return true;
+            }
+            return false;
+        }
+        return false;
+    };
+    // First pass: the exp(c*T(u)) factor(s).
+    long double cf = 1.0L, C = 0.0L, slope = 0.0L, shift = 0.0L;
+    int kind = 0;
+    bool haveExp = false;
+    std::vector<Fac> rest;
+    for (const Fac& fac : facs) {
+        const Node fn = t[fac.f];
+        long double mult = 0.0L;
+        Id arg = NIL;
+        bool isExp = false;
+        if (fn.op == Op::Exp) {
+            mult = static_cast<long double>(fac.sign);
+            arg = fn.a; isExp = true;
+        } else if (fn.op == Op::PowI && t[fn.a].op == Op::Exp) {
+            mult = static_cast<long double>(fac.sign * fn.n);
+            arg = t[fn.a].a; isExp = true;
+        } else if (fn.op == Op::Pow && t[fn.a].op == Op::Exp &&
+                   !t[fn.b].hasX && !hasParam(fn.b)) {
+            mult = static_cast<long double>(fac.sign) *
+                   evalAtL(fn.b, 0.37L);
+            arg = t[fn.a].a; isExp = true;
+        } else if (fn.op == Op::Pow && !t[fn.a].hasX &&
+                   !hasParam(fn.a)) {
+            const long double base = evalAtL(fn.a, 0.37L);
+            if (base > 0.0L && std::isfinite(static_cast<double>(base))) {
+                mult = static_cast<long double>(fac.sign) * logl(base);
+                arg = fn.b; isExp = true;
+            }
+        }
+        if (!isExp) { rest.push_back(fac); continue; }
+        TrigAffine ta;
+        if (!parseTA(arg, ta, 0) || !ta.kind || ta.coef == 0.0L)
+            return NIL;
+        if (haveExp &&
+            (ta.kind != kind ||
+             fabsl(ta.p - slope) > 1.0e-12L * std::max(1.0L, fabsl(slope)) ||
+             fabsl(ta.q - shift) > 1.0e-12L * std::max(1.0L, fabsl(shift))))
+            return NIL;
+        haveExp = true; kind = ta.kind; slope = ta.p; shift = ta.q;
+        C += mult * ta.coef;
+        cf *= expl(mult * ta.konst);
+        if (cf == 0.0L || !std::isfinite(static_cast<double>(cf)) ||
+            !std::isfinite(static_cast<double>(C)))
+            return NIL;
+    }
+    if (!haveExp || C == 0.0L) return NIL;
+    const long double eps = kind == 1 ? 1.0L : -1.0L;
+    // Second pass: quadratic s*(1-u^2) exponent + polynomial rest.
+    long double qExp = 0.0L;
+    Id rem = NIL;
+    for (const Fac& fac : rest) {
+        const Node fn = t[fac.f];
+        if (!fn.hasX) {
+            if (hasParam(fac.f)) return NIL;
+            const long double v = evalAtL(fac.f, 0.37L);
+            if (v == 0.0L || !std::isfinite(static_cast<double>(v)))
+                return NIL;
+            cf = fac.sign > 0 ? cf * v : cf / v;
+            continue;
+        }
+        Id quad = fac.f;
+        long double e = 1.0L;
+        if (fn.op == Op::Sqrt) { quad = fn.a; e = 0.5L; }
+        else if (fn.op == Op::Pow && !t[fn.b].hasX && !hasParam(fn.b)) {
+            e = evalAtL(fn.b, 0.37L);
+            if (t[fn.a].op == Op::Sqrt) { quad = t[fn.a].a; e *= 0.5L; }
+            else quad = fn.a;
+        } else if (fn.op == Op::PowI) {
+            if (t[fn.a].op == Op::Sqrt) {
+                quad = t[fn.a].a; e = 0.5L * fn.n;
+            } else { quad = fn.a; e = static_cast<long double>(fn.n); }
+        }
+        std::vector<long double> pc;
+        bool quadIsQ = false;
+        long double s = 0.0L;
+        if (polyCoefT<long double>(quad, pc)) {
+            while (pc.size() > 1 && pc.back() == 0.0L) pc.pop_back();
+            if (pc.size() == 3) {
+                // s*(1-(slope*x+shift)^2): pc[2] = -s*slope^2,
+                // pc[1] = -2*s*slope*shift, pc[0] = s*(1-shift^2).
+                s = -pc[2] / (slope * slope);
+                const long double scale =
+                    std::max({1.0L, fabsl(pc[2]), fabsl(pc[1]),
+                              fabsl(pc[0])});
+                if (s > 0.0L &&
+                    fabsl(pc[1] + s * 2.0L * slope * shift) <=
+                        1.0e-11L * scale &&
+                    fabsl(pc[0] - s * (1.0L - shift * shift)) <=
+                        1.0e-11L * scale)
+                    quadIsQ = true;
+            }
+        }
+        if (quadIsQ) {
+            qExp += static_cast<long double>(fac.sign) * e;
+            cf *= powl(s, static_cast<long double>(fac.sign) * e);
+            if (cf == 0.0L || !std::isfinite(static_cast<double>(cf)))
+                return NIL;
+            continue;
+        }
+        if (fn.op == Op::Sqrt || fn.op == Op::Pow) return NIL;
+        if (fac.sign < 0) return NIL;
+        rem = (rem == NIL) ? fac.f : mul(rem, fac.f);
+    }
+    if (fabsl(qExp + 0.5L) > 1.0e-12L) return NIL;
+    // Numerator polynomial in x, then converted to u.
+    std::vector<long double> px{cf};
+    if (rem != NIL) {
+        std::vector<long double> rc;
+        if (!polyCoefT<long double>(rem, rc) || rc.empty())
+            return NIL;
+        px.assign(rc.size(), 0.0L);
+        for (std::size_t k = 0; k < rc.size(); ++k) px[k] = cf * rc[k];
+    }
+    while (px.size() > 1 && px.back() == 0.0L) px.pop_back();
+    const int n = static_cast<int>(px.size()) - 1;
+    if (n > 8) return NIL;
+    std::vector<long double> Pu(static_cast<std::size_t>(n) + 1, 0.0L);
+    for (std::size_t k = 0; k < px.size(); ++k) {
+        // px[k] * ((u-shift)/slope)^k
+        long double comb = 1.0L;
+        long double spow = 1.0L;
+        for (int j = 0; j < static_cast<int>(k); ++j) spow *= slope;
+        for (std::size_t j = 0; j <= k; ++j) {
+            long double qpow = 1.0L;
+            for (std::size_t r = 0; r < k - j; ++r) qpow *= -shift;
+            Pu[j] += px[k] * comb * qpow / spow;
+            comb = comb * static_cast<long double>(k - j) /
+                   static_cast<long double>(j + 1);
+        }
+    }
+    // Solve for a_0..a_{n-1}, b_0..b_n (unknown index: a_k = k,
+    // b_k = n + k).  Rows 0..n-1: (k+1) b_{k+1} + eps*C a_k = 0.
+    // Rows n..2n: eps*C b_k + (k+1) a_{k+1} - k a_{k-1} = Pu[k]
+    // (a_j read as 0 outside 0..n-1).
+    const int N = 2 * n + 1;
+    std::vector<std::vector<long double>> A(
+        static_cast<std::size_t>(N),
+        std::vector<long double>(static_cast<std::size_t>(N) + 1, 0.0L));
+    for (int k = 0; k < n; ++k) {
+        A[k][k] += eps * C;
+        A[k][n + k + 1] += static_cast<long double>(k + 1);
+    }
+    for (int k = 0; k <= n; ++k) {
+        std::vector<long double>& row = A[static_cast<std::size_t>(n + k)];
+        row[static_cast<std::size_t>(n + k)] += eps * C;
+        if (k + 1 < n) row[static_cast<std::size_t>(k + 1)] +=
+            static_cast<long double>(k + 1);
+        if (k >= 1) row[static_cast<std::size_t>(k - 1)] -=
+            static_cast<long double>(k);
+        row[static_cast<std::size_t>(N)] = Pu[static_cast<std::size_t>(k)];
+    }
+    for (int col = 0; col < N; ++col) {
+        int piv = col;
+        for (int r = col + 1; r < N; ++r)
+            if (fabsl(A[r][col]) > fabsl(A[piv][col])) piv = r;
+        if (fabsl(A[piv][col]) < 1.0e-300L) return NIL;
+        if (piv != col) std::swap(A[piv], A[col]);
+        for (int r = 0; r < N; ++r) {
+            if (r == col) continue;
+            const long double f = A[r][col] / A[col][col];
+            if (f == 0.0L) continue;
+            for (int cc = col; cc <= N; ++cc) A[r][cc] -= f * A[col][cc];
+        }
+    }
+    std::vector<long double> sol(static_cast<std::size_t>(N), 0.0L);
+    for (int j = 0; j < N; ++j) {
+        sol[static_cast<std::size_t>(j)] = A[j][N] / A[j][j];
+        if (!std::isfinite(static_cast<double>(sol[static_cast<std::size_t>(j)])))
+            return NIL;
+    }
+    const Id uId = add(mul(cst(slope), X), cst(shift));
+    const Id w = mk(Op::Sqrt, sub(cst(1.0L), mul(uId, uId)));
+    Id inner = cst(sol[static_cast<std::size_t>(n)]);  // b_0
+    for (int k = 1; k <= n; ++k)
+        if (sol[static_cast<std::size_t>(n + k)] != 0.0L)
+            inner = add(inner, mul(cst(sol[static_cast<std::size_t>(n + k)]),
+                                   ipw(uId, k)));
+    Id Apoly = NIL;
+    for (int k = 0; k < n; ++k) {
+        if (sol[static_cast<std::size_t>(k)] == 0.0L) continue;
+        const Id term = (k == 0)
+            ? cst(sol[0])
+            : mul(cst(sol[static_cast<std::size_t>(k)]), ipw(uId, k));
+        Apoly = (Apoly == NIL) ? term : add(Apoly, term);
+    }
+    if (Apoly != NIL) inner = add(inner, mul(Apoly, w));
+    const Id F = mul(cst(1.0L / slope),
+                     mul(mk(Op::Exp, mul(cst(C),
+                                         mk(kind == 1 ? Op::Asin : Op::Acos,
+                                            uId))),
+                         inner));
+    const Id dF = diff(F);
+    int good = 0;
+    for (long double u : {-0.83L, -0.61L, -0.37L, -0.13L,
+                          0.11L, 0.43L, 0.67L, 0.79L}) {
+        const long double x = (u - shift) / slope;
+        const long double fv = evalAtL(i, x);
+        if (!std::isfinite(static_cast<double>(fv))) continue;
+        const long double dvv = evalAtL(dF, x);
+        if (!std::isfinite(static_cast<double>(dvv))) return NIL;
+        if (fabsl(fv - dvv) > 1.0e-9L * std::max(1.0L, fabsl(fv)))
+            return NIL;
+        ++good;
+    }
+    return good >= 3 ? F : NIL;
+}
+
+// Round 545 (cheap step): inverse-trig factor times a polynomial
+// over a half-integer power of the matching quadratic, u = p*x+q
+// affine (p != 0), deg P <= 8, in the two elementary parity
+// classes left open by Charlwood:
+//   A: f = (a1*T(u)+a0) * P(u) / (1+u^2)^(3/2), T = asin/acos,
+//      P even (target asin(x)/(1+x^2)^(3/2));
+//   B: f = (a1*atan(u)+a0) * P(u) / sqrt(1-u^2), P odd
+//      (target x*atan(x)/sqrt(1-x^2)).
+// Parts once: A with v = Q(u)/sqrt(1+u^2), Q'(1+u^2)-u*Q = P,
+// leaves -eps*a1*Q/sqrt(1-u^4) (eps = +1 asin, -1 acos), which
+// for Q odd is W(u^2)*sqrt(1-u^4) + c*asin(u^2) differentiated;
+// B with v = S(u)*sqrt(1-u^2), S'(1-u^2)-u*S = P, leaves
+// -a1*S*sqrt(1-u^2)/(1+u^2), absorbed by R(u)*sqrt(1-u^2) +
+// c*asin(u) + d*atan(sqrt(2)*u/sqrt(1-u^2)) +
+// e*atanh(sqrt(1-u^2)/sqrt(2)).  All coefficients come from one
+// exact polynomial-identity linear system per family (free
+// variables set to 0, inconsistency refuses), so the parity
+// classes are enforced by the algebra, not hard-coded: odd P in
+// A (elliptic remainder) and even P in B refuse.  Spellings:
+// affine function of T(u) as one factor, quadratic factor any
+// s*(1+-u^2), s > 0, with total exponent -3/2 (A) resp. -1/2
+// (B) split across factors, numerator any polynomial in x of
+// degree <= 8.  Late dispatch on NIL only (after the round 544
+// rule, before sqrtSpellDist so distributed pieces reach it),
+// direct formula, no re-dispatch, so no lean form is shadowed.
+// Domain/branch: |u| <= 1 with principal asin/acos (A) resp.
+// |u| < 1 (B, sqrt denominator), exactly the integrand's
+// domain; asin(u^2) and atanh(sqrt(1-u^2)/sqrt(2)) are finite
+// and principal there.  Sampled derivative gate at u-points
+// inside the domain against the original integrand; refuses
+// parameters, free y/z/u and deep trees, as in rounds 541-544.
+template <typename TT> inline Id Engine::invTrigHalfQuadAntiderT(Id i, int depth) {
+    (void)depth;
+    if (hasParam(i) || hasFreeYZ(i)) return NIL;
+    {
+        std::function<int(Id, int)> dep = [&](Id f, int d) -> int {
+            if (d > 16) return d;
+            const Node fn = t[f];
+            int r = d;
+            if (fn.op != Op::Const && fn.op != Op::Var &&
+                fn.op != Op::Param)
+                r = std::max(r, dep(fn.a, d + 1));
+            if (fn.op == Op::Add || fn.op == Op::Sub ||
+                fn.op == Op::Mul || fn.op == Op::Div ||
+                fn.op == Op::Pow || fn.op == Op::Atan2 ||
+                fn.op == Op::Hypot || fn.op == Op::Max ||
+                fn.op == Op::Min || fn.op == Op::Hyp2F1 ||
+                fn.op == Op::CDilog || fn.op == Op::CGammaInc ||
+                fn.op == Op::AppellF1 || fn.op == Op::SCHyp2F1 ||
+                fn.op == Op::Pw || fn.op == Op::Int)
+                r = std::max(r, dep(fn.b, d + 1));
+            if (fn.op == Op::Pw || fn.op == Op::Int)
+                r = std::max(r, dep(fn.c, d + 1));
+            return r;
+        };
+        if (dep(i, 0) > 16) return NIL;
+    }
+    struct Fac { Id f; int sign; };
+    std::vector<Fac> facs;
+    std::function<bool(Id, int, int)> flat = [&](Id f, int sign, int d) -> bool {
+        if (d > 24 || facs.size() > 12) return false;
+        const Node fn = t[f];
+        if (fn.op == Op::Mul)
+            return flat(fn.a, sign, d + 1) && flat(fn.b, sign, d + 1);
+        if (fn.op == Op::Div)
+            return flat(fn.a, sign, d + 1) && flat(fn.b, -sign, d + 1);
+        if (fn.op == Op::Neg) return flat(fn.a, -sign, d + 1);
+        facs.push_back({f, sign});
+        return facs.size() <= 12;
+    };
+    if (!flat(i, 1, 0) || facs.empty()) return NIL;
+    // Affine function of T(u): coef*T(p*x+q) + konst,
+    // kind 1 = asin, 2 = acos, 3 = atan.
+    struct TrigAffine {
+        long double coef = 0, p = 0, q = 0, konst = 0;
+        int kind = 0;
+    };
+    std::function<bool(Id, TrigAffine&, int)> parseTA =
+        [&](Id f, TrigAffine& out, int d) -> bool {
+        if (d > 12) return false;
+        const Node fn = t[f];
+        if (!fn.hasX) {
+            if (hasParam(f)) return false;
+            out.konst = evalAtL(f, 0.37L);
+            return std::isfinite(static_cast<double>(out.konst));
+        }
+        if (fn.op == Op::Asin || fn.op == Op::Acos ||
+            fn.op == Op::Atan) {
+            long double p, q;
+            if (!linT<long double>(fn.a, p, q) || p == 0.0L)
+                return false;
+            out.coef = 1.0L; out.p = p; out.q = q;
+            out.kind = fn.op == Op::Asin ? 1
+                       : fn.op == Op::Acos ? 2 : 3;
+            return true;
+        }
+        if (fn.op == Op::Neg) {
+            if (!parseTA(fn.a, out, d + 1)) return false;
+            out.coef = -out.coef; out.konst = -out.konst;
+            return true;
+        }
+        if (fn.op == Op::Add || fn.op == Op::Sub) {
+            TrigAffine A, B;
+            if (!parseTA(fn.a, A, d + 1) || !parseTA(fn.b, B, d + 1))
+                return false;
+            const long double sgn = fn.op == Op::Add ? 1.0L : -1.0L;
+            if (A.kind && B.kind &&
+                (A.kind != B.kind ||
+                 fabsl(A.p - B.p) > 1.0e-12L * std::max(1.0L, fabsl(A.p)) ||
+                 fabsl(A.q - B.q) > 1.0e-12L * std::max(1.0L, fabsl(A.q))))
+                return false;
+            out.kind = A.kind ? A.kind : B.kind;
+            out.p = A.kind ? A.p : B.p;
+            out.q = A.kind ? A.q : B.q;
+            out.coef = A.coef + sgn * B.coef;
+            out.konst = A.konst + sgn * B.konst;
+            return true;
+        }
+        if (fn.op == Op::Mul || fn.op == Op::Div) {
+            const Id num = fn.a, den = fn.b;
+            if (!t[den].hasX && !hasParam(den)) {
+                const long double k = evalAtL(den, 0.37L);
+                if (k == 0.0L || !std::isfinite(static_cast<double>(k)))
+                    return false;
+                if (!parseTA(num, out, d + 1)) return false;
+                const long double s = fn.op == Op::Mul ? k : 1.0L / k;
+                out.coef *= s; out.konst *= s;
+                return true;
+            }
+            if (fn.op == Op::Mul && !t[num].hasX && !hasParam(num)) {
+                const long double k = evalAtL(num, 0.37L);
+                if (!std::isfinite(static_cast<double>(k))) return false;
+                if (!parseTA(den, out, d + 1)) return false;
+                out.coef *= k; out.konst *= k;
+                return true;
+            }
+            return false;
+        }
+        return false;
+    };
+    // First pass: exactly one inverse-trig factor.
+    TrigAffine trig;
+    bool haveTrig = false;
+    std::vector<Fac> rest;
+    for (const Fac& fac : facs) {
+        TrigAffine ta;
+        if (t[fac.f].hasX && parseTA(fac.f, ta, 0) && ta.kind) {
+            if (haveTrig || fac.sign < 0 || ta.coef == 0.0L)
+                return NIL;
+            haveTrig = true; trig = ta;
+            continue;
+        }
+        rest.push_back(fac);
+    }
+    if (!haveTrig) return NIL;
+    const long double slope = trig.p, shift = trig.q;
+    const bool famA = trig.kind != 3;
+    const long double eps = trig.kind == 2 ? -1.0L : 1.0L;
+    // Second pass: quadratic exponent + polynomial rest.
+    long double cf = 1.0L, qExp = 0.0L;
+    Id rem = NIL;
+    for (const Fac& fac : rest) {
+        const Node fn = t[fac.f];
+        if (!fn.hasX) {
+            if (hasParam(fac.f)) return NIL;
+            const long double v = evalAtL(fac.f, 0.37L);
+            if (v == 0.0L || !std::isfinite(static_cast<double>(v)))
+                return NIL;
+            cf = fac.sign > 0 ? cf * v : cf / v;
+            continue;
+        }
+        Id quad = fac.f;
+        long double e = 1.0L;
+        if (fn.op == Op::Sqrt) { quad = fn.a; e = 0.5L; }
+        else if (fn.op == Op::Pow && !t[fn.b].hasX && !hasParam(fn.b)) {
+            e = evalAtL(fn.b, 0.37L);
+            if (t[fn.a].op == Op::Sqrt) { quad = t[fn.a].a; e *= 0.5L; }
+            else quad = fn.a;
+        } else if (fn.op == Op::PowI) {
+            if (t[fn.a].op == Op::Sqrt) {
+                quad = t[fn.a].a; e = 0.5L * fn.n;
+            } else { quad = fn.a; e = static_cast<long double>(fn.n); }
+        }
+        std::vector<long double> pc;
+        bool quadIsQ = false;
+        long double s = 0.0L;
+        if (polyCoefT<long double>(quad, pc)) {
+            while (pc.size() > 1 && pc.back() == 0.0L) pc.pop_back();
+            if (pc.size() == 3) {
+                // A: s*(1+(slope*x+shift)^2); B: s*(1-(...)^2).
+                s = (famA ? pc[2] : -pc[2]) / (slope * slope);
+                const long double sg = famA ? 1.0L : -1.0L;
+                const long double scale =
+                    std::max({1.0L, fabsl(pc[2]), fabsl(pc[1]),
+                              fabsl(pc[0])});
+                if (s > 0.0L &&
+                    fabsl(pc[1] - sg * s * 2.0L * slope * shift) <=
+                        1.0e-11L * scale &&
+                    fabsl(pc[0] - s * (1.0L + sg * shift * shift)) <=
+                        1.0e-11L * scale)
+                    quadIsQ = true;
+            }
+        }
+        if (quadIsQ) {
+            qExp += static_cast<long double>(fac.sign) * e;
+            cf *= powl(s, static_cast<long double>(fac.sign) * e);
+            if (cf == 0.0L || !std::isfinite(static_cast<double>(cf)))
+                return NIL;
+            continue;
+        }
+        if (fac.sign < 0) return NIL;
+        rem = (rem == NIL) ? fac.f : mul(rem, fac.f);
+    }
+    if (fabsl(qExp - (famA ? -1.5L : -0.5L)) > 1.0e-12L) return NIL;
+    // Numerator polynomial in x, converted to u (cf folded in).
+    std::vector<long double> px{cf};
+    if (rem != NIL) {
+        std::vector<long double> rc;
+        if (!polyCoefT<long double>(rem, rc) || rc.empty())
+            return NIL;
+        px.assign(rc.size(), 0.0L);
+        for (std::size_t k = 0; k < rc.size(); ++k) px[k] = cf * rc[k];
+    }
+    while (px.size() > 1 && px.back() == 0.0L) px.pop_back();
+    const int n = static_cast<int>(px.size()) - 1;
+    if (n > 8) return NIL;
+    std::vector<long double> Pu(static_cast<std::size_t>(n) + 1, 0.0L);
+    for (std::size_t k = 0; k < px.size(); ++k) {
+        long double comb = 1.0L, spow = 1.0L;
+        for (int j = 0; j < static_cast<int>(k); ++j) spow *= slope;
+        for (std::size_t j = 0; j <= k; ++j) {
+            long double qpow = 1.0L;
+            for (std::size_t r = 0; r < k - j; ++r) qpow *= -shift;
+            Pu[j] += px[k] * comb * qpow / spow;
+            comb = comb * static_cast<long double>(k - j) /
+                   static_cast<long double>(j + 1);
+        }
+    }
+    auto pcoef = [&](int k) -> long double {
+        return (k >= 0 && k <= n) ? Pu[static_cast<std::size_t>(k)] : 0.0L;
+    };
+    // Unknown layout and polynomial-identity rows (augmented).
+    // A: Q[0..n+1], W[0..m], c.  B: S[0..n], R[0..n], c, d, e.
+    const int m = n / 2 + 1;
+    const int nMain = famA ? n + 2 : n + 1;
+    const int nRest = famA ? m + 1 : n + 1;
+    const int nExtra = famA ? 1 : 3;
+    const int N = nMain + nRest + nExtra;
+    std::vector<std::vector<long double>> rows;
+    auto newRow = [&]() -> std::vector<long double>& {
+        rows.emplace_back(static_cast<std::size_t>(N) + 1, 0.0L);
+        return rows.back();
+    };
+    if (famA) {
+        // (k+1) q_{k+1} + (k-2) q_{k-1} = Pu[k]
+        for (int k = 0; k <= n + 2; ++k) {
+            std::vector<long double>& row = newRow();
+            if (k + 1 <= n + 1) row[static_cast<std::size_t>(k + 1)] +=
+                static_cast<long double>(k + 1);
+            if (k - 1 >= 0) row[static_cast<std::size_t>(k - 1)] +=
+                static_cast<long double>(k - 2);
+            row[static_cast<std::size_t>(N)] = pcoef(k);
+        }
+        // sum_j w_j (2j u^{2j-1} - (2j+2) u^{2j+3}) + 2c u
+        //   = -eps * a1 * Q(u)
+        const int kmax = std::max(2 * m + 3, n + 1);
+        for (int k = 0; k <= kmax; ++k) {
+            std::vector<long double>& row = newRow();
+            for (int j = 0; j <= m; ++j) {
+                if (k == 2 * j - 1)
+                    row[static_cast<std::size_t>(nMain + j)] +=
+                        2.0L * static_cast<long double>(j);
+                if (k == 2 * j + 3)
+                    row[static_cast<std::size_t>(nMain + j)] -=
+                        2.0L * static_cast<long double>(j + 1);
+            }
+            if (k == 1) row[static_cast<std::size_t>(N - 1)] += 2.0L;
+            if (k <= n + 1) row[static_cast<std::size_t>(k)] +=
+                eps * trig.coef;
+        }
+    } else {
+        // (k+1) s_{k+1} - k s_{k-1} = Pu[k]
+        for (int k = 0; k <= n + 1; ++k) {
+            std::vector<long double>& row = newRow();
+            if (k + 1 <= n) row[static_cast<std::size_t>(k + 1)] +=
+                static_cast<long double>(k + 1);
+            if (k - 1 >= 0) row[static_cast<std::size_t>(k - 1)] -=
+                static_cast<long double>(k);
+            row[static_cast<std::size_t>(N)] = pcoef(k);
+        }
+        // H_K + H_{K-2} + c*(delta_K0 + delta_K2)
+        //   + sqrt(2) d delta_K0 - sqrt(2) e delta_K1
+        //   = -a1 (s_K - s_{K-2}),  H_k = (k+1) r_{k+1} - k r_{k-1}
+        const long double sq2 = sqrtl(2.0L);
+        for (int K = 0; K <= n + 3; ++K) {
+            std::vector<long double>& row = newRow();
+            for (int kk : {K, K - 2}) {
+                if (kk < 0) continue;
+                if (kk + 1 <= n)
+                    row[static_cast<std::size_t>(nMain + kk + 1)] +=
+                        static_cast<long double>(kk + 1);
+                if (kk - 1 >= 0 && kk - 1 <= n)
+                    row[static_cast<std::size_t>(nMain + kk - 1)] -=
+                        static_cast<long double>(kk);
+            }
+            if (K == 0 || K == 2)
+                row[static_cast<std::size_t>(N - 3)] += 1.0L;
+            if (K == 0) row[static_cast<std::size_t>(N - 2)] += sq2;
+            if (K == 1) row[static_cast<std::size_t>(N - 1)] -= sq2;
+            if (K <= n) row[static_cast<std::size_t>(K)] += trig.coef;
+            if (K - 2 >= 0 && K - 2 <= n)
+                row[static_cast<std::size_t>(K - 2)] -= trig.coef;
+        }
+    }
+    // Gauss-Jordan with partial pivoting; free variables = 0.
+    std::vector<int> where(static_cast<std::size_t>(N), -1);
+    int r0 = 0;
+    for (int col = 0; col < N && r0 < static_cast<int>(rows.size());
+         ++col) {
+        int piv = -1;
+        for (int r = r0; r < static_cast<int>(rows.size()); ++r)
+            if (piv < 0 || fabsl(rows[r][col]) > fabsl(rows[piv][col]))
+                piv = r;
+        if (piv < 0 || fabsl(rows[piv][col]) < 1.0e-12L) continue;
+        std::swap(rows[piv], rows[r0]);
+        where[static_cast<std::size_t>(col)] = r0;
+        const long double d0 = rows[r0][col];
+        for (int cc = col; cc <= N; ++cc) rows[r0][cc] /= d0;
+        for (int r = 0; r < static_cast<int>(rows.size()); ++r) {
+            if (r == r0) continue;
+            const long double f = rows[r][col];
+            if (f == 0.0L) continue;
+            for (int cc = col; cc <= N; ++cc)
+                rows[r][cc] -= f * rows[r0][cc];
+        }
+        ++r0;
+    }
+    long double pscale = 1.0L;
+    for (long double v : Pu) pscale = std::max(pscale, fabsl(v));
+    pscale *= std::max(1.0L, fabsl(trig.coef));
+    for (const auto& row : rows) {
+        bool allZero = true;
+        for (int col = 0; col < N; ++col)
+            if (fabsl(row[static_cast<std::size_t>(col)]) > 1.0e-10L)
+                allZero = false;
+        if (allZero &&
+            fabsl(row[static_cast<std::size_t>(N)]) > 1.0e-8L * pscale)
+            return NIL;
+    }
+    std::vector<long double> sol(static_cast<std::size_t>(N), 0.0L);
+    long double sscale = 1.0L;
+    for (int col = 0; col < N; ++col) {
+        const int wr = where[static_cast<std::size_t>(col)];
+        if (wr >= 0)
+            sol[static_cast<std::size_t>(col)] =
+                rows[static_cast<std::size_t>(wr)]
+                    [static_cast<std::size_t>(N)];
+        if (!std::isfinite(static_cast<double>(
+                sol[static_cast<std::size_t>(col)])))
+            return NIL;
+        sscale = std::max(sscale, fabsl(sol[static_cast<std::size_t>(col)]));
+    }
+    for (long double& v : sol)
+        if (fabsl(v) < 1.0e-13L * sscale) v = 0.0L;
+    // Build F.
+    const Id uId = add(mul(cst(slope), X), cst(shift));
+    const Id u2 = mul(uId, uId);
+    const Id T = mk(trig.kind == 1 ? Op::Asin
+                    : trig.kind == 2 ? Op::Acos : Op::Atan, uId);
+    Id affineT = mul(cst(trig.coef), T);
+    if (trig.konst != 0.0L) affineT = add(affineT, cst(trig.konst));
+    auto buildPoly = [&](int base, int cnt, Id var) -> Id {
+        Id out = NIL;
+        for (int k = 0; k < cnt; ++k) {
+            const long double c = sol[static_cast<std::size_t>(base + k)];
+            if (c == 0.0L) continue;
+            const Id term = k == 0 ? cst(c)
+                                   : mul(cst(c), ipw(var, k));
+            out = (out == NIL) ? term : add(out, term);
+        }
+        return out == NIL ? cst(0.0L) : out;
+    };
+    Id inner = NIL;
+    auto addPiece = [&](Id piece) {
+        inner = (inner == NIL) ? piece : add(inner, piece);
+    };
+    auto addScaled = [&](long double c, Id term) {
+        if (c != 0.0L) addPiece(mul(cst(c), term));
+    };
+    if (famA) {
+        const Id Q = buildPoly(0, nMain, uId);
+        addPiece(dv(mul(affineT, Q),
+                    mk(Op::Sqrt, add(cst(1.0L), u2))));
+        const Id W = buildPoly(nMain, nRest, u2);
+        addPiece(mul(W, mk(Op::Sqrt, sub(cst(1.0L), ipw(uId, 4)))));
+        addScaled(sol[static_cast<std::size_t>(N - 1)],
+                  mk(Op::Asin, u2));
+    } else {
+        const Id S = buildPoly(0, nMain, uId);
+        const Id w = mk(Op::Sqrt, sub(cst(1.0L), u2));
+        addPiece(mul(mul(affineT, S), w));
+        addPiece(mul(buildPoly(nMain, nRest, uId), w));
+        addScaled(sol[static_cast<std::size_t>(N - 3)],
+                  mk(Op::Asin, uId));
+        addScaled(sol[static_cast<std::size_t>(N - 2)],
+                  mk(Op::Atan, dv(mul(cst(sqrtl(2.0L)), uId), w)));
+        addScaled(sol[static_cast<std::size_t>(N - 1)],
+                  mk(Op::Atanh, dv(w, cst(sqrtl(2.0L)))));
+    }
+    if (inner == NIL) return NIL;
+    const Id F = dv(inner, cst(slope));
+    const Id dF = diff(F);
+    int good = 0;
+    for (long double u : {-0.83L, -0.61L, -0.37L, -0.13L,
+                          0.11L, 0.43L, 0.67L, 0.79L}) {
+        const long double x = (u - shift) / slope;
+        const long double fv = evalAtL(i, x);
+        if (!std::isfinite(static_cast<double>(fv))) continue;
+        const long double dvv = evalAtL(dF, x);
+        if (!std::isfinite(static_cast<double>(dvv))) return NIL;
+        if (fabsl(fv - dvv) > 1.0e-9L * std::max(1.0L, fabsl(fv)))
+            return NIL;
+        ++good;
+    }
+    return good >= 3 ? F : NIL;
+}
+
+// Round 546 (cheap step): affine log over u^2 times the square
+// root of a matched quadratic, u = p*x+q the log argument:
+//   f = (l1*ln(u) + l0) * k / (u^2 * sqrt(A + B*u^2)),
+// A, B numeric nonzero, not both negative, l1 != 0, k constant.
+// Parts with v = -sqrt(A+B*u^2)/(A*u) (v' = 1/(u^2*sqrt(...)))
+// leaves an elementary remainder:
+//   F = (k/p) * [ -(l1*ln(u) + l1 + l0)*sqrt(A+B*u^2)/(A*u)
+//                 + l1*(B/A)*K(u) ],
+// K' = 1/sqrt(A+B*u^2): asinh(u*sqrt(B/A))/sqrt(B) for A,B > 0,
+// acosh(u*sqrt(B/|A|))/sqrt(B) for A < 0 < B (u > 0 on the log
+// domain), asin(u*sqrt(|B|/A))/sqrt(|B|) for B < 0 < A.  A
+// nonconstant polynomial numerator is refused: u^m*ln(u) /
+// sqrt(A+B*u^2) for m >= 1 needs dilog/Clausen terms in general.
+// Spellings accepted: affine combination l1*ln(u)+l0 in one
+// factor, the quadratic as any s*(A+B*u^2), s > 0, with total
+// exponent -1/2 split across factors (sqrt in the denominator,
+// (A+B*u^2)^(-1/2), ...), and any rational rest equal to k/u^2
+// (x^2, (x+1)^2, split x*x, scaled denominators, ...).  Late
+// dispatch on NIL only (before the general substitution, so
+// the direct shallow form wins over nested exp(ln(...))
+// back-substitution through ln x layers; distributed pieces
+// still reach it recursively), direct formula,
+// no re-dispatch, so no lean form is shadowed.  Domain/branch:
+// u > 0 and A+B*u^2 > 0, exactly the integrand's domain, with
+// principal ln/asinh/acosh/asin.  Sampled derivative gate at
+// u-points inside the domain against the original integrand;
+// refuses parameters, free y/z/u and deep trees, as in rounds
+// 541-545.  Closes the three Charlwood ln(x)/(x^2*sqrt(1+-x^2))
+// and ln(x)/(x^2*sqrt(x^2-1)) instances.
+template <typename TT> inline Id Engine::lnQuadInvSqAntiderT(Id i, int depth) {
+    (void)depth;
+    if (hasParam(i) || hasFreeYZ(i)) return NIL;
+    {
+        std::function<int(Id, int)> dep = [&](Id f, int d) -> int {
+            if (d > 16) return d;
+            const Node fn = t[f];
+            int r = d;
+            if (fn.op != Op::Const && fn.op != Op::Var &&
+                fn.op != Op::Param)
+                r = std::max(r, dep(fn.a, d + 1));
+            if (fn.op == Op::Add || fn.op == Op::Sub ||
+                fn.op == Op::Mul || fn.op == Op::Div ||
+                fn.op == Op::Pow || fn.op == Op::Atan2 ||
+                fn.op == Op::Hypot || fn.op == Op::Max ||
+                fn.op == Op::Min || fn.op == Op::Hyp2F1 ||
+                fn.op == Op::CDilog || fn.op == Op::CGammaInc ||
+                fn.op == Op::AppellF1 || fn.op == Op::SCHyp2F1 ||
+                fn.op == Op::Pw || fn.op == Op::Int)
+                r = std::max(r, dep(fn.b, d + 1));
+            if (fn.op == Op::Pw || fn.op == Op::Int)
+                r = std::max(r, dep(fn.c, d + 1));
+            return r;
+        };
+        if (dep(i, 0) > 16) return NIL;
+    }
+    struct Fac { Id f; int sign; };
+    std::vector<Fac> facs;
+    std::function<bool(Id, int, int)> flat = [&](Id f, int sign, int d) -> bool {
+        if (d > 24 || facs.size() > 12) return false;
+        const Node fn = t[f];
+        if (fn.op == Op::Mul)
+            return flat(fn.a, sign, d + 1) && flat(fn.b, sign, d + 1);
+        if (fn.op == Op::Div)
+            return flat(fn.a, sign, d + 1) && flat(fn.b, -sign, d + 1);
+        if (fn.op == Op::Neg) return flat(fn.a, -sign, d + 1);
+        facs.push_back({f, sign});
+        return facs.size() <= 12;
+    };
+    if (!flat(i, 1, 0) || facs.empty()) return NIL;
+    // Affine combination of one log: coef*ln(p*x+q) + konst.
+    struct LnAff {
+        long double coef = 0, konst = 0, p = 0, q = 0;
+        bool has = false;
+    };
+    std::function<bool(Id, LnAff&, int)> parseLn =
+        [&](Id f, LnAff& out, int d) -> bool {
+        if (d > 12) return false;
+        const Node fn = t[f];
+        if (!fn.hasX) {
+            if (hasParam(f)) return false;
+            out.konst = evalAtL(f, 0.37L);
+            return std::isfinite(static_cast<double>(out.konst));
+        }
+        if (fn.op == Op::Ln) {
+            long double p, q;
+            if (!linT<long double>(fn.a, p, q) || p == 0.0L)
+                return false;
+            out.has = true; out.coef = 1.0L; out.p = p; out.q = q;
+            return true;
+        }
+        if (fn.op == Op::Neg) {
+            if (!parseLn(fn.a, out, d + 1)) return false;
+            out.coef = -out.coef; out.konst = -out.konst;
+            return true;
+        }
+        if (fn.op == Op::PowI && fn.n == 1)
+            return parseLn(fn.a, out, d + 1);
+        if (fn.op == Op::Add || fn.op == Op::Sub) {
+            LnAff A, B;
+            if (!parseLn(fn.a, A, d + 1) || !parseLn(fn.b, B, d + 1))
+                return false;
+            const long double sgn = fn.op == Op::Add ? 1.0L : -1.0L;
+            if (A.has && B.has &&
+                (fabsl(A.p - B.p) > 1.0e-12L * std::max(1.0L, fabsl(A.p)) ||
+                 fabsl(A.q - B.q) > 1.0e-12L * std::max(1.0L, fabsl(A.q))))
+                return false;
+            out.has = A.has || B.has;
+            out.p = A.has ? A.p : B.p;
+            out.q = A.has ? A.q : B.q;
+            out.coef = A.coef + sgn * B.coef;
+            out.konst = A.konst + sgn * B.konst;
+            return true;
+        }
+        if (fn.op == Op::Mul || fn.op == Op::Div) {
+            const Id num = fn.a, den = fn.b;
+            if (!t[den].hasX && !hasParam(den)) {
+                const long double k = evalAtL(den, 0.37L);
+                if (k == 0.0L || !std::isfinite(static_cast<double>(k)))
+                    return false;
+                if (!parseLn(num, out, d + 1)) return false;
+                const long double s = fn.op == Op::Mul ? k : 1.0L / k;
+                out.coef *= s; out.konst *= s;
+                return true;
+            }
+            if (fn.op == Op::Mul && !t[num].hasX && !hasParam(num)) {
+                const long double k = evalAtL(num, 0.37L);
+                if (!std::isfinite(static_cast<double>(k))) return false;
+                if (!parseLn(den, out, d + 1)) return false;
+                out.coef *= k; out.konst *= k;
+                return true;
+            }
+            return false;
+        }
+        return false;
+    };
+    LnAff lg;
+    bool haveLn = false;
+    std::vector<Fac> rest;
+    for (const Fac& fac : facs) {
+        LnAff a;
+        if (t[fac.f].hasX && parseLn(fac.f, a, 0) && a.has) {
+            if (haveLn || fac.sign < 0 || a.coef == 0.0L)
+                return NIL;
+            haveLn = true; lg = a;
+            continue;
+        }
+        rest.push_back(fac);
+    }
+    if (!haveLn) return NIL;
+    const long double slope = lg.p, shift = lg.q;
+    // Second pass: quadratic half-power + rational rest.
+    long double cf = 1.0L, qExp = 0.0L, A = 0.0L, B = 0.0L;
+    bool haveQuad = false;
+    Id remNum = NIL, remDen = NIL;
+    for (const Fac& fac : rest) {
+        const Node fn = t[fac.f];
+        if (!fn.hasX) {
+            if (hasParam(fac.f)) return NIL;
+            const long double v = evalAtL(fac.f, 0.37L);
+            if (v == 0.0L || !std::isfinite(static_cast<double>(v)))
+                return NIL;
+            cf = fac.sign > 0 ? cf * v : cf / v;
+            continue;
+        }
+        Id base = fac.f;
+        long double e = 1.0L;
+        if (fn.op == Op::Sqrt) { base = fn.a; e = 0.5L; }
+        else if (fn.op == Op::Pow && !t[fn.b].hasX && !hasParam(fn.b)) {
+            e = evalAtL(fn.b, 0.37L);
+            if (t[fn.a].op == Op::Sqrt) { base = t[fn.a].a; e *= 0.5L; }
+            else base = fn.a;
+        } else if (fn.op == Op::PowI) {
+            if (t[fn.a].op == Op::Sqrt) {
+                base = t[fn.a].a; e = 0.5L * fn.n;
+            } else { base = fn.a; e = static_cast<long double>(fn.n); }
+        }
+        const long double twoE = 2.0L * e;
+        const bool halfInt =
+            fabsl(twoE - roundl(twoE)) < 1.0e-12L &&
+            fabsl(fmodl(roundl(twoE), 2.0L)) > 0.5L;
+        bool quadIsQ = false;
+        long double Ai = 0.0L, Bi = 0.0L;
+        if (halfInt) {
+            std::vector<long double> pc;
+            if (polyCoefT<long double>(base, pc)) {
+                while (pc.size() > 1 && pc.back() == 0.0L) pc.pop_back();
+                if (pc.size() == 3) {
+                    // pc in x -> A_i + B_i*u^2, u = slope*x+shift:
+                    // the u coefficient must vanish.
+                    Bi = pc[2] / (slope * slope);
+                    const long double lin =
+                        pc[1] / slope -
+                        2.0L * pc[2] * shift / (slope * slope);
+                    Ai = pc[0] - pc[1] * shift / slope +
+                         pc[2] * shift * shift / (slope * slope);
+                    const long double scale =
+                        std::max({1.0L, fabsl(pc[2]), fabsl(pc[1]),
+                                  fabsl(pc[0]), fabsl(Ai), fabsl(Bi)});
+                    if (Ai != 0.0L && Bi != 0.0L &&
+                        fabsl(lin) <= 1.0e-11L * scale)
+                        quadIsQ = true;
+                }
+            }
+        }
+        if (quadIsQ) {
+            const long double se =
+                static_cast<long double>(fac.sign) * e;
+            if (!haveQuad) {
+                haveQuad = true; A = Ai; B = Bi;
+            } else {
+                // Proportional with a positive ratio, folded in.
+                const long double s = Ai / A;
+                const long double scale =
+                    std::max({1.0L, fabsl(Ai), fabsl(Bi)});
+                if (s <= 0.0L ||
+                    fabsl(Bi - s * B) > 1.0e-11L * scale)
+                    return NIL;
+                cf *= powl(s, se);
+            }
+            qExp += se;
+            if (cf == 0.0L || !std::isfinite(static_cast<double>(cf)))
+                return NIL;
+            continue;
+        }
+        // Rational rest factor; negative integer powers flip side.
+        Id piece = fac.f;
+        int sign = fac.sign;
+        if (fn.op == Op::PowI && fn.n < 0) {
+            piece = ipw(fn.a, -fn.n);
+            sign = -sign;
+        } else if (fn.op == Op::Pow && !t[fn.b].hasX &&
+                   !hasParam(fn.b)) {
+            const long double ev = evalAtL(fn.b, 0.37L);
+            if (ev < 0.0L && fabsl(ev - roundl(ev)) < 1.0e-12L &&
+                ev >= -16.0L) {
+                piece = ipw(fn.a, static_cast<int>(-roundl(ev)));
+                sign = -sign;
+            }
+        }
+        if (sign > 0)
+            remNum = (remNum == NIL) ? piece : mul(remNum, piece);
+        else
+            remDen = (remDen == NIL) ? piece : mul(remDen, piece);
+    }
+    if (!haveQuad || fabsl(qExp + 0.5L) > 1.0e-12L) return NIL;
+    if (A == 0.0L || B == 0.0L || (A < 0.0L && B < 0.0L)) return NIL;
+    // Rational rest in u must equal k/u^2: u^2*num_u = k*den_u.
+    auto polyInU = [&](Id f, std::vector<long double>& out) -> bool {
+        std::vector<long double> px{1.0L};
+        if (f != NIL && !polyCoefT<long double>(f, px)) return false;
+        while (px.size() > 1 && px.back() == 0.0L) px.pop_back();
+        if (px.size() > 9) return false;
+        out.assign(px.size(), 0.0L);
+        for (std::size_t k = 0; k < px.size(); ++k) {
+            long double comb = 1.0L, spow = 1.0L;
+            for (int j = 0; j < static_cast<int>(k); ++j) spow *= slope;
+            for (std::size_t j = 0; j <= k; ++j) {
+                long double qpow = 1.0L;
+                for (std::size_t r = 0; r < k - j; ++r) qpow *= -shift;
+                out[j] += px[k] * comb * qpow / spow;
+                comb = comb * static_cast<long double>(k - j) /
+                       static_cast<long double>(j + 1);
+            }
+        }
+        while (out.size() > 1 && out.back() == 0.0L) out.pop_back();
+        return true;
+    };
+    std::vector<long double> numU, denU;
+    if (!polyInU(remNum, numU) || !polyInU(remDen, denU)) return NIL;
+    const std::size_t lhsSize = numU.size() + 2;
+    if (denU.size() != lhsSize) return NIL;
+    long double k = 0.0L, kscale = 1.0L;
+    for (std::size_t j = 0; j < lhsSize; ++j) {
+        const long double lhs =
+            j >= 2 ? numU[j - 2] : 0.0L;
+        kscale = std::max(kscale, fabsl(lhs));
+        if (fabsl(denU[j]) > 1.0e-12L) {
+            const long double kj = lhs / denU[j];
+            if (k == 0.0L) k = kj;
+            else if (fabsl(kj - k) >
+                     1.0e-11L * std::max(1.0L, fabsl(k)))
+                return NIL;
+        } else if (fabsl(lhs) > 1.0e-11L * kscale) {
+            return NIL;
+        }
+    }
+    if (k == 0.0L || !std::isfinite(static_cast<double>(k)))
+        return NIL;
+    const long double kk = cf * k;
+    // Build F.
+    const Id uId = add(mul(cst(slope), X), cst(shift));
+    const Id S = mk(Op::Sqrt,
+                    add(cst(A), mul(cst(B), mul(uId, uId))));
+    const Id L = mk(Op::Ln, uId);
+    Id Kterm;
+    if (B > 0.0L && A > 0.0L)
+        Kterm = dv(mk(Op::Asinh,
+                      mul(cst(sqrtl(B / A)), uId)),
+                   cst(sqrtl(B)));
+    else if (B > 0.0L)
+        Kterm = dv(mk(Op::Acosh,
+                      mul(cst(sqrtl(B / -A)), uId)),
+                   cst(sqrtl(B)));
+    else
+        Kterm = dv(mk(Op::Asin,
+                      mul(cst(sqrtl(-B / A)), uId)),
+                   cst(sqrtl(-B)));
+    const Id inner = add(
+        mul(cst(-1.0L / A),
+            dv(mul(add(mul(cst(lg.coef), L),
+                       cst(lg.coef + lg.konst)), S), uId)),
+        mul(cst(lg.coef * B / A), Kterm));
+    const Id F = mul(cst(kk / slope), inner);
+    const Id dF = diff(F);
+    const long double uscale = sqrtl(fabsl(A / B));
+    int good = 0;
+    for (long double tt : {0.13L, 0.37L, 0.61L, 0.83L,
+                           1.21L, 1.73L, 2.39L, 3.1L}) {
+        const long double u = tt * uscale;
+        if (A + B * u * u <= 0.0L) continue;
+        const long double x = (u - shift) / slope;
+        const long double fv = evalAtL(i, x);
+        if (!std::isfinite(static_cast<double>(fv))) continue;
+        const long double dvv = evalAtL(dF, x);
+        if (!std::isfinite(static_cast<double>(dvv))) return NIL;
+        if (fabsl(fv - dvv) > 1.0e-9L * std::max(1.0L, fabsl(fv)))
+            return NIL;
+        ++good;
+    }
+    return good >= 3 ? F : NIL;
+}
+
+// Round 547 (cheap step): (a1*atan(u)+a0)*k/(u^2*sqrt(A+B*u^2))
+// and (a1*atan(u)+a0)*k*u/sqrt(A+B*u^2), u = p*x+q affine (the
+// atan argument), A, B numeric nonzero, not both negative,
+// a1 != 0; family 2 also needs A > 0.  Charlwood atan analogues
+// of round 546.  One parts step leaves an elementary remainder
+// (see build below).  Spellings mirror round 546: affine
+// combination of atan(u) as one factor, quadratic any
+// s*(A+B*u^2), s > 0, total exponent -1/2 split across factors,
+// rational rest exactly k/u^2 resp. k*u.  Direct formula, no
+// re-dispatch; sampled derivative gate at u-points of both
+// signs inside the domain; refuses parameters, free y/z/u and
+// deep trees.  Domain A+B*u^2 > 0 (and u != 0 in family 1),
+// exactly the integrand's; atan/atanh/asinh/asin principal,
+// atanh arguments < 1 in absolute value on the domain.
+template <typename TT> inline Id Engine::atanQuadAntiderT(Id i, int depth) {
+    (void)depth;
+    if (hasParam(i) || hasFreeYZ(i)) return NIL;
+    {
+        std::function<int(Id, int)> dep = [&](Id f, int d) -> int {
+            if (d > 16) return d;
+            const Node fn = t[f];
+            int r = d;
+            if (fn.op != Op::Const && fn.op != Op::Var &&
+                fn.op != Op::Param)
+                r = std::max(r, dep(fn.a, d + 1));
+            if (fn.op == Op::Add || fn.op == Op::Sub ||
+                fn.op == Op::Mul || fn.op == Op::Div ||
+                fn.op == Op::Pow || fn.op == Op::Atan2 ||
+                fn.op == Op::Hypot || fn.op == Op::Max ||
+                fn.op == Op::Min || fn.op == Op::Hyp2F1 ||
+                fn.op == Op::CDilog || fn.op == Op::CGammaInc ||
+                fn.op == Op::AppellF1 || fn.op == Op::SCHyp2F1 ||
+                fn.op == Op::Pw || fn.op == Op::Int)
+                r = std::max(r, dep(fn.b, d + 1));
+            if (fn.op == Op::Pw || fn.op == Op::Int)
+                r = std::max(r, dep(fn.c, d + 1));
+            return r;
+        };
+        if (dep(i, 0) > 16) return NIL;
+    }
+    struct Fac { Id f; int sign; };
+    std::vector<Fac> facs;
+    std::function<bool(Id, int, int)> flat = [&](Id f, int sign, int d) -> bool {
+        if (d > 24 || facs.size() > 12) return false;
+        const Node fn = t[f];
+        if (fn.op == Op::Mul)
+            return flat(fn.a, sign, d + 1) && flat(fn.b, sign, d + 1);
+        if (fn.op == Op::Div)
+            return flat(fn.a, sign, d + 1) && flat(fn.b, -sign, d + 1);
+        if (fn.op == Op::Neg) return flat(fn.a, -sign, d + 1);
+        facs.push_back({f, sign});
+        return facs.size() <= 12;
+    };
+    if (!flat(i, 1, 0) || facs.empty()) return NIL;
+    // Affine combination of one atan: coef*atan(p*x+q) + konst.
+    struct AtAff {
+        long double coef = 0, konst = 0, p = 0, q = 0;
+        bool has = false;
+    };
+    std::function<bool(Id, AtAff&, int)> parseAt =
+        [&](Id f, AtAff& out, int d) -> bool {
+        if (d > 12) return false;
+        const Node fn = t[f];
+        if (!fn.hasX) {
+            if (hasParam(f)) return false;
+            out.konst = evalAtL(f, 0.37L);
+            return std::isfinite(static_cast<double>(out.konst));
+        }
+        if (fn.op == Op::Atan) {
+            long double p, q;
+            if (!linT<long double>(fn.a, p, q) || p == 0.0L)
+                return false;
+            out.has = true; out.coef = 1.0L; out.p = p; out.q = q;
+            return true;
+        }
+        if (fn.op == Op::Neg) {
+            if (!parseAt(fn.a, out, d + 1)) return false;
+            out.coef = -out.coef; out.konst = -out.konst;
+            return true;
+        }
+        if (fn.op == Op::PowI && fn.n == 1)
+            return parseAt(fn.a, out, d + 1);
+        if (fn.op == Op::Add || fn.op == Op::Sub) {
+            AtAff A, B;
+            if (!parseAt(fn.a, A, d + 1) || !parseAt(fn.b, B, d + 1))
+                return false;
+            const long double sgn = fn.op == Op::Add ? 1.0L : -1.0L;
+            if (A.has && B.has &&
+                (fabsl(A.p - B.p) > 1.0e-12L * std::max(1.0L, fabsl(A.p)) ||
+                 fabsl(A.q - B.q) > 1.0e-12L * std::max(1.0L, fabsl(A.q))))
+                return false;
+            out.has = A.has || B.has;
+            out.p = A.has ? A.p : B.p;
+            out.q = A.has ? A.q : B.q;
+            out.coef = A.coef + sgn * B.coef;
+            out.konst = A.konst + sgn * B.konst;
+            return true;
+        }
+        if (fn.op == Op::Mul || fn.op == Op::Div) {
+            const Id num = fn.a, den = fn.b;
+            if (!t[den].hasX && !hasParam(den)) {
+                const long double k = evalAtL(den, 0.37L);
+                if (k == 0.0L || !std::isfinite(static_cast<double>(k)))
+                    return false;
+                if (!parseAt(num, out, d + 1)) return false;
+                const long double s = fn.op == Op::Mul ? k : 1.0L / k;
+                out.coef *= s; out.konst *= s;
+                return true;
+            }
+            if (fn.op == Op::Mul && !t[num].hasX && !hasParam(num)) {
+                const long double k = evalAtL(num, 0.37L);
+                if (!std::isfinite(static_cast<double>(k))) return false;
+                if (!parseAt(den, out, d + 1)) return false;
+                out.coef *= k; out.konst *= k;
+                return true;
+            }
+            return false;
+        }
+        return false;
+    };
+    AtAff ag;
+    bool haveAt = false;
+    std::vector<Fac> rest;
+    for (const Fac& fac : facs) {
+        AtAff a;
+        if (t[fac.f].hasX && parseAt(fac.f, a, 0) && a.has) {
+            if (haveAt || fac.sign < 0 || a.coef == 0.0L)
+                return NIL;
+            haveAt = true; ag = a;
+            continue;
+        }
+        rest.push_back(fac);
+    }
+    if (!haveAt) return NIL;
+    const long double slope = ag.p, shift = ag.q;
+    // Second pass: quadratic half-power + rational rest.
+    long double cf = 1.0L, qExp = 0.0L, A = 0.0L, B = 0.0L;
+    bool haveQuad = false;
+    Id remNum = NIL, remDen = NIL;
+    for (const Fac& fac : rest) {
+        const Node fn = t[fac.f];
+        if (!fn.hasX) {
+            if (hasParam(fac.f)) return NIL;
+            const long double v = evalAtL(fac.f, 0.37L);
+            if (v == 0.0L || !std::isfinite(static_cast<double>(v)))
+                return NIL;
+            cf = fac.sign > 0 ? cf * v : cf / v;
+            continue;
+        }
+        Id base = fac.f;
+        long double e = 1.0L;
+        if (fn.op == Op::Sqrt) { base = fn.a; e = 0.5L; }
+        else if (fn.op == Op::Pow && !t[fn.b].hasX && !hasParam(fn.b)) {
+            e = evalAtL(fn.b, 0.37L);
+            if (t[fn.a].op == Op::Sqrt) { base = t[fn.a].a; e *= 0.5L; }
+            else base = fn.a;
+        } else if (fn.op == Op::PowI) {
+            if (t[fn.a].op == Op::Sqrt) {
+                base = t[fn.a].a; e = 0.5L * fn.n;
+            } else { base = fn.a; e = static_cast<long double>(fn.n); }
+        }
+        const long double twoE = 2.0L * e;
+        const bool halfInt =
+            fabsl(twoE - roundl(twoE)) < 1.0e-12L &&
+            fabsl(fmodl(roundl(twoE), 2.0L)) > 0.5L;
+        bool quadIsQ = false;
+        long double Ai = 0.0L, Bi = 0.0L;
+        if (halfInt) {
+            std::vector<long double> pc;
+            if (polyCoefT<long double>(base, pc)) {
+                while (pc.size() > 1 && pc.back() == 0.0L) pc.pop_back();
+                if (pc.size() == 3) {
+                    // pc in x -> A_i + B_i*u^2, u = slope*x+shift:
+                    // the u coefficient must vanish.
+                    Bi = pc[2] / (slope * slope);
+                    const long double lin =
+                        pc[1] / slope -
+                        2.0L * pc[2] * shift / (slope * slope);
+                    Ai = pc[0] - pc[1] * shift / slope +
+                         pc[2] * shift * shift / (slope * slope);
+                    const long double scale =
+                        std::max({1.0L, fabsl(pc[2]), fabsl(pc[1]),
+                                  fabsl(pc[0]), fabsl(Ai), fabsl(Bi)});
+                    if (Ai != 0.0L && Bi != 0.0L &&
+                        fabsl(lin) <= 1.0e-11L * scale)
+                        quadIsQ = true;
+                }
+            }
+        }
+        if (quadIsQ) {
+            const long double se =
+                static_cast<long double>(fac.sign) * e;
+            if (!haveQuad) {
+                haveQuad = true; A = Ai; B = Bi;
+            } else {
+                // Proportional with a positive ratio, folded in.
+                const long double s = Ai / A;
+                const long double scale =
+                    std::max({1.0L, fabsl(Ai), fabsl(Bi)});
+                if (s <= 0.0L ||
+                    fabsl(Bi - s * B) > 1.0e-11L * scale)
+                    return NIL;
+                cf *= powl(s, se);
+            }
+            qExp += se;
+            if (cf == 0.0L || !std::isfinite(static_cast<double>(cf)))
+                return NIL;
+            continue;
+        }
+        // Rational rest factor; negative integer powers flip side.
+        Id piece = fac.f;
+        int sign = fac.sign;
+        if (fn.op == Op::PowI && fn.n < 0) {
+            piece = ipw(fn.a, -fn.n);
+            sign = -sign;
+        } else if (fn.op == Op::Pow && !t[fn.b].hasX &&
+                   !hasParam(fn.b)) {
+            const long double ev = evalAtL(fn.b, 0.37L);
+            if (ev < 0.0L && fabsl(ev - roundl(ev)) < 1.0e-12L &&
+                ev >= -16.0L) {
+                piece = ipw(fn.a, static_cast<int>(-roundl(ev)));
+                sign = -sign;
+            }
+        }
+        if (sign > 0)
+            remNum = (remNum == NIL) ? piece : mul(remNum, piece);
+        else
+            remDen = (remDen == NIL) ? piece : mul(remDen, piece);
+    }
+    if (!haveQuad || fabsl(qExp + 0.5L) > 1.0e-12L) return NIL;
+    if (A == 0.0L || B == 0.0L || (A < 0.0L && B < 0.0L)) return NIL;
+    // Rational rest in u: k/u^2 (family 1) or k*u (family 2).
+    auto polyInU = [&](Id f, std::vector<long double>& out) -> bool {
+        std::vector<long double> px{1.0L};
+        if (f != NIL && !polyCoefT<long double>(f, px)) return false;
+        while (px.size() > 1 && px.back() == 0.0L) px.pop_back();
+        if (px.size() > 9) return false;
+        out.assign(px.size(), 0.0L);
+        for (std::size_t k = 0; k < px.size(); ++k) {
+            long double comb = 1.0L, spow = 1.0L;
+            for (int j = 0; j < static_cast<int>(k); ++j) spow *= slope;
+            for (std::size_t j = 0; j <= k; ++j) {
+                long double qpow = 1.0L;
+                for (std::size_t r = 0; r < k - j; ++r) qpow *= -shift;
+                out[j] += px[k] * comb * qpow / spow;
+                comb = comb * static_cast<long double>(k - j) /
+                       static_cast<long double>(j + 1);
+            }
+        }
+        while (out.size() > 1 && out.back() == 0.0L) out.pop_back();
+        return true;
+    };
+    std::vector<long double> numU, denU;
+    if (!polyInU(remNum, numU) || !polyInU(remDen, denU)) return NIL;
+    // Try numU/denU = k*u^e with e = -2 (family 1) or e = +1
+    // (family 2): cross-multiplied coefficient identity.
+    int family = 0;
+    long double k = 0.0L;
+    for (int e : {-2, 1}) {
+        std::vector<long double> lhs, rhs;
+        if (e == -2) {  // u^2*numU = k*denU
+            lhs.assign(numU.size() + 2, 0.0L);
+            for (std::size_t j = 0; j < numU.size(); ++j) lhs[j + 2] = numU[j];
+            rhs = denU;
+        } else {        // numU = k*u*denU
+            lhs = numU;
+            rhs.assign(denU.size() + 1, 0.0L);
+            for (std::size_t j = 0; j < denU.size(); ++j) rhs[j + 1] = denU[j];
+        }
+        const std::size_t n = std::max(lhs.size(), rhs.size());
+        lhs.resize(n, 0.0L); rhs.resize(n, 0.0L);
+        long double kk2 = 0.0L;
+        bool ok = true;
+        for (std::size_t j = 0; j < n; ++j) {
+            if (fabsl(rhs[j]) > 1.0e-12L) {
+                const long double kj = lhs[j] / rhs[j];
+                if (kk2 == 0.0L) kk2 = kj;
+                else if (fabsl(kj - kk2) >
+                         1.0e-11L * std::max(1.0L, fabsl(kk2)))
+                    ok = false;
+            } else if (fabsl(lhs[j]) > 1.0e-11L) ok = false;
+        }
+        if (ok && kk2 != 0.0L && std::isfinite(static_cast<double>(kk2))) {
+            family = (e == -2) ? 1 : 2;
+            k = kk2;
+            break;
+        }
+    }
+    if (family == 0) return NIL;
+    // Family 2 needs A > 0: for A < 0 < B the atanh argument
+    // sqrt(B-A)*u/S exceeds 1 (acoth form not built).
+    if (family == 2 && A < 0.0L) return NIL;
+    const long double kk = cf * k;
+    // Build F.  u affine, S = sqrt(A+B*u^2), W = atan(u),
+    // aff = a1*W + a0.  Parts once; the remainder is elementary:
+    // family 1: v = -S/(A*u), F = aff*v + (a1/A)*J with
+    //   J' = S/(u*(1+u^2)), J = I1 - S + (B-A)*L2,
+    //   I1' = S/u, L2 = int dS/(S^2+B-A) (atanh/atan by signs);
+    // family 2: v = S/B, F = aff*S/B - (a1/B)*M with
+    //   M' = S/(1+u^2) = B*K + (A-B)*N, K' = 1/S,
+    //   N' = 1/((1+u^2)*S) (atan/atanh of c*u/S, c^2 = |A-B|).
+    const Id uId = add(mul(cst(slope), X), cst(shift));
+    const Id uu = mul(uId, uId);
+    const Id S = mk(Op::Sqrt, add(cst(A), mul(cst(B), uu)));
+    const Id W = mk(Op::Atan, uId);
+    const Id aff = add(mul(cst(ag.coef), W), cst(ag.konst));
+    Id inner;
+    if (family == 1) {
+        // J = (I1 - S) + (B-A)*L2, I1' = S/u, L2' (in S) =
+        // 1/(S^2+B-A): int u*S/(1+u^2) du = S - (B-A)*L2 by
+        // t = S, and I1 - S is the atanh/atan term below.
+        Id J;
+        if (A > 0.0L && B > 0.0L)
+            J = mul(cst(-sqrtl(A)),
+                    mk(Op::Atanh, dv(cst(sqrtl(A)), S)));
+        else if (A > 0.0L)
+            J = mul(cst(-sqrtl(A)),
+                    mk(Op::Atanh, dv(S, cst(sqrtl(A)))));
+        else
+            J = mul(cst(-sqrtl(-A)),
+                    mk(Op::Atan, dv(S, cst(sqrtl(-A)))));
+        const long double dBA = B - A;
+        const long double sc1 = std::max(fabsl(A), fabsl(B));
+        if (fabsl(dBA) > 1.0e-15L * sc1) {
+            if (dBA > 0.0L)
+                J = add(J, mul(cst(sqrtl(dBA)),
+                               mk(Op::Atan, dv(S, cst(sqrtl(dBA))))));
+            else {
+                const long double c = sqrtl(-dBA);
+                J = add(J, mul(cst(c),
+                               mk(Op::Atanh,
+                                  B > 0.0L ? dv(cst(c), S)
+                                           : dv(S, cst(c)))));
+            }
+        }
+        inner = add(mul(aff, dv(mul(cst(-1.0L), S),
+                                mul(cst(A), uId))),
+                    mul(cst(ag.coef / A), J));
+    } else {
+        Id Kterm;
+        if (B > 0.0L)
+            Kterm = dv(mk(Op::Asinh,
+                          mul(cst(sqrtl(B / A)), uId)),
+                       cst(sqrtl(B)));
+        else
+            Kterm = dv(mk(Op::Asin,
+                          mul(cst(sqrtl(-B / A)), uId)),
+                       cst(sqrtl(-B)));
+        Id Nterm;
+        const long double dAB = A - B;
+        const long double sc = std::max(fabsl(A), fabsl(B));
+        if (fabsl(dAB) <= 1.0e-15L * sc)
+            Nterm = dv(uId, S);
+        else if (dAB > 0.0L)
+            Nterm = dv(mk(Op::Atan, dv(mul(cst(sqrtl(dAB)), uId), S)),
+                       cst(sqrtl(dAB)));
+        else
+            Nterm = dv(mk(Op::Atanh, dv(mul(cst(sqrtl(-dAB)), uId), S)),
+                       cst(sqrtl(-dAB)));
+        const Id M = add(mul(cst(B), Kterm), mul(cst(dAB), Nterm));
+        inner = sub(dv(mul(aff, S), cst(B)),
+                    mul(cst(ag.coef / B), M));
+    }
+    const Id F = mul(cst(kk / slope), inner);
+    const Id dF = diff(F);
+    const long double uscale = sqrtl(fabsl(A / B));
+    int good = 0;
+    for (long double tt : {0.13L, 0.37L, 0.61L, 0.83L,
+                           1.21L, 1.73L, 2.39L, 3.1L,
+                           -0.37L, -0.83L, -1.73L, -3.1L}) {
+        const long double u = tt * uscale;
+        if (A + B * u * u <= 0.0L) continue;
+        const long double x = (u - shift) / slope;
+        const long double fv = evalAtL(i, x);
+        if (!std::isfinite(static_cast<double>(fv))) continue;
+        const long double dvv = evalAtL(dF, x);
+        if (!std::isfinite(static_cast<double>(dvv))) return NIL;
+        if (fabsl(fv - dvv) > 1.0e-9L * std::max(1.0L, fabsl(fv)))
+            return NIL;
+        ++good;
+    }
+    return good >= 3 ? F : NIL;
+}
+
+// Round 549 (cheap step; round 548 parts attempt archived after
+// three unlanded sprints, sources restored to 547): cf*(a1*
+// atan(G)+a0), G = sqrt(L+1)-sqrt(L) or its negative, L = p*x+q
+// affine, p != 0 (Charlwood atan(sqrt(x+1)-sqrt(x))).  Angle
+// identity: with sqrt(L) = tan(phi), sqrt(L+1)-sqrt(L) =
+// sec(phi)-tan(phi) = tan(pi/4-phi/2), so atan(G) = s*(pi/4 -
+// atan(sqrt(L))/2), s = +-1, and int atan(sqrt(L)) dx =
+// ((L+1)*atan(sqrt(L))-sqrt(L))/p.  Direct formula, no
+// re-dispatch; only on NIL from antiderImpl, first among the
+// late rules.  Sampled derivative gate at L-points > 0; refuses
+// parameters, free y/z/u, radicands not affine with equal slope
+// and intercepts differing by exactly 1, and any coefficient
+// other than +-1 on the roots (the identity breaks otherwise).
+// Domain/branch: L >= 0, exactly the integrand's; principal
+// atan/sqrt, identity holds on the whole domain (phi in
+// [0,pi/2), pi/4-phi/2 in (-pi/4,pi/4]).
+template <typename TT> inline Id Engine::atanRootDiffAntiderT(Id i, int depth) {
+    (void)depth;
+    if (hasParam(i) || hasFreeYZ(i)) return NIL;
+    long double cf = 1.0L;
+    Id core = NIL;
+    std::function<bool(Id, int, int)> flat = [&](Id f, int sign, int d) -> bool {
+        if (d > 16) return false;
+        const Node fn = t[f];
+        if (fn.op == Op::Mul)
+            return flat(fn.a, sign, d + 1) && flat(fn.b, sign, d + 1);
+        if (fn.op == Op::Div && !t[fn.b].hasX)
+            return flat(fn.a, sign, d + 1) && flat(fn.b, -sign, d + 1);
+        if (fn.op == Op::Neg) return flat(fn.a, -sign, d + 1);
+        if (!fn.hasX) {
+            if (hasParam(f)) return false;
+            const long double v = evalAtL(f, 0.37L);
+            if (v == 0.0L || !std::isfinite(static_cast<double>(v)))
+                return false;
+            cf = sign > 0 ? cf * v : cf / v;
+            return std::isfinite(static_cast<double>(cf)) && cf != 0.0L;
+        }
+        if (sign < 0 || core != NIL) return false;
+        core = f;
+        return true;
+    };
+    if (!flat(i, 1, 0) || core == NIL) return NIL;
+    struct AAff { long double coef = 0, konst = 0; Id g = NIL; bool has = false; };
+    std::function<bool(Id, AAff&, int)> parseA =
+        [&](Id f, AAff& out, int d) -> bool {
+        if (d > 12) return false;
+        const Node fn = t[f];
+        if (!fn.hasX) {
+            if (hasParam(f)) return false;
+            out.konst = evalAtL(f, 0.37L);
+            return std::isfinite(static_cast<double>(out.konst));
+        }
+        if (fn.op == Op::Atan) {
+            out.has = true; out.coef = 1.0L; out.g = fn.a;
+            return true;
+        }
+        if (fn.op == Op::Neg) {
+            if (!parseA(fn.a, out, d + 1)) return false;
+            out.coef = -out.coef; out.konst = -out.konst;
+            return true;
+        }
+        if (fn.op == Op::Add || fn.op == Op::Sub) {
+            AAff A, B;
+            if (!parseA(fn.a, A, d + 1) || !parseA(fn.b, B, d + 1))
+                return false;
+            if (A.has && B.has) return false;
+            const long double sgn = fn.op == Op::Add ? 1.0L : -1.0L;
+            out.has = A.has || B.has;
+            out.g = A.has ? A.g : B.g;
+            out.coef = A.coef + sgn * B.coef;
+            out.konst = A.konst + sgn * B.konst;
+            return true;
+        }
+        if (fn.op == Op::Mul || fn.op == Op::Div) {
+            const Id num = fn.a, den = fn.b;
+            if (!t[den].hasX && !hasParam(den)) {
+                const long double k = evalAtL(den, 0.37L);
+                if (k == 0.0L || !std::isfinite(static_cast<double>(k)))
+                    return false;
+                if (!parseA(num, out, d + 1)) return false;
+                const long double s = fn.op == Op::Mul ? k : 1.0L / k;
+                out.coef *= s; out.konst *= s;
+                return true;
+            }
+            if (fn.op == Op::Mul && !t[num].hasX && !hasParam(num)) {
+                const long double k = evalAtL(num, 0.37L);
+                if (!std::isfinite(static_cast<double>(k))) return false;
+                if (!parseA(den, out, d + 1)) return false;
+                out.coef *= k; out.konst *= k;
+                return true;
+            }
+            return false;
+        }
+        return false;
+    };
+    AAff ag;
+    if (!parseA(core, ag, 0) || !ag.has || ag.coef == 0.0L) return NIL;
+    // G: exactly two signed roots of affine radicands.
+    struct Root { long double sign, p, q; };
+    std::vector<Root> roots;
+    std::function<bool(Id, long double, int)> parseG =
+        [&](Id f, long double sign, int d) -> bool {
+        if (d > 8 || roots.size() > 2) return false;
+        const Node fn = t[f];
+        if (fn.op == Op::Add)
+            return parseG(fn.a, sign, d + 1) && parseG(fn.b, sign, d + 1);
+        if (fn.op == Op::Sub)
+            return parseG(fn.a, sign, d + 1) && parseG(fn.b, -sign, d + 1);
+        if (fn.op == Op::Neg) return parseG(fn.a, -sign, d + 1);
+        Id rad = NIL;
+        if (fn.op == Op::Sqrt) rad = fn.a;
+        else if (fn.op == Op::Pow && !t[fn.b].hasX && !hasParam(fn.b) &&
+                 fabsl(evalAtL(fn.b, 0.37L) - 0.5L) < 1.0e-12L)
+            rad = fn.a;
+        else return false;
+        long double p, q;
+        if (!linT<long double>(rad, p, q) || p == 0.0L) return false;
+        roots.push_back({sign, p, q});
+        return roots.size() <= 2;
+    };
+    if (!parseG(ag.g, 1.0L, 0) || roots.size() != 2) return NIL;
+    const Root *pos = nullptr, *neg = nullptr;
+    for (const Root& r : roots) (r.sign > 0 ? pos : neg) = &r;
+    if (!pos || !neg) return NIL;
+    const long double p = pos->p;
+    if (fabsl(neg->p - p) > 1.0e-12L * std::max(1.0L, fabsl(p)))
+        return NIL;
+    const long double dq = pos->q - neg->q;
+    long double s, q;
+    if (fabsl(dq - 1.0L) < 1.0e-12L) { s = 1.0L; q = neg->q; }
+    else if (fabsl(dq + 1.0L) < 1.0e-12L) { s = -1.0L; q = pos->q; }
+    else return NIL;
+    const Id L = add(mul(cst(p), X), cst(q));
+    const Id sq = mk(Op::Sqrt, L);
+    const long double pi = acosl(-1.0L);
+    const Id thetaInt = sub(
+        mul(cst(pi / 4.0L), X),
+        dv(sub(mul(add(L, cst(1.0L)), mk(Op::Atan, sq)), sq),
+           cst(2.0L * p)));
+    const Id F = mul(cst(cf),
+                     add(mul(cst(ag.coef * s), thetaInt),
+                         mul(cst(ag.konst), X)));
+    const Id dF = diff(F);
+    int good = 0;
+    for (long double Lv : {0.13L, 0.37L, 0.83L, 1.73L, 3.1L, 6.7L}) {
+        const long double x = (Lv - q) / p;
+        const long double fv = evalAtL(i, x);
+        const long double dvv = evalAtL(dF, x);
+        if (!std::isfinite(static_cast<double>(fv)) ||
+            !std::isfinite(static_cast<double>(dvv)))
+            return NIL;
+        if (fabsl(fv - dvv) > 1.0e-9L * std::max(1.0L, fabsl(fv)))
+            return NIL;
+        ++good;
+    }
+    return good >= 3 ? F : NIL;
+}
+
+// Round 550 (cheap step): cf*(a1*T(G)+a0), T = asin/acos/atan,
+// G = u/sqrt(A+B*u^2), u = alpha*x+beta affine (alpha != 0),
+// A != 0 (Charlwood asin(x/sqrt(1-x^2))).  Parts once:
+// G' = A/(A+B*u^2)^(3/2); with D = B-1, R = sqrt(A+D*u^2),
+// d/du asin(G) = A/((A+B*u^2)*R) on the real domain |G| <= 1
+// (acos negated), and d/du atan(G) = A/(sqrt(A+B*u^2)*(A+(B+1)
+// *u^2)).  Either way the parts remainder is (A/2)*J with
+// J' = 2/(C*w^2-A), w = R, C = B (asin/acos) or w =
+// sqrt(A+B*u^2), C = B+1 (atan): J = -2w/A (C = 0),
+// ln|(w-c)/(w+c)|/(C*c), c = sqrt(A/C) (A/C > 0), or
+// 2*atan(w/c)/(C*c), c = sqrt(-A/C) (A/C < 0).  Degenerate
+// w-constant cases B = 1 (asin/acos) and B = 0 (atan) take
+// J = ln|A+u^2|/sqrt(A), A > 0.  Direct formula, no
+// re-dispatch; only on NIL from antiderImpl, after round 549.
+// Sampled derivative gate on the real domain; refuses
+// parameters, free y/z/u, A = 0, A,B both negative, and any
+// G not affine over the root of a quadratic A+B*u^2.
+// Domain/branch: exactly the integrand's (A+B*u^2 > 0, plus
+// |G| <= 1 for asin/acos); principal branches throughout.
+template <typename TT> inline Id Engine::invTrigRatioQuadAntiderT(Id i, int depth) {
+    (void)depth;
+    if (hasParam(i) || hasFreeYZ(i)) return NIL;
+    long double cf = 1.0L;
+    Id core = NIL;
+    std::function<bool(Id, int, int)> flat = [&](Id f, int sign, int d) -> bool {
+        if (d > 16) return false;
+        const Node fn = t[f];
+        if (fn.op == Op::Mul)
+            return flat(fn.a, sign, d + 1) && flat(fn.b, sign, d + 1);
+        if (fn.op == Op::Div && !t[fn.b].hasX)
+            return flat(fn.a, sign, d + 1) && flat(fn.b, -sign, d + 1);
+        if (fn.op == Op::Neg) return flat(fn.a, -sign, d + 1);
+        if (!fn.hasX) {
+            if (hasParam(f)) return false;
+            const long double v = evalAtL(f, 0.37L);
+            if (v == 0.0L || !std::isfinite(static_cast<double>(v)))
+                return false;
+            cf = sign > 0 ? cf * v : cf / v;
+            return std::isfinite(static_cast<double>(cf)) && cf != 0.0L;
+        }
+        if (sign < 0 || core != NIL) return false;
+        core = f;
+        return true;
+    };
+    if (!flat(i, 1, 0) || core == NIL) return NIL;
+    struct AAff { long double coef = 0, konst = 0; Id g = NIL; Op op = Op::Asin; bool has = false; };
+    std::function<bool(Id, AAff&, int)> parseA =
+        [&](Id f, AAff& out, int d) -> bool {
+        if (d > 12) return false;
+        const Node fn = t[f];
+        if (!fn.hasX) {
+            if (hasParam(f)) return false;
+            out.konst = evalAtL(f, 0.37L);
+            return std::isfinite(static_cast<double>(out.konst));
+        }
+        if (fn.op == Op::Asin || fn.op == Op::Acos || fn.op == Op::Atan) {
+            out.has = true; out.coef = 1.0L; out.g = fn.a; out.op = fn.op;
+            return true;
+        }
+        if (fn.op == Op::Neg) {
+            if (!parseA(fn.a, out, d + 1)) return false;
+            out.coef = -out.coef; out.konst = -out.konst;
+            return true;
+        }
+        if (fn.op == Op::Add || fn.op == Op::Sub) {
+            AAff A, B;
+            if (!parseA(fn.a, A, d + 1) || !parseA(fn.b, B, d + 1))
+                return false;
+            if (A.has && B.has) return false;
+            const long double sgn = fn.op == Op::Add ? 1.0L : -1.0L;
+            out.has = A.has || B.has;
+            out.g = A.has ? A.g : B.g;
+            out.op = A.has ? A.op : B.op;
+            out.coef = A.coef + sgn * B.coef;
+            out.konst = A.konst + sgn * B.konst;
+            return true;
+        }
+        if (fn.op == Op::Mul || fn.op == Op::Div) {
+            const Id num = fn.a, den = fn.b;
+            if (!t[den].hasX && !hasParam(den)) {
+                const long double k = evalAtL(den, 0.37L);
+                if (k == 0.0L || !std::isfinite(static_cast<double>(k)))
+                    return false;
+                if (!parseA(num, out, d + 1)) return false;
+                const long double s = fn.op == Op::Mul ? k : 1.0L / k;
+                out.coef *= s; out.konst *= s;
+                return true;
+            }
+            if (fn.op == Op::Mul && !t[num].hasX && !hasParam(num)) {
+                const long double k = evalAtL(num, 0.37L);
+                if (!std::isfinite(static_cast<double>(k))) return false;
+                if (!parseA(den, out, d + 1)) return false;
+                out.coef *= k; out.konst *= k;
+                return true;
+            }
+            return false;
+        }
+        return false;
+    };
+    AAff ag;
+    if (!parseA(core, ag, 0) || !ag.has || ag.coef == 0.0L) return NIL;
+    // G = cfG * (alpha*x+beta) / sqrt(Q(x)), Q quadratic/constant.
+    long double cfG = 1.0L, alpha = 0.0L, beta = 0.0L;
+    bool haveNum = false, haveQuad = false;
+    Id quad = NIL;
+    std::function<bool(Id, int, int)> parseG =
+        [&](Id f, int sign, int d) -> bool {
+        if (d > 12) return false;
+        const Node fn = t[f];
+        if (fn.op == Op::Mul)
+            return parseG(fn.a, sign, d + 1) && parseG(fn.b, sign, d + 1);
+        if (fn.op == Op::Div)
+            return parseG(fn.a, sign, d + 1) && parseG(fn.b, -sign, d + 1);
+        if (fn.op == Op::Neg) return parseG(fn.a, -sign, d + 1);
+        if (!fn.hasX) {
+            if (hasParam(f)) return false;
+            const long double v = evalAtL(f, 0.37L);
+            if (v == 0.0L || !std::isfinite(static_cast<double>(v)))
+                return false;
+            cfG = sign > 0 ? cfG * v : cfG / v;
+            return std::isfinite(static_cast<double>(cfG)) && cfG != 0.0L;
+        }
+        Id rad = NIL;
+        long double e = 0.0L;
+        if (fn.op == Op::Sqrt) { rad = fn.a; e = 0.5L; }
+        else if (fn.op == Op::Pow && !t[fn.b].hasX && !hasParam(fn.b)) {
+            rad = fn.a; e = evalAtL(fn.b, 0.37L);
+        } else if (fn.op == Op::PowI && t[fn.a].op == Op::Sqrt) {
+            rad = t[fn.a].a; e = 0.5L * fn.n;
+        }
+        if (rad != NIL && fabsl(fabsl(e) - 0.5L) < 1.0e-12L) {
+            if (sign * e > 0.0L || haveQuad) return false;
+            haveQuad = true; quad = rad;
+            return true;
+        }
+        if (sign < 0 || haveNum) return false;
+        long double a, b;
+        if (!linT<long double>(f, a, b) || a == 0.0L) return false;
+        haveNum = true; alpha = a; beta = b;
+        return true;
+    };
+    if (!parseG(ag.g, 1, 0) || !haveNum || !haveQuad) return NIL;
+    alpha *= cfG; beta *= cfG;
+    std::vector<long double> pc;
+    if (!polyCoefT<long double>(quad, pc)) return NIL;
+    while (pc.size() > 1 && pc.back() == 0.0L) pc.pop_back();
+    long double A, B;
+    if (pc.size() == 1) { A = pc[0]; B = 0.0L; }
+    else if (pc.size() == 3) {
+        B = pc[2] / (alpha * alpha);
+        const long double lin = pc[1] / alpha -
+            2.0L * pc[2] * beta / (alpha * alpha);
+        A = pc[0] - pc[1] * beta / alpha +
+            pc[2] * beta * beta / (alpha * alpha);
+        const long double scale = std::max(
+            {1.0L, fabsl(pc[2]), fabsl(pc[1]), fabsl(pc[0]),
+             fabsl(A), fabsl(B)});
+        if (fabsl(lin) > 1.0e-11L * scale) return NIL;
+    } else return NIL;
+    if (A == 0.0L || (A < 0.0L && B < 0.0L)) return NIL;
+    const Id uId = add(mul(cst(alpha), X), cst(beta));
+    const long double scAB = std::max({1.0L, fabsl(A), fabsl(B)});
+    const bool isAtan = ag.op == Op::Atan;
+    const long double Cq = isAtan ? B + 1.0L : B;
+    const bool degen = isAtan ? fabsl(B) <= 1.0e-12L * scAB
+                              : fabsl(B - 1.0L) <= 1.0e-12L * scAB;
+    Id J;
+    if (degen) {
+        if (A <= 0.0L) return NIL;
+        J = dv(mk(Op::Ln, mk(Op::Abs, add(cst(A), mul(uId, uId)))),
+               cst(sqrtl(A)));
+    } else {
+        const long double Dw = isAtan ? B : B - 1.0L;
+        const Id w = mk(Op::Sqrt,
+                        add(cst(A), mul(cst(Dw), mul(uId, uId))));
+        if (fabsl(Cq) <= 1.0e-12L * scAB) {
+            J = dv(mul(cst(-2.0L), w), cst(A));
+        } else if (A / Cq > 0.0L) {
+            const long double c = sqrtl(A / Cq);
+            J = dv(mk(Op::Ln, mk(Op::Abs,
+                                 dv(sub(w, cst(c)), add(w, cst(c))))),
+                   cst(Cq * c));
+        } else {
+            const long double c = sqrtl(-A / Cq);
+            J = dv(mul(cst(2.0L), mk(Op::Atan, dv(w, cst(c)))),
+                   cst(Cq * c));
+        }
+    }
+    const long double sgn = ag.op == Op::Acos ? -1.0L : 1.0L;
+    const Id inner = dv(sub(mul(uId, mk(ag.op, ag.g)),
+                            mul(cst(sgn * A / 2.0L), J)),
+                        cst(alpha));
+    const Id F = mul(cst(cf),
+                     add(mul(cst(ag.coef), inner),
+                         mul(cst(ag.konst), X)));
+    const Id dF = diff(F);
+    const long double uscale = B != 0.0L ? sqrtl(fabsl(A / B))
+                                         : sqrtl(fabsl(A));
+    int good = 0;
+    for (long double tt : {0.13L, 0.37L, 0.61L, 0.83L,
+                           1.21L, 1.73L, 2.39L, 3.1L,
+                           -0.37L, -0.83L, -1.73L, -3.1L}) {
+        const long double u = tt * uscale;
+        if (A + B * u * u <= 0.0L) continue;
+        if (!isAtan && fabsl(u) > 0.999L * sqrtl(A + B * u * u))
+            continue;
+        const long double x = (u - beta) / alpha;
+        const long double fv = evalAtL(i, x);
+        if (!std::isfinite(static_cast<double>(fv))) continue;
+        const long double dvv = evalAtL(dF, x);
+        if (!std::isfinite(static_cast<double>(dvv))) return NIL;
+        if (fabsl(fv - dvv) > 1.0e-9L * std::max(1.0L, fabsl(fv)))
+            return NIL;
+        ++good;
+    }
+    return good >= 3 ? F : NIL;
+}
+
+// Round 551 (cheap step): cf*u*ln(p*u+q*w)/w, u = alpha*x+beta
+// affine (alpha != 0), w = sqrt(A+B*u^2), A,B != 0, p,q != 0
+// (Charlwood x*ln(x+sqrt(1-x^2))/sqrt(1-x^2)).  Parts once with
+// int u/w du = w/B: L' = (p+q*B*u/w)/(p*u+q*w), and rationalizing
+// (w/B)*L' = (p*q*A + D*u*w)/(B*(q^2*A + D*u^2)) with
+// D = q^2*B - p^2.  The u*w part substitutes w (u du = w dw/B)
+// into w - A*p^2*J2(w), so with J1' = 1/(q^2*A + D*t^2) and
+// J2' = 1/(p^2*A + D*t^2) (atan / log|.| / linear by the sign of
+// P*D, P = q^2*A resp. p^2*A):
+//   F = cf/alpha * ((w/B)*L - w/B - (p*q*A/B)*J1(u)
+//                   + (A*p^2/B)*J2(w)).
+// B = 1, p = q = 1 (D = 0) reduces to w*L - u, the asinh form.
+// Direct formula, no re-dispatch; only on NIL from antiderImpl,
+// after round 550.  Sampled derivative gate on the real domain;
+// refuses parameters, free y/z/u, A = 0, B = 0, A,B both
+// negative, and any factor shape outside cf*u*ln(p*u+q*w)/w
+// (root spellings sqrt(Q)/(Q)^(1/2)/(Q)^(-1/2), ln root radicand
+// a positive multiple of Q).  Domain/branch: exactly the
+// integrand's (A+B*u^2 > 0 and p*u+q*w > 0); principal sqrt/ln,
+// log|.| pieces of J are antiderivatives on each interval of
+// that domain (their poles sit on or outside its boundary).
+template <typename TT> inline Id Engine::lnRootQuadAntiderT(Id i, int depth) {
+    (void)depth;
+    if (hasParam(i) || hasFreeYZ(i)) return NIL;
+    long double cf = 1.0L;
+    struct Fac { Id id; int sign; };
+    std::vector<Fac> facs;
+    std::function<bool(Id, int, int)> flat = [&](Id f, int sign, int d) -> bool {
+        if (d > 16) return false;
+        const Node fn = t[f];
+        if (fn.op == Op::Mul)
+            return flat(fn.a, sign, d + 1) && flat(fn.b, sign, d + 1);
+        if (fn.op == Op::Div)
+            return flat(fn.a, sign, d + 1) && flat(fn.b, -sign, d + 1);
+        if (fn.op == Op::Neg) {
+            cf = -cf;
+            return flat(fn.a, sign, d + 1);
+        }
+        if (!fn.hasX) {
+            if (hasParam(f)) return false;
+            const long double v = evalAtL(f, 0.37L);
+            if (v == 0.0L || !std::isfinite(static_cast<double>(v)))
+                return false;
+            cf = sign > 0 ? cf * v : cf / v;
+            return std::isfinite(static_cast<double>(cf)) && cf != 0.0L;
+        }
+        facs.push_back({f, sign});
+        return facs.size() <= 3;
+    };
+    if (!flat(i, 1, 0) || facs.size() != 3) return NIL;
+    Id lnId = NIL, quad = NIL;
+    long double alpha = 0.0L, beta = 0.0L;
+    bool haveLin = false;
+    for (const Fac& fc : facs) {
+        const Node fn = t[fc.id];
+        if (fn.op == Op::Ln && fc.sign > 0 && lnId == NIL) {
+            lnId = fn.a;
+            continue;
+        }
+        Id rad = NIL;
+        long double e = 0.0L;
+        if (fn.op == Op::Sqrt) { rad = fn.a; e = 0.5L; }
+        else if (fn.op == Op::Pow && !t[fn.b].hasX && !hasParam(fn.b)) {
+            rad = fn.a; e = evalAtL(fn.b, 0.37L);
+        } else if (fn.op == Op::PowI && t[fn.a].op == Op::Sqrt) {
+            rad = t[fn.a].a; e = 0.5L * fn.n;
+        }
+        if (rad != NIL && fabsl(fc.sign * e + 0.5L) < 1.0e-12L) {
+            if (quad != NIL) return NIL;
+            quad = rad;
+            continue;
+        }
+        if (fc.sign < 0 || haveLin) return NIL;
+        if (!linT<long double>(fc.id, alpha, beta) || alpha == 0.0L)
+            return NIL;
+        haveLin = true;
+    }
+    if (lnId == NIL || quad == NIL || !haveLin) return NIL;
+    std::vector<long double> pc;
+    if (!polyCoefT<long double>(quad, pc)) return NIL;
+    while (pc.size() > 1 && pc.back() == 0.0L) pc.pop_back();
+    if (pc.size() != 3) return NIL;
+    const long double B = pc[2] / (alpha * alpha);
+    const long double lin = pc[1] / alpha -
+        2.0L * pc[2] * beta / (alpha * alpha);
+    const long double A = pc[0] - pc[1] * beta / alpha +
+        pc[2] * beta * beta / (alpha * alpha);
+    const long double scale = std::max(
+        {1.0L, fabsl(pc[2]), fabsl(pc[1]), fabsl(pc[0]),
+         fabsl(A), fabsl(B)});
+    if (fabsl(lin) > 1.0e-11L * scale) return NIL;
+    if (fabsl(A) <= 1.0e-12L * scale || fabsl(B) <= 1.0e-12L * scale)
+        return NIL;
+    if (A < 0.0L && B < 0.0L) return NIL;
+    // ln argument: p*u + q*w, w = sqrt(Q); root radicand may be
+    // a positive multiple k*Q (q absorbs sqrt(k)).
+    long double linA = 0.0L, linB = 0.0L, qRaw = 0.0L;
+    bool haveLinT = false, haveRootT = false;
+    std::vector<long double> pc2;
+    std::function<bool(Id, long double, int)> parseArg =
+        [&](Id f, long double coef, int d) -> bool {
+        if (d > 12) return false;
+        const Node fn = t[f];
+        if (fn.op == Op::Add)
+            return parseArg(fn.a, coef, d + 1) &&
+                   parseArg(fn.b, coef, d + 1);
+        if (fn.op == Op::Sub)
+            return parseArg(fn.a, coef, d + 1) &&
+                   parseArg(fn.b, -coef, d + 1);
+        if (fn.op == Op::Neg) return parseArg(fn.a, -coef, d + 1);
+        if (fn.op == Op::Mul || fn.op == Op::Div) {
+            const Id num = fn.a, den = fn.b;
+            if (!t[den].hasX && !hasParam(den)) {
+                const long double k = evalAtL(den, 0.37L);
+                if (k == 0.0L || !std::isfinite(static_cast<double>(k)))
+                    return false;
+                return parseArg(num, coef * (fn.op == Op::Mul ? k : 1.0L / k),
+                                d + 1);
+            }
+            if (fn.op == Op::Mul && !t[num].hasX && !hasParam(num)) {
+                const long double k = evalAtL(num, 0.37L);
+                if (!std::isfinite(static_cast<double>(k))) return false;
+                return parseArg(den, coef * k, d + 1);
+            }
+            return false;
+        }
+        Id rad = NIL;
+        long double e = 0.0L;
+        if (fn.op == Op::Sqrt) { rad = fn.a; e = 0.5L; }
+        else if (fn.op == Op::Pow && !t[fn.b].hasX && !hasParam(fn.b)) {
+            rad = fn.a; e = evalAtL(fn.b, 0.37L);
+        } else if (fn.op == Op::PowI && t[fn.a].op == Op::Sqrt) {
+            rad = t[fn.a].a; e = 0.5L * fn.n;
+        }
+        if (rad != NIL && fabsl(e - 0.5L) < 1.0e-12L) {
+            if (haveRootT) return false;
+            if (!polyCoefT<long double>(rad, pc2)) return false;
+            while (pc2.size() > 1 && pc2.back() == 0.0L) pc2.pop_back();
+            haveRootT = true;
+            qRaw = coef;
+            return true;
+        }
+        long double a, b;
+        if (!linT<long double>(f, a, b)) return false;
+        haveLinT = true;
+        linA += coef * a;
+        linB += coef * b;
+        return true;
+    };
+    if (!parseArg(lnId, 1.0L, 0) || !haveLinT || !haveRootT) return NIL;
+    const long double p = linA / alpha;
+    if (p == 0.0L || !std::isfinite(static_cast<double>(p))) return NIL;
+    if (fabsl(linB - p * beta) >
+        1.0e-11L * std::max({1.0L, fabsl(linB), fabsl(p * beta)}))
+        return NIL;
+    // pc2 = k * pc with k > 0.
+    long double kMul = 0.0L;
+    {
+        std::size_t imax = 0;
+        for (std::size_t j = 1; j < pc.size(); ++j)
+            if (fabsl(pc[j]) > fabsl(pc[imax])) imax = j;
+        if (imax >= pc2.size() || pc[imax] == 0.0L) return NIL;
+        kMul = pc2[imax] / pc[imax];
+        if (!(kMul > 0.0L) || !std::isfinite(static_cast<double>(kMul)))
+            return NIL;
+        const std::size_t n = std::max(pc.size(), pc2.size());
+        for (std::size_t j = 0; j < n; ++j) {
+            const long double v1 = j < pc.size() ? pc[j] : 0.0L;
+            const long double v2 = j < pc2.size() ? pc2[j] : 0.0L;
+            if (fabsl(v2 - kMul * v1) >
+                1.0e-11L * std::max({1.0L, fabsl(v2), fabsl(kMul * v1)}))
+                return NIL;
+        }
+    }
+    const long double q = qRaw * sqrtl(kMul);
+    if (q == 0.0L || !std::isfinite(static_cast<double>(q))) return NIL;
+    const long double D = q * q * B - p * p;
+    const Id uId = add(mul(cst(alpha), X), cst(beta));
+    const Id wId = mk(Op::Sqrt,
+                      add(cst(A), mul(cst(B), mul(uId, uId))));
+    const Id LId = mk(Op::Ln, add(mul(cst(p), uId), mul(cst(q), wId)));
+    auto Jof = [&](Id tId, long double P) -> Id {
+        const long double sc = std::max({1.0L, fabsl(P), fabsl(D)});
+        if (fabsl(D) <= 1.0e-12L * sc) return dv(tId, cst(P));
+        if (P * D > 0.0L)
+            return dv(mk(Op::Atan,
+                         mul(cst(sqrtl(D / P)), tId)),
+                      cst(sqrtl(P * D)));
+        const long double kk = sqrtl(-D / P);
+        const long double sgn = P > 0.0L ? 1.0L : -1.0L;
+        return dv(mk(Op::Ln, mk(Op::Abs,
+                                dv(add(cst(1.0L), mul(cst(kk), tId)),
+                                   sub(cst(1.0L), mul(cst(kk), tId))))),
+                  cst(sgn * 2.0L * sqrtl(-P * D)));
+    };
+    const Id inner = sub(
+        sub(dv(mul(wId, LId), cst(B)), dv(wId, cst(B))),
+        sub(dv(mul(cst(p * q * A / B), Jof(uId, q * q * A)), cst(1.0L)),
+            dv(mul(cst(A * p * p / B), Jof(wId, p * p * A)), cst(1.0L))));
+    const Id F = mul(cst(cf / alpha), inner);
+    const Id dF = diff(F);
+    const long double uscale = sqrtl(fabsl(A / B));
+    int good = 0;
+    for (long double tt : {0.13L, 0.37L, 0.61L, 0.83L,
+                           1.21L, 1.73L, 2.39L, 3.1L,
+                           -0.13L, -0.37L, -0.61L, -0.83L,
+                           -1.21L, -1.73L, -2.39L, -3.1L}) {
+        const long double u = tt * uscale;
+        if (A + B * u * u <= 0.0L) continue;
+        const long double w = sqrtl(A + B * u * u);
+        if (p * u + q * w <= 0.0L) continue;
+        const long double x = (u - beta) / alpha;
+        const long double fv = evalAtL(i, x);
+        if (!std::isfinite(static_cast<double>(fv))) continue;
+        const long double dvv = evalAtL(dF, x);
+        if (!std::isfinite(static_cast<double>(dvv))) return NIL;
+        if (fabsl(fv - dvv) > 1.0e-9L * std::max(1.0L, fabsl(fv)))
+            return NIL;
+        ++good;
+    }
+    return good >= 3 ? F : NIL;
+}
+
+// Round 552 (cheap step): cf * ln(a + b*u*w), u = alpha*x + beta
+// affine, w = sqrt(A + B*u^2), a,b,A,B all nonzero (Charlwood
+// ln(1 + x*sqrt(1+x^2))). Parts once: int ln(a+b*u*w) du =
+// u*L - int u*L' du, and rationalising u*L' =
+// b*u*(A+2*B*u^2)/(w*(a+b*u*w)) splits it into a rational piece
+// in u, P1 = b^2*u^2*(A+2*B*u^2)/(B*b^2*u^4 + A*b^2*u^2 - a^2),
+// minus a*u*(A+2*B*u^2)/(den4*w) with the same den4; the latter
+// under s = w (u^2 = (s^2-A)/B) is rational in s,
+// a*b*(2*s^2-A)/(b^2*s^4 - A*b^2*s^2 - a^2*B). Both quartics go
+// through ratIntegrateT + substX, so F = cf/alpha *
+// (u*L - G1(u) + G2(w)). The pieces have ln|.| poles where den4
+// vanishes inside the domain; they cancel in F (ln|.| is even
+// about each pole, no constant jump), as in round 551.
+// Domain/branch: exactly the integrand's (A+B*u^2 > 0 and
+// a+b*u*w > 0), principal branches; sampled-derivative gate on
+// the real domain, refusing parameters and free y/z/u.
+template <typename TT> inline Id Engine::lnProdRootQuadAntiderT(Id i,
+                                                               int depth) {
+    (void)depth;
+    if (hasParam(i) || hasFreeYZ(i)) return NIL;
+    long double cf = 1.0L;
+    Id lnArg = NIL;
+    std::function<bool(Id, int, int)> flat = [&](Id f, int sign,
+                                                 int d) -> bool {
+        if (d > 16) return false;
+        const Node fn = t[f];
+        if (fn.op == Op::Mul)
+            return flat(fn.a, sign, d + 1) && flat(fn.b, sign, d + 1);
+        if (fn.op == Op::Div)
+            return flat(fn.a, sign, d + 1) && flat(fn.b, -sign, d + 1);
+        if (fn.op == Op::Neg) {
+            cf = -cf;
+            return flat(fn.a, sign, d + 1);
+        }
+        if (!fn.hasX) {
+            if (hasParam(f)) return false;
+            const long double v = evalAtL(f, 0.37L);
+            if (v == 0.0L || !std::isfinite(static_cast<double>(v)))
+                return false;
+            cf = sign > 0 ? cf * v : cf / v;
+            return std::isfinite(static_cast<double>(cf)) && cf != 0.0L;
+        }
+        if (fn.op == Op::Ln && sign > 0 && lnArg == NIL) {
+            lnArg = fn.a;
+            return true;
+        }
+        return false;
+    };
+    if (!flat(i, 1, 0) || lnArg == NIL) return NIL;
+    // ln argument: a + b*u*sqrt(Q), Q quadratic with Q = A + B*u^2.
+    long double a = 0.0L, b = 0.0L, alpha = 0.0L, beta = 0.0L;
+    std::vector<long double> pc;
+    bool haveTerm = false;
+    std::function<bool(Id, long double, int)> parseTerm =
+        [&](Id f, long double coef, int d) -> bool {
+        // One product term: coef * (affine) * sqrt(Q), any order,
+        // constants folded into the coefficient.
+        if (haveTerm) return false;
+        long double k = coef, al = 0.0L, be = 0.0L;
+        Id rad = NIL;
+        bool haveLin = false;
+        std::function<bool(Id, int, int)> fac = [&](Id g, int sign,
+                                                    int dd) -> bool {
+            if (dd > 16) return false;
+            const Node gn = t[g];
+            if (gn.op == Op::Mul)
+                return fac(gn.a, sign, dd + 1) && fac(gn.b, sign, dd + 1);
+            if (gn.op == Op::Div)
+                return fac(gn.a, sign, dd + 1) && fac(gn.b, -sign, dd + 1);
+            if (gn.op == Op::Neg) {
+                k = -k;
+                return fac(gn.a, sign, dd + 1);
+            }
+            if (!gn.hasX) {
+                if (hasParam(g)) return false;
+                const long double v = evalAtL(g, 0.37L);
+                if (v == 0.0L || !std::isfinite(static_cast<double>(v)))
+                    return false;
+                k = sign > 0 ? k * v : k / v;
+                return std::isfinite(static_cast<double>(k)) && k != 0.0L;
+            }
+            Id r = NIL;
+            long double e = 0.0L;
+            if (gn.op == Op::Sqrt) { r = gn.a; e = 0.5L; }
+            else if (gn.op == Op::Pow && !t[gn.b].hasX &&
+                     !hasParam(gn.b)) {
+                r = gn.a; e = evalAtL(gn.b, 0.37L);
+            } else if (gn.op == Op::PowI && t[gn.a].op == Op::Sqrt) {
+                r = t[gn.a].a; e = 0.5L * gn.n;
+            }
+            if (r != NIL && fabsl(sign * e - 0.5L) < 1.0e-12L) {
+                if (rad != NIL) return false;
+                rad = r;
+                return true;
+            }
+            if (sign < 0 || haveLin) return false;
+            if (!linT<long double>(g, al, be) || al == 0.0L) return false;
+            haveLin = true;
+            return true;
+        };
+        if (!fac(f, 1, d) || !haveLin || rad == NIL) return false;
+        if (!polyCoefT<long double>(rad, pc)) return false;
+        while (pc.size() > 1 && pc.back() == 0.0L) pc.pop_back();
+        if (pc.size() != 3) return false;
+        alpha = al;
+        beta = be;
+        b = k;
+        haveTerm = true;
+        return true;
+    };
+    std::function<bool(Id, long double, int)> parseArg =
+        [&](Id f, long double coef, int d) -> bool {
+        if (d > 12) return false;
+        const Node fn = t[f];
+        if (fn.op == Op::Add)
+            return parseArg(fn.a, coef, d + 1) &&
+                   parseArg(fn.b, coef, d + 1);
+        if (fn.op == Op::Sub)
+            return parseArg(fn.a, coef, d + 1) &&
+                   parseArg(fn.b, -coef, d + 1);
+        if (fn.op == Op::Neg) return parseArg(fn.a, -coef, d + 1);
+        if (!fn.hasX) {
+            if (hasParam(f)) return false;
+            const long double v = evalAtL(f, 0.37L);
+            if (!std::isfinite(static_cast<double>(v))) return false;
+            a += coef * v;
+            return true;
+        }
+        return parseTerm(f, coef, d);
+    };
+    if (!parseArg(lnArg, 1.0L, 0) || !haveTerm) return NIL;
+    if (a == 0.0L || b == 0.0L ||
+        !std::isfinite(static_cast<double>(a)) ||
+        !std::isfinite(static_cast<double>(b)))
+        return NIL;
+    const long double B = pc[2] / (alpha * alpha);
+    const long double lin = pc[1] / alpha -
+        2.0L * pc[2] * beta / (alpha * alpha);
+    const long double A = pc[0] - pc[1] * beta / alpha +
+        pc[2] * beta * beta / (alpha * alpha);
+    const long double scale = std::max(
+        {1.0L, fabsl(pc[2]), fabsl(pc[1]), fabsl(pc[0]),
+         fabsl(A), fabsl(B)});
+    if (fabsl(lin) > 1.0e-11L * scale) return NIL;
+    if (fabsl(A) <= 1.0e-12L * scale || fabsl(B) <= 1.0e-12L * scale)
+        return NIL;
+    if (A < 0.0L && B < 0.0L) return NIL;
+    auto C = [](long double v) { return static_cast<TT>(v); };
+    const std::vector<TT> N1{C(0.0L), C(0.0L), C(b * b * A), C(0.0L),
+                             C(2.0L * B * b * b)};
+    const std::vector<TT> D1{C(-a * a), C(0.0L), C(A * b * b), C(0.0L),
+                             C(B * b * b)};
+    const std::vector<TT> N2{C(-a * b * A), C(0.0L), C(2.0L * a * b)};
+    const std::vector<TT> D2{C(-a * a * B), C(0.0L), C(-A * b * b),
+                             C(0.0L), C(b * b)};
+    const Id G1 = ratIntegrateT<TT>(N1, D1);
+    if (G1 == NIL) return NIL;
+    const Id G2 = ratIntegrateT<TT>(N2, D2);
+    if (G2 == NIL) return NIL;
+    const Id uId = add(mul(cst(alpha), X), cst(beta));
+    const Id wId = mk(Op::Sqrt,
+                      add(cst(A), mul(cst(B), mul(uId, uId))));
+    const Id LId = mk(Op::Ln,
+                      add(cst(a), mul(cst(b), mul(uId, wId))));
+    std::unordered_map<Id, Id> m1, m2;
+    const Id g1 = substX(G1, uId, m1);
+    const Id g2 = substX(G2, wId, m2);
+    if (g1 == NIL || g2 == NIL) return NIL;
+    const Id inner = add(sub(mul(uId, LId), g1), g2);
+    const Id F = mul(cst(cf / alpha), inner);
+    const Id dF = diff(F);
+    const long double uscale = sqrtl(fabsl(A / B));
+    int good = 0;
+    for (long double tt : {0.13L, 0.37L, 0.61L, 0.83L,
+                           1.21L, 1.73L, 2.39L, 3.1L,
+                           -0.13L, -0.37L, -0.61L, -0.83L,
+                           -1.21L, -1.73L, -2.39L, -3.1L}) {
+        const long double u = tt * uscale;
+        if (A + B * u * u <= 0.0L) continue;
+        const long double w = sqrtl(A + B * u * u);
+        if (a + b * u * w <= 0.0L) continue;
+        // Skip samples near the pieces' cancelling ln|.| poles.
+        const long double den4 =
+            B * b * b * u * u * u * u + A * b * b * u * u - a * a;
+        const long double dscale = std::max(
+            {1.0L, fabsl(B * b * b * u * u * u * u),
+             fabsl(A * b * b * u * u), a * a});
+        if (fabsl(den4) <= 1.0e-6L * dscale) continue;
+        const long double x = (u - beta) / alpha;
+        const long double fv = evalAtL(i, x);
+        if (!std::isfinite(static_cast<double>(fv))) continue;
+        const long double dvv = evalAtL(dF, x);
+        if (!std::isfinite(static_cast<double>(dvv))) return NIL;
+        if (fabsl(fv - dvv) > 1.0e-9L * std::max(1.0L, fabsl(fv)))
+            return NIL;
+        ++good;
+    }
+    return good >= 3 ? F : NIL;
+}
+
+// Round 553 (cheap step): cf*(a1*L + a0)/(C + D*u^2)^(3/2), where
+// u = x - h, L = ln(p*u + q*w), w = sqrt(A + B*u^2), p^2 = q^2*B
+// (so L' = p/(q*w); Charlwood ln(x+sqrt(1+x^2))/(1-x^2)^(3/2),
+// i.e. asinh(x)/(1-x^2)^(3/2); asinh/acosh spellings included).
+// Parts once with int du/(C+D*u^2)^(3/2) = u/(C*sqrt(C+D*u^2))
+// leaves K' = u/(s*w), s = sqrt(C+D*u^2), elementary:
+// K = ln(sqrt(B)*s + sqrt(D)*w)/sqrt(B*D) for D > 0 and
+// K = atan(sqrt(-D)*w/(sqrt(B)*s))/sqrt(-B*D) for D < 0.
+// Domain/branch: exactly the integrand's (A+B*u^2 > 0,
+// C+D*u^2 > 0, p*u+q*w > 0), principal branches; sampled-
+// derivative gate on the real domain, refusing parameters and
+// free y/z/u.
+template <typename TT> inline Id Engine::lnRootQuadHalfPowAntiderT(Id i,
+                                                                   int depth) {
+    (void)depth;
+    if (hasParam(i) || hasFreeYZ(i)) return NIL;
+    long double cf = 1.0L;
+    struct Fac { Id id; int sign; };
+    std::vector<Fac> facs;
+    std::function<bool(Id, int, int)> flat = [&](Id f, int sign, int d) -> bool {
+        if (d > 16) return false;
+        const Node fn = t[f];
+        if (fn.op == Op::Mul)
+            return flat(fn.a, sign, d + 1) && flat(fn.b, sign, d + 1);
+        if (fn.op == Op::Div)
+            return flat(fn.a, sign, d + 1) && flat(fn.b, -sign, d + 1);
+        if (fn.op == Op::Neg) {
+            cf = -cf;
+            return flat(fn.a, sign, d + 1);
+        }
+        if (!fn.hasX) {
+            if (hasParam(f)) return false;
+            const long double v = evalAtL(f, 0.37L);
+            if (v == 0.0L || !std::isfinite(static_cast<double>(v)))
+                return false;
+            cf = sign > 0 ? cf * v : cf / v;
+            return std::isfinite(static_cast<double>(cf)) && cf != 0.0L;
+        }
+        facs.push_back({f, sign});
+        return facs.size() <= 4;
+    };
+    if (!flat(i, 1, 0) || facs.empty()) return NIL;
+    // One factor affine in L, the rest powers of one quadratic
+    // (positive multiples of each other) totalling exponent -3/2.
+    long double a1 = 0.0L, a0 = 0.0L;
+    Id lArg = NIL;
+    Op lOp = Op::Ln;
+    bool haveL = false;
+    std::function<bool(Id, long double, int)> parseAffL =
+        [&](Id f, long double coef, int d) -> bool {
+        if (d > 12) return false;
+        const Node fn = t[f];
+        if (fn.op == Op::Add)
+            return parseAffL(fn.a, coef, d + 1) &&
+                   parseAffL(fn.b, coef, d + 1);
+        if (fn.op == Op::Sub)
+            return parseAffL(fn.a, coef, d + 1) &&
+                   parseAffL(fn.b, -coef, d + 1);
+        if (fn.op == Op::Neg) return parseAffL(fn.a, -coef, d + 1);
+        if (fn.op == Op::Mul || fn.op == Op::Div) {
+            if (!t[fn.b].hasX && !hasParam(fn.b)) {
+                const long double k = evalAtL(fn.b, 0.37L);
+                if (k == 0.0L || !std::isfinite(static_cast<double>(k)))
+                    return false;
+                return parseAffL(fn.a,
+                                 coef * (fn.op == Op::Mul ? k : 1.0L / k),
+                                 d + 1);
+            }
+            if (fn.op == Op::Mul && !t[fn.a].hasX && !hasParam(fn.a)) {
+                const long double k = evalAtL(fn.a, 0.37L);
+                if (!std::isfinite(static_cast<double>(k))) return false;
+                return parseAffL(fn.b, coef * k, d + 1);
+            }
+            return false;
+        }
+        if (!fn.hasX) {
+            if (hasParam(f)) return false;
+            const long double v = evalAtL(f, 0.37L);
+            if (!std::isfinite(static_cast<double>(v))) return false;
+            a0 += coef * v;
+            return true;
+        }
+        if (fn.op == Op::Ln || fn.op == Op::Asinh || fn.op == Op::Acosh) {
+            if (haveL && (lOp != fn.op || lArg != fn.a)) return false;
+            haveL = true;
+            lOp = fn.op;
+            lArg = fn.a;
+            a1 += coef;
+            return true;
+        }
+        return false;
+    };
+    std::vector<long double> pcD;
+    long double expTot = 0.0L;
+    bool haveQuad = false;
+    for (const Fac& fc : facs) {
+        const Node fn = t[fc.id];
+        Id rad = NIL;
+        long double e = 0.0L;
+        if (fn.op == Op::Sqrt) { rad = fn.a; e = 0.5L; }
+        else if (fn.op == Op::Pow && !t[fn.b].hasX && !hasParam(fn.b)) {
+            rad = fn.a; e = evalAtL(fn.b, 0.37L);
+        } else if (fn.op == Op::PowI && t[fn.a].op == Op::Sqrt) {
+            rad = t[fn.a].a; e = 0.5L * fn.n;
+        }
+        if (rad != NIL) {
+            std::vector<long double> pc;
+            if (!polyCoefT<long double>(rad, pc)) return NIL;
+            while (pc.size() > 1 && pc.back() == 0.0L) pc.pop_back();
+            if (pc.size() != 3) return NIL;
+            const long double ee = fc.sign * e;
+            if (!haveQuad) {
+                pcD = pc;
+                haveQuad = true;
+            } else {
+                // pc = k*pcD with k > 0; k^ee folds into cf.
+                std::size_t imax = 0;
+                for (std::size_t j = 1; j < pcD.size(); ++j)
+                    if (fabsl(pcD[j]) > fabsl(pcD[imax])) imax = j;
+                if (pcD[imax] == 0.0L) return NIL;
+                const long double k = pc[imax] / pcD[imax];
+                if (!(k > 0.0L) ||
+                    !std::isfinite(static_cast<double>(k)))
+                    return NIL;
+                for (std::size_t j = 0; j < 3; ++j)
+                    if (fabsl(pc[j] - k * pcD[j]) >
+                        1.0e-11L * std::max({1.0L, fabsl(pc[j]),
+                                             fabsl(k * pcD[j])}))
+                        return NIL;
+                cf *= powl(k, ee);
+            }
+            expTot += ee;
+            continue;
+        }
+        if (fc.sign < 0) return NIL;
+        if (!parseAffL(fc.id, 1.0L, 0)) return NIL;
+    }
+    if (!haveL || !haveQuad || a1 == 0.0L) return NIL;
+    if (fabsl(expTot + 1.5L) > 1.0e-12L) return NIL;
+    if (cf == 0.0L || !std::isfinite(static_cast<double>(cf)))
+        return NIL;
+    // Denominator quadratic C + D*u^2 about u = x - h.
+    const long double D = pcD[2];
+    if (D == 0.0L) return NIL;
+    const long double h = -pcD[1] / (2.0L * D);
+    const long double C = pcD[0] + pcD[1] * h + D * h * h;
+    const long double dscale = std::max(
+        {1.0L, fabsl(pcD[0]), fabsl(pcD[1]), fabsl(D), fabsl(C)});
+    if (fabsl(C) <= 1.0e-12L * dscale) return NIL;
+    // L: extract p, q, A, B with L' = p/(q*w), w = sqrt(A+B*u^2).
+    long double p = 0.0L, q = 1.0L, A = 0.0L, B = 0.0L;
+    if (lOp == Op::Asinh || lOp == Op::Acosh) {
+        long double gam, del;
+        if (!linT<long double>(lArg, gam, del) || gam == 0.0L)
+            return NIL;
+        if (fabsl(del + gam * h) >
+            1.0e-11L * std::max({1.0L, fabsl(del), fabsl(gam * h)}))
+            return NIL;
+        p = gam;
+        A = (lOp == Op::Asinh) ? 1.0L : -1.0L;
+        B = gam * gam;
+    } else {
+        long double linA = 0.0L, linB = 0.0L, qRaw = 0.0L;
+        bool haveLinT = false, haveRootT = false;
+        std::vector<long double> pc2;
+        std::function<bool(Id, long double, int)> parseArg =
+            [&](Id f, long double coef, int d) -> bool {
+            if (d > 12) return false;
+            const Node fn = t[f];
+            if (fn.op == Op::Add)
+                return parseArg(fn.a, coef, d + 1) &&
+                       parseArg(fn.b, coef, d + 1);
+            if (fn.op == Op::Sub)
+                return parseArg(fn.a, coef, d + 1) &&
+                       parseArg(fn.b, -coef, d + 1);
+            if (fn.op == Op::Neg) return parseArg(fn.a, -coef, d + 1);
+            if (fn.op == Op::Mul || fn.op == Op::Div) {
+                if (!t[fn.b].hasX && !hasParam(fn.b)) {
+                    const long double k = evalAtL(fn.b, 0.37L);
+                    if (k == 0.0L ||
+                        !std::isfinite(static_cast<double>(k)))
+                        return false;
+                    return parseArg(
+                        fn.a, coef * (fn.op == Op::Mul ? k : 1.0L / k),
+                        d + 1);
+                }
+                if (fn.op == Op::Mul && !t[fn.a].hasX &&
+                    !hasParam(fn.a)) {
+                    const long double k = evalAtL(fn.a, 0.37L);
+                    if (!std::isfinite(static_cast<double>(k)))
+                        return false;
+                    return parseArg(fn.b, coef * k, d + 1);
+                }
+                return false;
+            }
+            Id rad = NIL;
+            long double e = 0.0L;
+            if (fn.op == Op::Sqrt) { rad = fn.a; e = 0.5L; }
+            else if (fn.op == Op::Pow && !t[fn.b].hasX &&
+                     !hasParam(fn.b)) {
+                rad = fn.a; e = evalAtL(fn.b, 0.37L);
+            } else if (fn.op == Op::PowI && t[fn.a].op == Op::Sqrt) {
+                rad = t[fn.a].a; e = 0.5L * fn.n;
+            }
+            if (rad != NIL && fabsl(e - 0.5L) < 1.0e-12L) {
+                if (haveRootT) return false;
+                if (!polyCoefT<long double>(rad, pc2)) return false;
+                while (pc2.size() > 1 && pc2.back() == 0.0L)
+                    pc2.pop_back();
+                if (pc2.size() != 3) return false;
+                haveRootT = true;
+                qRaw = coef;
+                return true;
+            }
+            long double aa, bb;
+            if (!linT<long double>(f, aa, bb)) return false;
+            haveLinT = true;
+            linA += coef * aa;
+            linB += coef * bb;
+            return true;
+        };
+        if (!parseArg(lArg, 1.0L, 0) || !haveLinT || !haveRootT)
+            return NIL;
+        p = linA;
+        q = qRaw;
+        if (p == 0.0L || q == 0.0L) return NIL;
+        if (fabsl(linB + p * h) >
+            1.0e-11L * std::max({1.0L, fabsl(linB), fabsl(p * h)}))
+            return NIL;
+        B = pc2[2];
+        A = pc2[0] + pc2[1] * h + B * h * h;
+        const long double wscale = std::max(
+            {1.0L, fabsl(pc2[0]), fabsl(pc2[1]), fabsl(B), fabsl(A)});
+        if (fabsl(pc2[1] + 2.0L * B * h) > 1.0e-11L * wscale)
+            return NIL;
+        if (fabsl(A) <= 1.0e-12L * wscale ||
+            fabsl(B) <= 1.0e-12L * wscale)
+            return NIL;
+    }
+    if (!(B > 0.0L)) return NIL;
+    if (fabsl(p * p - q * q * B) >
+        1.0e-11L * std::max({1.0L, p * p, q * q * B}))
+        return NIL;
+    const Id uId = add(X, cst(-h));
+    const Id sId = mk(Op::Sqrt,
+                      add(cst(C), mul(cst(D), mul(uId, uId))));
+    const Id wId = mk(Op::Sqrt,
+                      add(cst(A), mul(cst(B), mul(uId, uId))));
+    const Id LId = (lOp == Op::Ln)
+        ? mk(Op::Ln, add(mul(cst(p), uId), mul(cst(q), wId)))
+        : mk(lOp, mul(cst(p), uId));
+    const Id KId = (D > 0.0L)
+        ? dv(mk(Op::Ln, add(mul(cst(sqrtl(B)), sId),
+                            mul(cst(sqrtl(D)), wId))),
+             cst(sqrtl(B * D)))
+        : dv(mk(Op::Atan, dv(mul(cst(sqrtl(-D)), wId),
+                             mul(cst(sqrtl(B)), sId))),
+             cst(sqrtl(-B * D)));
+    const Id inner = sub(
+        dv(mul(add(mul(cst(a1), LId), cst(a0)), uId),
+           mul(cst(C), sId)),
+        mul(cst(a1 * p / (q * C)), KId));
+    const Id F = mul(cst(cf), inner);
+    const Id dF = diff(F);
+    const long double uscale =
+        std::min(sqrtl(fabsl(C / D)), sqrtl(fabsl(A / B)));
+    int good = 0;
+    for (long double tt : {0.13L, 0.37L, 0.61L, 0.83L,
+                           1.21L, 1.73L, 2.39L, 3.1L,
+                           -0.13L, -0.37L, -0.61L, -0.83L,
+                           -1.21L, -1.73L, -2.39L, -3.1L}) {
+        const long double u = tt * uscale;
+        if (A + B * u * u <= 0.0L || C + D * u * u <= 0.0L) continue;
+        const long double w = sqrtl(A + B * u * u);
+        if (lOp == Op::Ln && p * u + q * w <= 0.0L) continue;
+        if (lOp == Op::Acosh && p * u < 1.0L) continue;
+        const long double x = u + h;
+        const long double fv = evalAtL(i, x);
+        if (!std::isfinite(static_cast<double>(fv))) continue;
+        const long double dvv = evalAtL(dF, x);
+        if (!std::isfinite(static_cast<double>(dvv))) return NIL;
+        if (fabsl(fv - dvv) > 1.0e-9L * std::max(1.0L, fabsl(fv)))
+            return NIL;
+        ++good;
+    }
+    return good >= 3 ? F : NIL;
+}
+
+// Round 554 (cheap step): cf*(a1*T(G)+a0), T = asin/acos,
+// G = k*(sqrt(L+c)-sqrt(L)), L = p*x+q affine (p != 0), c > 0,
+// k != 0 (Charlwood asin(sqrt(x+1)-sqrt(x)); the atan sibling
+// is round 549, the negative root order folds into k < 0).
+// With t = (sqrt(L+c)+sqrt(L))/sqrt(c) >= 1, G = K/t for
+// K = k*sqrt(c), and V = L+c/2 satisfies dV/dt = c*(t^4-1)/
+// (2*t^3) = dL/dt, so parts in t gives int T(G) dL = V*T(G)
+// +- R, + for asin and - for acos, where
+//   R = K*c/4 * (w + (acos(|K|/t)/2 + |K|*w/(2*t^2))/|K|^3),
+//   w = sqrt(t^2-K^2),
+// from int (t^4+1)/(t^3*sqrt(t^2-K^2)) dt split as t/sqrt(.)
+// plus 1/(t^3*sqrt(.)) (secant substitution).  Direct formula,
+// no re-dispatch; only on NIL from antiderImpl, after round
+// 553.  Sampled derivative gate on the real domain; refuses
+// parameters, free y/z/u, radicands not affine with equal
+// slope, unequal root coefficient magnitudes, and c = 0.
+// Domain/branch: exactly the integrand's (L >= 0 and |G| <= 1,
+// i.e. t >= max(1,|K|)); principal asin/acos/sqrt, and w is
+// NaN exactly where |G| > 1, matching the integrand.
+template <typename TT> inline Id Engine::asinAcosRootDiffAntiderT(Id i, int depth) {
+    (void)depth;
+    if (hasParam(i) || hasFreeYZ(i)) return NIL;
+    long double cf = 1.0L;
+    Id core = NIL;
+    std::function<bool(Id, int, int)> flat = [&](Id f, int sign, int d) -> bool {
+        if (d > 16) return false;
+        const Node fn = t[f];
+        if (fn.op == Op::Mul)
+            return flat(fn.a, sign, d + 1) && flat(fn.b, sign, d + 1);
+        if (fn.op == Op::Div && !t[fn.b].hasX)
+            return flat(fn.a, sign, d + 1) && flat(fn.b, -sign, d + 1);
+        if (fn.op == Op::Neg) return flat(fn.a, -sign, d + 1);
+        if (!fn.hasX) {
+            if (hasParam(f)) return false;
+            const long double v = evalAtL(f, 0.37L);
+            if (v == 0.0L || !std::isfinite(static_cast<double>(v)))
+                return false;
+            cf = sign > 0 ? cf * v : cf / v;
+            return std::isfinite(static_cast<double>(cf)) && cf != 0.0L;
+        }
+        if (sign < 0 || core != NIL) return false;
+        core = f;
+        return true;
+    };
+    if (!flat(i, 1, 0) || core == NIL) return NIL;
+    struct AAff { long double coef = 0, konst = 0; Id g = NIL; Op op = Op::Asin; bool has = false; };
+    std::function<bool(Id, AAff&, int)> parseA =
+        [&](Id f, AAff& out, int d) -> bool {
+        if (d > 12) return false;
+        const Node fn = t[f];
+        if (!fn.hasX) {
+            if (hasParam(f)) return false;
+            out.konst = evalAtL(f, 0.37L);
+            return std::isfinite(static_cast<double>(out.konst));
+        }
+        if (fn.op == Op::Asin || fn.op == Op::Acos) {
+            out.has = true; out.coef = 1.0L; out.g = fn.a; out.op = fn.op;
+            return true;
+        }
+        if (fn.op == Op::Neg) {
+            if (!parseA(fn.a, out, d + 1)) return false;
+            out.coef = -out.coef; out.konst = -out.konst;
+            return true;
+        }
+        if (fn.op == Op::Add || fn.op == Op::Sub) {
+            AAff A, B;
+            if (!parseA(fn.a, A, d + 1) || !parseA(fn.b, B, d + 1))
+                return false;
+            if (A.has && B.has) return false;
+            const long double sgn = fn.op == Op::Add ? 1.0L : -1.0L;
+            out.has = A.has || B.has;
+            out.g = A.has ? A.g : B.g;
+            out.op = A.has ? A.op : B.op;
+            out.coef = A.coef + sgn * B.coef;
+            out.konst = A.konst + sgn * B.konst;
+            return true;
+        }
+        if (fn.op == Op::Mul || fn.op == Op::Div) {
+            const Id num = fn.a, den = fn.b;
+            if (!t[den].hasX && !hasParam(den)) {
+                const long double k = evalAtL(den, 0.37L);
+                if (k == 0.0L || !std::isfinite(static_cast<double>(k)))
+                    return false;
+                if (!parseA(num, out, d + 1)) return false;
+                const long double s = fn.op == Op::Mul ? k : 1.0L / k;
+                out.coef *= s; out.konst *= s;
+                return true;
+            }
+            if (fn.op == Op::Mul && !t[num].hasX && !hasParam(num)) {
+                const long double k = evalAtL(num, 0.37L);
+                if (!std::isfinite(static_cast<double>(k))) return false;
+                if (!parseA(den, out, d + 1)) return false;
+                out.coef *= k; out.konst *= k;
+                return true;
+            }
+            return false;
+        }
+        return false;
+    };
+    AAff ag;
+    if (!parseA(core, ag, 0) || !ag.has || ag.coef == 0.0L) return NIL;
+    // G: exactly two signed roots of affine radicands, equal
+    // coefficient magnitudes (the magnitude folds into k).
+    struct Root { long double mult, p, q; };
+    std::vector<Root> roots;
+    std::function<bool(Id, long double, int)> parseG =
+        [&](Id f, long double mult, int d) -> bool {
+        if (d > 12 || roots.size() > 2) return false;
+        const Node fn = t[f];
+        if (fn.op == Op::Add)
+            return parseG(fn.a, mult, d + 1) && parseG(fn.b, mult, d + 1);
+        if (fn.op == Op::Sub)
+            return parseG(fn.a, mult, d + 1) && parseG(fn.b, -mult, d + 1);
+        if (fn.op == Op::Neg) return parseG(fn.a, -mult, d + 1);
+        if (fn.op == Op::Mul || fn.op == Op::Div) {
+            const Id num = fn.a, den = fn.b;
+            if (!t[den].hasX && !hasParam(den)) {
+                const long double k = evalAtL(den, 0.37L);
+                if (k == 0.0L || !std::isfinite(static_cast<double>(k)))
+                    return false;
+                const long double s = fn.op == Op::Mul ? k : 1.0L / k;
+                return parseG(num, mult * s, d + 1);
+            }
+            if (fn.op == Op::Mul && !t[num].hasX && !hasParam(num)) {
+                const long double k = evalAtL(num, 0.37L);
+                if (k == 0.0L || !std::isfinite(static_cast<double>(k)))
+                    return false;
+                return parseG(den, mult * k, d + 1);
+            }
+            return false;
+        }
+        Id rad = NIL;
+        if (fn.op == Op::Sqrt) rad = fn.a;
+        else if (fn.op == Op::Pow && !t[fn.b].hasX && !hasParam(fn.b) &&
+                 fabsl(evalAtL(fn.b, 0.37L) - 0.5L) < 1.0e-12L)
+            rad = fn.a;
+        else return false;
+        long double p, q;
+        if (!linT<long double>(rad, p, q) || p == 0.0L) return false;
+        roots.push_back({mult, p, q});
+        return roots.size() <= 2;
+    };
+    if (!parseG(ag.g, 1.0L, 0) || roots.size() != 2) return NIL;
+    const Root *pos = nullptr, *neg = nullptr;
+    for (const Root& r : roots) (r.mult > 0 ? pos : neg) = &r;
+    if (!pos || !neg) return NIL;
+    const long double p = pos->p;
+    if (fabsl(neg->p - p) > 1.0e-12L * std::max(1.0L, fabsl(p)))
+        return NIL;
+    const long double m = pos->mult;
+    if (fabsl(neg->mult + m) > 1.0e-12L * std::max(1.0L, fabsl(m)))
+        return NIL;
+    const long double dq = pos->q - neg->q;
+    if (dq == 0.0L || !std::isfinite(static_cast<double>(dq))) return NIL;
+    const long double c = fabsl(dq);
+    const long double k = dq > 0.0L ? m : -m;
+    const long double q = dq > 0.0L ? neg->q : pos->q;
+    const long double K = k * sqrtl(c);
+    if (K == 0.0L || !std::isfinite(static_cast<double>(K))) return NIL;
+    const Id L = add(mul(cst(p), X), cst(q));
+    const Id tId = dv(add(mk(Op::Sqrt, add(L, cst(c))),
+                          mk(Op::Sqrt, L)),
+                      cst(sqrtl(c)));
+    const Id w = mk(Op::Sqrt,
+                    sub(mul(tId, tId), cst(K * K)));
+    const long double aK = fabsl(K);
+    const Id R = mul(cst(K * c / 4.0L),
+                     add(w, dv(add(dv(mk(Op::Acos, dv(cst(aK), tId)),
+                                      cst(2.0L)),
+                                   dv(mul(cst(aK), w),
+                                      mul(cst(2.0L), mul(tId, tId)))),
+                               cst(aK * aK * aK))));
+    const Id V = add(L, cst(c / 2.0L));
+    const Id inner = dv(ag.op == Op::Asin
+                            ? add(mul(V, mk(ag.op, ag.g)), R)
+                            : sub(mul(V, mk(ag.op, ag.g)), R),
+                        cst(p));
+    const Id F = mul(cst(cf),
+                     add(mul(cst(ag.coef), inner),
+                         mul(cst(ag.konst), X)));
+    const Id dF = diff(F);
+    const long double t0 = std::max(1.0L, aK);
+    const long double Lmin = c * (t0 - 1.0L / t0) * (t0 - 1.0L / t0) / 4.0L;
+    const long double scale = std::max(1.0L, c);
+    int good = 0;
+    for (long double off : {0.13L, 0.37L, 0.83L, 1.73L, 3.1L, 6.7L}) {
+        const long double Lv = Lmin + off * scale;
+        const long double x = (Lv - q) / p;
+        const long double fv = evalAtL(i, x);
+        const long double dvv = evalAtL(dF, x);
+        if (!std::isfinite(static_cast<double>(fv)) ||
+            !std::isfinite(static_cast<double>(dvv)))
+            return NIL;
+        if (fabsl(fv - dvv) > 1.0e-9L * std::max(1.0L, fabsl(fv)))
+            return NIL;
+        ++good;
+    }
+    return good >= 3 ? F : NIL;
+}
+
+// Round 555 (cheap step, 12 independent suites): cf*P(x)/T(u) and
+// cf*P(x)/(T(u)*sqrt(A*(1-u^2))), T = asin/acos, u = alpha*x+beta
+// affine (alpha != 0), P a numeric polynomial of degree <= 6,
+// A > 0. Targets: Apostol 1/asin(x), 1/acos(x); the sqrt spelling
+// covers x/(asin(x)*sqrt(1-x^2)) and kin. With Q(u) = P((u-beta)/
+// alpha) and v = T(u): asin gives (cf/alpha)*int Q(sin v)*cos v/v
+// dv (no sqrt) resp. (cf/(alpha*sqrt(A)))*int Q(sin v)/v dv;
+// acos gives the negatives with Q(cos v)*sin v resp. Q(cos v).
+// The trig polynomial over v expands in Fourier modes: constant
+// term -> ln|v|, cos(kv)/v -> Ci(kv), sin(kv)/v -> Si(kv), k >= 1.
+// Domain/branch: real on u in (-1,1) (asin v in (-pi/2,pi/2),
+// acos v in (0,pi)); sqrt(A*(1-u^2)) = sqrt(A)*|cos v| resp.
+// sqrt(A)*sin v there, no sign ambiguity. A < 0 (e.g. Charlwood
+// x/(acos(x)*sqrt(x^2-1)), purely imaginary on the real line) is
+// refused: the real engine has no imaginary unit to print.
+// Sampled derivative gate on the real domain before returning.
+template <typename TT> inline Id Engine::invTrigPolyOverAntiderT(Id i, int depth) {
+    (void)depth;
+    if (hasParam(i) || hasFreeYZ(i)) return NIL;
+    long double cf = 1.0L;
+    Id tNode = NIL;      // asin/acos node (denominator)
+    Id radNode = NIL;    // sqrt radicand (denominator), if any
+    std::vector<Id> polyFactors;
+    std::function<bool(Id, int, int)> flat = [&](Id f, int sign, int d) -> bool {
+        if (d > 16) return false;
+        const Node fn = t[f];
+        if (fn.op == Op::Mul)
+            return flat(fn.a, sign, d + 1) && flat(fn.b, sign, d + 1);
+        if (fn.op == Op::Div)
+            return flat(fn.a, sign, d + 1) && flat(fn.b, -sign, d + 1);
+        if (fn.op == Op::Neg) {
+            cf = -cf;
+            return flat(fn.a, sign, d + 1);
+        }
+        if (!fn.hasX) {
+            if (hasParam(f)) return false;
+            const long double v = evalAtL(f, 0.37L);
+            if (v == 0.0L || !std::isfinite(static_cast<double>(v)))
+                return false;
+            cf = sign > 0 ? cf * v : cf / v;
+            return std::isfinite(static_cast<double>(cf)) && cf != 0.0L;
+        }
+        if (fn.op == Op::Pow && !t[fn.b].hasX && !hasParam(fn.b)) {
+            const long double e = evalAtL(fn.b, 0.37L);
+            if (fabsl(e - 1.0L) < 1.0e-12L) return flat(fn.a, sign, d + 1);
+            if (fabsl(e + 1.0L) < 1.0e-12L) return flat(fn.a, -sign, d + 1);
+            if (fabsl(fabsl(e) - 0.5L) < 1.0e-12L) {
+                if (sign * (e > 0.0L ? 1 : -1) > 0 || radNode != NIL)
+                    return false;
+                radNode = fn.a;
+                return true;
+            }
+            // other powers fall through to the polynomial factor test
+        }
+        if (fn.op == Op::Asin || fn.op == Op::Acos) {
+            if (sign > 0 || tNode != NIL) return false;
+            tNode = f;
+            return true;
+        }
+        if (fn.op == Op::Sqrt) {
+            if (sign > 0 || radNode != NIL) return false;
+            radNode = fn.a;
+            return true;
+        }
+        if (sign < 0) return false;
+        polyFactors.push_back(f);
+        return true;
+    };
+    if (!flat(i, 1, 0) || tNode == NIL) return NIL;
+    const Op top = t[tNode].op;
+    long double alpha, beta;
+    if (!linT<long double>(t[tNode].a, alpha, beta) || alpha == 0.0L)
+        return NIL;
+    // P(x), degree <= 6.
+    std::vector<long double> P{1.0L};
+    for (Id f : polyFactors) {
+        std::vector<long double> pc;
+        if (!polyCoefT<long double>(f, pc) || pc.empty()) return NIL;
+        std::vector<long double> r(P.size() + pc.size() - 1, 0.0L);
+        for (std::size_t a = 0; a < P.size(); ++a)
+            for (std::size_t b = 0; b < pc.size(); ++b) r[a + b] += P[a] * pc[b];
+        P = std::move(r);
+        if (P.size() > 7) return NIL;
+    }
+    while (P.size() > 1 && P.back() == 0.0L) P.pop_back();
+    bool pZero = true;
+    for (long double v : P) {
+        if (!std::isfinite(static_cast<double>(v))) return NIL;
+        if (v != 0.0L) pZero = false;
+    }
+    if (pZero) return NIL;
+    // Optional sqrt: radicand must be A*(1-u^2), A > 0.
+    long double sqrtA = 1.0L;
+    if (radNode != NIL) {
+        std::vector<long double> rc;
+        if (!polyCoefT<long double>(radNode, rc) || rc.size() > 3)
+            return NIL;
+        rc.resize(3, 0.0L);
+        // A*(1-(alpha x+beta)^2) = A*(1-beta^2) - 2A alpha beta x
+        //                          - A alpha^2 x^2
+        if (rc[2] == 0.0L) return NIL;
+        const long double A = -rc[2] / (alpha * alpha);
+        if (!(A > 0.0L) || !std::isfinite(static_cast<double>(A)))
+            return NIL;
+        const long double tol = 1.0e-9L * std::max(1.0L, fabsl(A));
+        if (fabsl(rc[1] + 2.0L * A * alpha * beta) > tol ||
+            fabsl(rc[0] - A * (1.0L - beta * beta)) > tol)
+            return NIL;
+        sqrtA = sqrtl(A);
+    }
+    // Q(u) = P((u-beta)/alpha): coefficients in u.
+    const int deg = static_cast<int>(P.size()) - 1;
+    std::vector<long double> Q(deg + 1, 0.0L);
+    {
+        // Horner in the affine argument: Q = sum P[k]*((u-beta)/alpha)^k
+        std::vector<long double> acc{0.0L};
+        for (int k = deg; k >= 0; --k) {
+            std::vector<long double> r(acc.size() + 1, 0.0L);
+            for (std::size_t j = 0; j < acc.size(); ++j) {
+                r[j] += acc[j] * (-beta / alpha);
+                r[j + 1] += acc[j] / alpha;
+            }
+            acc = std::move(r);
+            acc[0] += P[k];
+        }
+        Q = acc;
+        Q.resize(deg + 1);
+    }
+    // Trig polynomial R(v) as Fourier modes c[k] e^{i k v}.
+    using CL = std::complex<long double>;
+    std::map<int, CL> R{{0, CL(0.0L, 0.0L)}};
+    {
+        // base(v): sin v (asin) or cos v (acos)
+        std::map<int, CL> base;
+        if (top == Op::Asin) {
+            base[1] = CL(0.0L, -0.5L);
+            base[-1] = CL(0.0L, 0.5L);
+        } else {
+            base[1] = CL(0.5L, 0.0L);
+            base[-1] = CL(0.5L, 0.0L);
+        }
+        std::map<int, CL> power{{0, CL(1.0L, 0.0L)}};
+        for (int k = 0; k <= deg; ++k) {
+            if (Q[k] != 0.0L)
+                for (const auto& [m, c] : power) R[m] += Q[k] * c;
+            std::map<int, CL> next;
+            for (const auto& [m, c] : power)
+                for (const auto& [n, d] : base) next[m + n] += c * d;
+            power = std::move(next);
+        }
+        if (radNode == NIL) {
+            // multiply by cos v (asin) resp. sin v (acos)
+            std::map<int, CL> mult;
+            if (top == Op::Asin) {
+                mult[1] = CL(0.5L, 0.0L);
+                mult[-1] = CL(0.5L, 0.0L);
+            } else {
+                mult[1] = CL(0.0L, -0.5L);
+                mult[-1] = CL(0.0L, 0.5L);
+            }
+            std::map<int, CL> next;
+            for (const auto& [m, c] : R)
+                for (const auto& [n, d] : mult) next[m + n] += c * d;
+            R = std::move(next);
+        }
+    }
+    const Id vId = tNode;
+    Id F = NIL;
+    auto addTerm = [&](long double coef, Id term) {
+        if (fabsl(coef) < 1.0e-15L) return;
+        Id piece = mul(cst(coef), term);
+        F = F == NIL ? piece : add(F, piece);
+    };
+    const long double c0 = R[0].real();
+    if (fabsl(R[0].imag()) > 1.0e-12L) return NIL;
+    addTerm(c0, mk(Op::Ln, mk(Op::Abs, vId)));
+    for (const auto& [k, ck] : R) {
+        if (k <= 0) continue;
+        const CL cm = R.count(-k) ? R[-k] : CL(0.0L, 0.0L);
+        const CL Acoef = ck + cm;                    // cos(kv)
+        const CL Bcoef = CL(0.0L, 1.0L) * (ck - cm); // sin(kv)
+        if (fabsl(Acoef.imag()) > 1.0e-12L ||
+            fabsl(Bcoef.imag()) > 1.0e-12L)
+            return NIL;
+        const Id kv = k == 1 ? vId : mul(cst(static_cast<long double>(k)), vId);
+        addTerm(Acoef.real(), mk(Op::Ci, kv));
+        addTerm(Bcoef.real(), mk(Op::Si, kv));
+    }
+    if (F == NIL) return NIL;
+    const long double pref = cf * (top == Op::Asin ? 1.0L : -1.0L) /
+                             (alpha * sqrtA);
+    if (!std::isfinite(static_cast<double>(pref)) || pref == 0.0L)
+        return NIL;
+    F = mul(cst(pref), F);
+    // Sampled derivative gate on u in (-1,1), v != 0.
+    const Id dF = diff(F);
+    int good = 0;
+    for (long double u : {-0.71L, -0.37L, 0.19L, 0.53L, 0.83L}) {
+        const long double x = (u - beta) / alpha;
+        const long double fv = evalAtL(i, x);
+        const long double dvv = evalAtL(dF, x);
+        if (!std::isfinite(static_cast<double>(fv)) ||
+            !std::isfinite(static_cast<double>(dvv)))
+            return NIL;
+        if (fabsl(fv - dvv) > 1.0e-9L * std::max(1.0L, fabsl(fv)))
+            return NIL;
+        ++good;
+    }
+    return good >= 3 ? F : NIL;
+}
+
+// Round 556 (cheap step): cf*(a1*ln(k*T(L))+a0)/(1+s*T(L)),
+// T = sin or cos, s = +/-1, L = p*x+q affine (p != 0), k > 0.
+// Half-angle substitution: for sin, t = tan(pi/4 - L/2) gives
+// sin L = (1-t^2)/(1+t^2), 1+sin L = 2/(1+t^2),
+// 1-sin L = 2*t^2/(1+t^2), dL = -2*dt/(1+t^2); for cos,
+// t = tan(L/2) gives the same T and 1+/-T formulas with
+// dL = +2*dt/(1+t^2).  So the integrand collapses to
+// sign*cf/p*(a1*f+a0) dt (s=+1) or -sign*cf/p*(a1*f+a0)/t^2 dt
+// (s=-1), sign=-1 for sin, +1 for cos, f = ln(k*T(L)).
+// With H' = f: H = t*f + ln|(1+t)/(1-t)| - 2*atan(t), since
+// f = ln k + ln(1-t^2) - ln(1+t^2) on the domain T(L) > 0
+// (|t| < 1 there, so t has no pole inside a domain component;
+// k > 0 is required for exactly that).  And
+// int f/t^2 dt = -(f/t + ln|(1+t)/(1-t)| + 2*atan(t)) by parts
+// (f' = -4*t/(1-t^4)).  Domain/branch: exactly the integrand's
+// (k*T(L) > 0, 1+s*T(L) != 0), principal ln/atan/tan; the
+// s=-1, k=1 pole at t=0 is removable in F (f/t -> 0), for
+// k != 1 it is the integrand's own non-integrable pole.
+// Sampled derivative gate; parameters/free y/z/u refused.
+template <typename TT> inline Id Engine::lnTrigOverOnePlusTrigAntiderT(Id i, int depth) {
+    (void)depth;
+    if (hasParam(i) || hasFreeYZ(i)) return NIL;
+    long double cf = 1.0L;
+    Id numNode = NIL, denNode = NIL;
+    std::function<bool(Id, int, int)> flat = [&](Id f, int sign, int d) -> bool {
+        if (d > 16) return false;
+        const Node fn = t[f];
+        if (fn.op == Op::Mul)
+            return flat(fn.a, sign, d + 1) && flat(fn.b, sign, d + 1);
+        if (fn.op == Op::Div)
+            return flat(fn.a, sign, d + 1) && flat(fn.b, -sign, d + 1);
+        if (fn.op == Op::Neg) {
+            cf = -cf;
+            return flat(fn.a, sign, d + 1);
+        }
+        if (!fn.hasX) {
+            if (hasParam(f)) return false;
+            const long double v = evalAtL(f, 0.37L);
+            if (v == 0.0L || !std::isfinite(static_cast<double>(v)))
+                return false;
+            cf = sign > 0 ? cf * v : cf / v;
+            return std::isfinite(static_cast<double>(cf)) && cf != 0.0L;
+        }
+        if (fn.op == Op::Pow && !t[fn.b].hasX && !hasParam(fn.b)) {
+            const long double e = evalAtL(fn.b, 0.37L);
+            if (fabsl(e - 1.0L) < 1.0e-12L) return flat(fn.a, sign, d + 1);
+            if (fabsl(e + 1.0L) < 1.0e-12L) return flat(fn.a, -sign, d + 1);
+            return false;
+        }
+        if (sign > 0) {
+            if (numNode != NIL) return false;
+            numNode = f;
+        } else {
+            if (denNode != NIL) return false;
+            denNode = f;
+        }
+        return true;
+    };
+    if (!flat(i, 1, 0) || numNode == NIL || denNode == NIL) return NIL;
+    auto constVal = [&](Id f, long double& v) -> bool {
+        if (t[f].hasX || hasParam(f)) return false;
+        v = evalAtL(f, 0.37L);
+        return std::isfinite(static_cast<double>(v));
+    };
+    // Numerator: a1*ln(...) + a0, one ln node.
+    long double a1 = 0.0L, a0 = 0.0L;
+    Id lnNode = NIL;
+    std::function<bool(Id, long double, int)> parseNum =
+        [&](Id f, long double scale, int d) -> bool {
+        if (d > 16 || scale == 0.0L) return false;
+        const Node fn = t[f];
+        long double v;
+        if (constVal(f, v)) { a0 += scale * v; return true; }
+        if (fn.op == Op::Add)
+            return parseNum(fn.a, scale, d + 1) && parseNum(fn.b, scale, d + 1);
+        if (fn.op == Op::Sub)
+            return parseNum(fn.a, scale, d + 1) && parseNum(fn.b, -scale, d + 1);
+        if (fn.op == Op::Neg) return parseNum(fn.a, -scale, d + 1);
+        if (fn.op == Op::Mul) {
+            if (constVal(fn.a, v)) return parseNum(fn.b, scale * v, d + 1);
+            if (constVal(fn.b, v)) return parseNum(fn.a, scale * v, d + 1);
+            return false;
+        }
+        if (fn.op == Op::Div && constVal(fn.b, v) && v != 0.0L)
+            return parseNum(fn.a, scale / v, d + 1);
+        if (fn.op == Op::Ln) {
+            if (lnNode != NIL && lnNode != f) return false;
+            lnNode = f;
+            a1 += scale;
+            return true;
+        }
+        return false;
+    };
+    if (!parseNum(numNode, 1.0L, 0) || lnNode == NIL || a1 == 0.0L)
+        return NIL;
+    // Denominator: d0 + e0*T(L), |d0| = |e0| != 0.
+    long double d0 = 0.0L, e0 = 0.0L;
+    Id denTrig = NIL;
+    std::function<bool(Id, long double, int)> parseDen =
+        [&](Id f, long double scale, int d) -> bool {
+        if (d > 16 || scale == 0.0L) return false;
+        const Node fn = t[f];
+        long double v;
+        if (constVal(f, v)) { d0 += scale * v; return true; }
+        if (fn.op == Op::Add)
+            return parseDen(fn.a, scale, d + 1) && parseDen(fn.b, scale, d + 1);
+        if (fn.op == Op::Sub)
+            return parseDen(fn.a, scale, d + 1) && parseDen(fn.b, -scale, d + 1);
+        if (fn.op == Op::Neg) return parseDen(fn.a, -scale, d + 1);
+        if (fn.op == Op::Mul) {
+            if (constVal(fn.a, v)) return parseDen(fn.b, scale * v, d + 1);
+            if (constVal(fn.b, v)) return parseDen(fn.a, scale * v, d + 1);
+            return false;
+        }
+        if (fn.op == Op::Div && constVal(fn.b, v) && v != 0.0L)
+            return parseDen(fn.a, scale / v, d + 1);
+        if (fn.op == Op::Sin || fn.op == Op::Cos) {
+            if (denTrig != NIL && denTrig != f) return false;
+            denTrig = f;
+            e0 += scale;
+            return true;
+        }
+        return false;
+    };
+    if (!parseDen(denNode, 1.0L, 0) || denTrig == NIL || d0 == 0.0L ||
+        e0 == 0.0L)
+        return NIL;
+    if (fabsl(fabsl(e0) - fabsl(d0)) >
+        1.0e-9L * std::max(fabsl(d0), fabsl(e0)))
+        return NIL;
+    const int s = (e0 > 0.0L) == (d0 > 0.0L) ? 1 : -1;
+    // Ln argument: k*T(L), k > 0, same T and affine L as denominator.
+    long double k = 1.0L;
+    Id lnTrig = NIL;
+    std::function<bool(Id, int, int)> parseArg =
+        [&](Id f, int sign, int d) -> bool {
+        if (d > 16) return false;
+        const Node fn = t[f];
+        long double v;
+        if (constVal(f, v)) {
+            if (v == 0.0L) return false;
+            k = sign > 0 ? k * v : k / v;
+            return std::isfinite(static_cast<double>(k)) && k != 0.0L;
+        }
+        if (fn.op == Op::Mul)
+            return parseArg(fn.a, sign, d + 1) && parseArg(fn.b, sign, d + 1);
+        if (fn.op == Op::Div)
+            return parseArg(fn.a, sign, d + 1) && parseArg(fn.b, -sign, d + 1);
+        if (fn.op == Op::Neg) {
+            k = -k;
+            return parseArg(fn.a, sign, d + 1);
+        }
+        if (fn.op == Op::Sin || fn.op == Op::Cos) {
+            if (sign < 0 || lnTrig != NIL) return false;
+            lnTrig = f;
+            return true;
+        }
+        return false;
+    };
+    if (!parseArg(t[lnNode].a, 1, 0) || lnTrig == NIL || !(k > 0.0L))
+        return NIL;
+    if (t[lnTrig].op != t[denTrig].op) return NIL;
+    const bool isSin = t[lnTrig].op == Op::Sin;
+    long double p, q, p2, q2;
+    if (!linT<long double>(t[lnTrig].a, p, q) || p == 0.0L) return NIL;
+    if (!linT<long double>(t[denTrig].a, p2, q2)) return NIL;
+    const long double tol =
+        1.0e-9L * std::max({1.0L, fabsl(p), fabsl(q)});
+    if (fabsl(p2 - p) > tol || fabsl(q2 - q) > tol) return NIL;
+    const Id Lnode = t[lnTrig].a;
+    const Id tNode = isSin
+        ? mk(Op::Tan, sub(cst(std::numbers::pi_v<long double> / 4.0L),
+                          dv(Lnode, cst(2.0L))))
+        : mk(Op::Tan, dv(Lnode, cst(2.0L)));
+    const Id ratio = lnAbs(dv(add(cst(1.0L), tNode), sub(cst(1.0L), tNode)));
+    const Id atanT = mk(Op::Atan, tNode);
+    Id inner = NIL;
+    auto addTerm = [&](long double coef, Id term) {
+        if (coef == 0.0L) return;
+        Id piece = mul(cst(coef), term);
+        inner = inner == NIL ? piece : add(inner, piece);
+    };
+    long double pref;
+    if (s > 0) {
+        const Id H = sub(add(mul(tNode, lnNode), ratio),
+                         mul(cst(2.0L), atanT));
+        addTerm(a1, H);
+        addTerm(a0, tNode);
+        pref = (isSin ? -1.0L : 1.0L) * (cf / d0) / p;
+    } else {
+        const Id G = add(add(dv(lnNode, tNode), ratio),
+                         mul(cst(2.0L), atanT));
+        addTerm(a1, G);
+        addTerm(a0, dv(cst(1.0L), tNode));
+        pref = (isSin ? 1.0L : -1.0L) * (cf / d0) / p;
+    }
+    if (inner == NIL || !std::isfinite(static_cast<double>(pref)) ||
+        pref == 0.0L)
+        return NIL;
+    const Id F = mul(cst(pref), inner);
+    // Sampled derivative gate inside T(L) > 0, away from 1+s*T = 0.
+    const Id dF = diff(F);
+    int good = 0;
+    const long double sinSamples[3] = {0.4L, 1.1L, 2.2L};
+    const long double cosSamples[3] = {-0.9L, -0.3L, 0.6L};
+    const long double* samples = isSin ? sinSamples : cosSamples;
+    for (int si = 0; si < 3; ++si) {
+        const long double L0 = samples[si];
+        const long double x = (L0 - q) / p;
+        const long double fv = evalAtL(i, x);
+        const long double dvv = evalAtL(dF, x);
+        if (!std::isfinite(static_cast<double>(fv)) ||
+            !std::isfinite(static_cast<double>(dvv)))
+            return NIL;
+        if (fabsl(fv - dvv) > 1.0e-9L * std::max(1.0L, fabsl(fv)))
+            return NIL;
+        ++good;
+    }
+    return good >= 3 ? F : NIL;
 }

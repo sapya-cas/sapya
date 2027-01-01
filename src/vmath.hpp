@@ -1,13 +1,13 @@
 #pragma once
-// vmath.hpp — exp/ln/sin/cos/atan em lote, SEM desvios nos laços (o compilador
-// vetoriza em NEON). Alvo de precisão: ~1-2 ulp (erro relativo < ~4e-16).
-// Entradas fora do domínio rápido (|x| >= 1e6 em sin/cos) caem na libm por lane.
+// vmath.hpp — batch exp/ln/sin/cos/atan, with NO branches in the loops (the compiler
+// vectorises on NEON). Accuracy target: ~1-2 ulp (relative error < ~4e-16).
+// Inputs outside the fast domain (|x| >= 1e6 in sin/cos) fall back to libm per lane.
 #include "common.hpp"
 
 namespace {
 
 constexpr double V_LOG2E = 1.44269504088896340736;
-constexpr double V_LN2HI = 6.93147180369123816490e-01;  // 32 bits finais zerados
+constexpr double V_LN2HI = 6.93147180369123816490e-01;  // final 32 bits zeroed
 constexpr double V_LN2LO = 1.90821492927058770002e-10;
 constexpr double V_MAGIC = 6755399441055744.0;           // 1.5 * 2^52
 constexpr double V_INF = std::numeric_limits<double>::infinity();
@@ -70,9 +70,9 @@ inline void vlog(double* __restrict d, const double* a, int L) {
     }
 }
 
-// versão ESCALAR em linha reta (sem laços): menor latência quando L == 1.
-// Polinômios em esquema de Estrin (cadeia de dependência mais curta que Horner).
-inline double ssincos(double x0, int phase) {
+// straight-line SCALAR version (no loops): lower latency when L == 1.
+// Polynomials in Estrin form (shorter dependency chain than Horner).
+inline void ssincos2(double x0, double& sn, double& cs) {
     constexpr double TWO_OVER_PI = 6.36619772367581382433e-01;
     constexpr double P1 = 1.57079632673412561417e+00;
     constexpr double P2 = 6.07710050630396597660e-11;
@@ -83,10 +83,10 @@ inline double ssincos(double x0, int phase) {
     constexpr double C1 = 4.16666666666666019037e-02, C2 = -1.38888888888741095749e-03,
                      C3 = 2.48015872894767294178e-05, C4 = -2.75573143513906633035e-07,
                      C5 = 2.08757232129817482790e-09, C6 = -1.13596475577881948265e-11;
-    if (!(std::abs(x0) < 1.0e6)) return phase ? std::cos(x0) : std::sin(x0);
+    if (!(std::abs(x0) < 1.0e6)) { sn = std::sin(x0); cs = std::cos(x0); return; }
     const double t = x0 * TWO_OVER_PI + V_MAGIC;
     const double nd = t - V_MAGIC;
-    const std::int64_t q = (std::bit_cast<std::int64_t>(t) - std::bit_cast<std::int64_t>(V_MAGIC)) + phase;
+    const std::int64_t q = std::bit_cast<std::int64_t>(t) - std::bit_cast<std::int64_t>(V_MAGIC);
     double r = x0 - nd * P1;
     r = r - nd * P2;
     r = r - nd * P3;
@@ -96,8 +96,47 @@ inline double ssincos(double x0, int phase) {
     const double sk = r + r * z * ps;
     const double w = 1.0 - 0.5 * z;
     const double ck = w + (((1.0 - w) - 0.5 * z) + z2 * pc);
-    const double v = (q & 1) ? ck : sk;
-    return (q & 2) ? -v : v;
+    sn = (q & 1) ? ck : sk;
+    if (q & 2) sn = -sn;
+    cs = (q & 1) ? -sk : ck;
+    if (q & 2) cs = -cs;
+}
+inline double ssincos(double x0, int phase) {
+    double sn, cs;
+    ssincos2(x0, sn, cs);
+    return phase ? cs : sn;
+}
+
+// scalar tan: libm tan is slow (~19 ns here); sin/cos from ssincos2 share the
+// range reduction, so the ratio costs ~11 ns at <= 3 ulp vs libm on [-20,20].
+// Near a pole (|cos| < 0.02) and for |x| >= 1e6 / non-finite, libm decides.
+inline double stan(double x) {
+    if (!(std::abs(x) < 1.0e6)) return std::tan(x);
+    double sn, cs;
+    ssincos2(x, sn, cs);
+    if (std::abs(cs) < 0.02) return std::tan(x);
+    return sn / cs;
+}
+
+// scalar tanh: libm tanh is slow (~18 ns); exp form for |x| >= 0.2 (no
+// cancellation there: exp(-2|x|) <= 0.67) and a [5/5] Pade in x^2 below,
+// ~9 ns at <= 3 ulp vs libm on [-30,30]. Large/non-finite go to libm.
+inline double stanh(double x) {
+    const double ax = std::abs(x);
+    if (ax >= 0.2) {
+        if (!(ax < 19.0)) return std::tanh(x);
+        const double t = std::exp(-2.0 * ax);
+        return std::copysign((1.0 - t) / (1.0 + t), x);
+    }
+    const double z = x * x;
+    return x * (1.0 + z * (1.0 / 7 + z * (4.0 / 855 + z * (1.0 / 20349 + z * (1.0 / 6409935 + z / 13749310575.0))))) /
+           (1.0 + z * (10.0 / 21 + z * (4.0 / 133 + z * (8.0 / 14535 + z * (1.0 / 305235 + z * (2.0 / 416645775))))));
+}
+inline void vtan(double* __restrict d, const double* a, int L) {  // vmtest wrapper; tape batch stays libm
+    for (int l = 0; l < L; ++l) d[l] = stan(a[l]);
+}
+inline void vtanh(double* __restrict d, const double* a, int L) {
+    for (int l = 0; l < L; ++l) d[l] = stanh(a[l]);
 }
 
 // phase 0 = sin, phase 1 = cos
@@ -163,7 +202,7 @@ inline double satan(double x0) {
     else { id = 3; num = -1.0; den = ax; }
     const double x = num / den;
     const double z = x * x, w = z * z, w2 = w * w;
-    // Estrin: pares (T_{2k}, T_{2k+1}) em z ... e potências de w
+    // Estrin: pairs (T_{2k}, T_{2k+1}) in z ... and powers of w
     const double s1 = z * ((T0 + w * T2) + w2 * ((T4 + w * T6) + w2 * (T8 + w * T10)));
     const double s2 = w * ((T1 + w * T3) + w2 * ((T5 + w * T7) + w2 * T9));
     const double t = x * (s1 + s2);

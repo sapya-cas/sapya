@@ -1,0 +1,20 @@
+# sdist contents: the Python package plus everything needed to compile
+# the engine from source (sapya_capi.cpp and the headers it includes).
+include build_lib.sh
+include LICENSE
+include CHANGELOG.md
+include python/README.md
+# Type stubs + PEP 561 marker, named explicitly so the sdist carries
+# them even where package-data alone would not.
+recursive-include python/sapya *.pyi py.typed
+# Dual layout (round 1010): sources flat at the root (working tree)
+# or under src/ (repository layout, owner decision 26/12/2026); the
+# sdist carries whichever layout it was built from.
+include sapya_capi.cpp sapya_capi.h
+include *.hpp
+include src/sapya_capi.cpp src/sapya_capi.h
+recursive-include src *.hpp
+global-exclude *.pyc
+global-exclude __pycache__
+exclude README.md setup.cfg
+prune python/sapya.egg-info
